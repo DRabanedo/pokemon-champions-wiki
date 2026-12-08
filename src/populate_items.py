@@ -58,7 +58,7 @@ def populate_items(conn, workers=8):
         rows.append((
             d["id"],
             d["name"],
-            _name_for_lang(d.get("names", []), "en"),
+            _name_for_lang(d.get("names", []), "en") or d["name"].replace("-", " ").title(),
             _name_for_lang(d.get("names", []), "es"),
             d.get("sprites", {}).get("default"),
             d.get("category", {}).get("name"),

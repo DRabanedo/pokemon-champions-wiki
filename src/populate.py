@@ -155,12 +155,13 @@ def populate_moves(conn, workers, limit, type_name_to_id):
             effect,
             short_effect,
             d["generation"]["name"],
+            d["target"]["name"] if d.get("target") else None,
         ))
 
     conn.executemany(
         """INSERT OR REPLACE INTO moves
-           (id, name, type_id, power, pp, accuracy, priority, damage_class, effect, short_effect, generation)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+           (id, name, type_id, power, pp, accuracy, priority, damage_class, effect, short_effect, generation, target)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         rows,
     )
     conn.commit()
@@ -295,7 +296,37 @@ def populate_pokemon(conn, workers, limit, type_name_to_id):
         move_rows,
     )
     conn.commit()
+    inherit_base_form_moves(conn)
     return len(failed)
+
+
+def inherit_base_form_moves(conn):
+    """PokeAPI no da learnset a las Megas: copia los movimientos de la forma
+    por defecto (is_default = 1) de la misma especie a todo pokémon que se
+    quede con 0 filas en pokemon_moves. No toca habilidades (las Megas
+    tienen las suyas). Devuelve los nombres de los pokémon actualizados."""
+    targets = conn.execute(
+        """SELECT p.id, p.name FROM pokemon p
+           WHERE NOT EXISTS (SELECT 1 FROM pokemon_moves pm WHERE pm.pokemon_id = p.id)
+             AND p.is_default = 0"""
+    ).fetchall()
+    updated = []
+    for t in targets:
+        cur = conn.execute(
+            """INSERT OR IGNORE INTO pokemon_moves (pokemon_id, move_id, learn_method, level_learned_at)
+               SELECT ?, pm.move_id, pm.learn_method, pm.level_learned_at
+               FROM pokemon_moves pm
+               JOIN pokemon base ON base.id = pm.pokemon_id
+               WHERE base.is_default = 1
+                 AND base.species_id = (SELECT species_id FROM pokemon WHERE id = ?)""",
+            (t[0], t[0]),
+        )
+        if cur.rowcount:
+            updated.append(t[1])
+    conn.commit()
+    if updated:
+        print(f"  Movimientos heredados de la forma base para {len(updated)} pokémon: {', '.join(updated)}")
+    return updated
 
 
 def main():

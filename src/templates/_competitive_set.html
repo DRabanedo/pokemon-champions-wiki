@@ -12,6 +12,7 @@
           <th class="text-muted text-nowrap pe-2">Ability</th>
           <td>
             {% for a in s.abilities %}<a href="{{ url_for('ability_detail', name=a.slug) }}" class="text-capitalize">{{ a.name }}</a>{% if not loop.last %} / {% endif %}{% endfor %}
+            {% if s.base_ability %}<div class="text-muted small">Antes de megaevolucionar: {{ s.base_ability }}</div>{% endif %}
           </td>
         </tr>
         {% endif %}

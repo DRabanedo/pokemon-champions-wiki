@@ -174,19 +174,27 @@ _PULSE_MOVES = {
     "water-pulse","heal-pulse","terrain-pulse","mud-bomb",
 }
 
-# Moves that hit multiple targets in doubles (receive 0.75× spread modifier)
-_SPREAD_MOVES = frozenset({
-    "heat-wave","muddy-water","discharge","earthquake","surf","rock-slide",
-    "icy-wind","blizzard","hyper-voice","snarl","dazzling-gleam","lava-plume",
-    "glaciate","bulldoze","magnitude","boomburst","swift","electroweb",
-    "petal-blizzard","razor-leaf","eruption","water-spout","powder-snow",
-    "twister","breaking-swipe","disarming-voice","noble-roar","growl",
-    "round","acid","bubble","captivate","charm","confide","cotton-spore",
-    "eerie-impulse","fairy-wind","incinerate","land-s-wrath","mat-block",
-    "moonblast","overdrive","parting-shot","relic-song","scary-face",
-    "simple-beam","snore","sparkling-aria","spirit-shackle","spotlight",
-    "supersonic","tail-whip","torment","transform","uproar","venom-drench",
+# Sound moves (Liquid Voice turns them into Water). Mechanic flag not in
+# PokeAPI move data, so it is hand-written here.
+_SOUND_MOVES = frozenset({
+    "hyper-voice","boomburst","bug-buzz","snarl","disarming-voice","overdrive",
+    "sparkling-aria","clanging-scales","clangorous-soul-blaze","round",
+    "echoed-voice","uproar","relic-song","torch-song","psychic-noise",
+    "alluring-voice","chatter","snore","perish-song","growl","roar","screech",
+    "sing","supersonic","metal-sound","grass-whistle","noble-roar",
+    "parting-shot","confide","heal-bell","eerie-spell",
 })
+
+# `moves.target` values (PokeAPI) that hit several targets in doubles
+# (receive the 0.75x spread modifier). Data comes from the DB, not a list.
+_SPREAD_TARGETS = frozenset({"all-opponents", "all-other-pokemon"})
+
+
+def _is_spread_move(move) -> bool:
+    try:
+        return move["target"] in _SPREAD_TARGETS
+    except (IndexError, KeyError):
+        return False
 
 def _normalize_ability(s: str) -> str:
     """'Thick Fat' → 'thick-fat', 'Dragon's Maw' → 'dragons-maw'."""
@@ -207,6 +215,12 @@ _ITEM_TYPE_BOOST = {
     "spell-tag": "ghost",       "metal-coat": "steel",      "dragon-fang": "dragon",
     "black-glasses": "dark",    "silk-scarf": "normal",     "sharp-beak": "flying",
     "never-melt-ice": "ice",
+    "flame-plate": "fire",      "splash-plate": "water",    "zap-plate": "electric",
+    "meadow-plate": "grass",    "icicle-plate": "ice",      "fist-plate": "fighting",
+    "toxic-plate": "poison",    "earth-plate": "ground",    "sky-plate": "flying",
+    "mind-plate": "psychic",    "insect-plate": "bug",      "stone-plate": "rock",
+    "spooky-plate": "ghost",    "draco-plate": "dragon",    "dread-plate": "dark",
+    "iron-plate": "steel",      "pixie-plate": "fairy",
 }
 
 # Items that multiply a specific stat.
@@ -254,6 +268,16 @@ CATEGORIES = {
     "type": ("types", "type_detail"),
     "item": ("items", None),
 }
+
+
+# Solo se listan movimientos que algún pokémon aprende (excluye Z-moves,
+# shadow-*, etc.); las fichas directas /move/<name> siguen funcionando.
+_LEARNABLE_MOVE_SQL = "EXISTS (SELECT 1 FROM pokemon_moves pm WHERE pm.move_id = m.id)"
+
+
+def _item_label(item):
+    """Nombre visible de un objeto; si falta display_name, deriva del slug."""
+    return item["display_name"] or item["name"].replace("-", " ").title()
 
 
 def get_db():
@@ -367,7 +391,25 @@ def _set_summary_label(item_options, nature_label, evs_text):
     return " — ".join(parts) if parts else "Set"
 
 
-def _build_set(row, set_name_override=None, team_ids=None):
+def _mega_ability_name(conn, pokemon_id):
+    """Habilidad en combate de una forma Mega (display "Tough Claws"), o None.
+
+    Los sets guardan la habilidad de la forma base (es la que se elige al
+    montar el equipo); al megaevolucionar cambia a la propia de la Mega. Si el
+    pokémon no es Mega o no tiene habilidades en la BD, devuelve None."""
+    p = conn.execute("SELECT name FROM pokemon WHERE id = ?", (pokemon_id,)).fetchone()
+    if p is None or "-mega" not in p["name"]:
+        return None
+    row = conn.execute(
+        """SELECT a.name FROM pokemon_abilities pa
+           JOIN abilities a ON a.id = pa.ability_id
+           WHERE pa.pokemon_id = ? ORDER BY pa.is_hidden, pa.slot LIMIT 1""",
+        (pokemon_id,),
+    ).fetchone()
+    return row["name"].replace("-", " ").title() if row else None
+
+
+def _build_set(row, set_name_override=None, team_ids=None, mega_ability=None):
     moves = [
         [{"name": opt, "slug": _slugify(opt)} for opt in _as_options(slot)]
         for slot in json.loads(row["moves"])
@@ -376,6 +418,10 @@ def _build_set(row, set_name_override=None, team_ids=None):
         {"name": opt, "slug": _slugify(opt)}
         for opt in _as_options(json.loads(row["ability"]))
     ]
+    base_ability = None
+    if mega_ability:
+        base_ability = " / ".join(a["name"] for a in abilities) or None
+        abilities = [{"name": mega_ability, "slug": _slugify(mega_ability)}]
     variants = _build_spread_variants(
         _as_options(json.loads(row["nature"])),
         json.loads(row["evs"]),
@@ -388,6 +434,7 @@ def _build_set(row, set_name_override=None, team_ids=None):
         "set_name": set_name_override or row["set_name"],
         "item_options": _as_options(json.loads(row["item"])),
         "abilities": abilities,
+        "base_ability": base_ability,
         "teratypes": _as_options(json.loads(row["teratypes"])),
         "variants": variants,
         "moves": moves,
@@ -402,6 +449,7 @@ def _load_competitive_sets(conn, pokemon_id):
         "SELECT * FROM competitive_sets WHERE pokemon_id = ? ORDER BY format ASC, set_name",
         (pokemon_id,),
     ).fetchall()
+    mega_ability = _mega_ability_name(conn, pokemon_id)
 
     # Los sets de "champions" vienen de equipos de torneo individuales y se
     # repiten mucho (el mismo build aparece en decenas de equipos). Se
@@ -433,12 +481,12 @@ def _load_competitive_sets(conn, pokemon_id):
     sets = []
     for key in grouped_order:
         entry = grouped[key]
-        built = _build_set(entry["row"], team_ids=entry["team_ids"])
+        built = _build_set(entry["row"], team_ids=entry["team_ids"], mega_ability=mega_ability)
         variant = built["variants"][0] if built["variants"] else {"nature": None, "evs": ""}
         built["set_name"] = _set_summary_label(built["item_options"], variant["nature"], variant["evs"])
         sets.append(built)
     for row in other_rows:
-        sets.append(_build_set(row))
+        sets.append(_build_set(row, mega_ability=mega_ability))
     return sets
 
 
@@ -788,6 +836,8 @@ def _set_options_for_pokemon(conn, pokemon_id):
         "SELECT * FROM competitive_sets WHERE pokemon_id = ? ORDER BY format ASC, set_name",
         (pokemon_id,),
     ).fetchall()
+    # Una Mega usa en combate su propia habilidad, no la de la forma base.
+    mega_ability = _mega_ability_name(conn, pokemon_id)
 
     def _parse(row):
         item_options = _as_options(json.loads(row["item"]))
@@ -801,7 +851,7 @@ def _set_options_for_pokemon(conn, pokemon_id):
             if slot_options:
                 moves.append(slot_options[0])
         ability_opts = _as_options(json.loads(row["ability"])) if row["ability"] else []
-        ability = ability_opts[0] if ability_opts else ""
+        ability = mega_ability or (ability_opts[0] if ability_opts else "")
         return {
             "item_options": item_options,
             "item": _normalize_item(item_options[0]) if item_options else "",
@@ -1799,6 +1849,187 @@ def _analyze_leads(conn, my_members, rival_names):
     return results[:3], rivals
 
 
+_SPECIES_ITEMS = {
+    # item -> (species prefixes that can use it, stat keys it boosts)
+    "light-ball":     (("pikachu",), ("atk", "spa")),
+    "thick-club":     (("cubone", "marowak"), ("atk",)),
+    "deep-sea-tooth": (("clamperl",), ("spa",)),
+    "deep-sea-scale": (("clamperl",), ("spd",)),
+}
+
+
+def _item_fits_species(item, name):
+    """Light Ball / Thick Club / Clamperl items only work on their species."""
+    spec = _SPECIES_ITEMS.get(item)
+    return spec is None or (name or "").startswith(spec[0])
+
+
+def _calc_move_damage(conn, move, atk, dfn, field):
+    """Pipeline de daño único (orden Gen 9 de Pokémon Showdown) usado por
+    `_run_damage_calc` y por `/calculadora/calc`.
+
+    `atk`/`dfn`: dict con name, types, stats (hp/atk/def/spa/spd/spe finales),
+    stages, level, ability, item (+ burned en el atacante). `field`: weather,
+    terrain, spread, crit, helping_hand, reflect, light_screen, aurora_veil,
+    friend_guard (los de pantallas/friend guard son del lado defensor).
+    Devuelve dict con move_type/type_eff/immune y, si no es inmune, rolls,
+    power, attack, defense y stab.
+    """
+    type_row = conn.execute("SELECT name FROM types WHERE id=?", (move["type_id"],)).fetchone()
+    move_type = type_row["name"] if type_row else None
+    is_phys = move["damage_class"] == "physical"
+    slug = move["name"].lower()
+    power = int(move["power"])
+    weather = field.get("weather", "")
+    terrain = field.get("terrain", "")
+    crit = bool(field.get("crit"))
+    a_ab, d_ab = atk.get("ability", ""), dfn.get("ability", "")
+    a_it, d_it = atk.get("item", ""), dfn.get("item", "")
+
+    # ── Weather Ball: type and power depend on weather ──
+    weather_ball = slug == "weather-ball"
+    if weather_ball and weather:
+        wb_type = {"rain": "water", "sun": "fire", "sand": "rock", "snow": "ice"}.get(weather)
+        if wb_type:
+            move_type = wb_type
+            power = 100
+
+    # ── Type-changing abilities (before STAB / effectiveness) ──
+    has_ate = False
+    if not weather_ball:
+        ate_type = _ATE_ABILITIES.get(a_ab)
+        if ate_type and move_type == "normal":
+            move_type, has_ate = ate_type, True
+        elif a_ab == "liquid-voice" and slug in _SOUND_MOVES:
+            move_type = "water"
+        elif a_ab == "normalize":
+            move_type, has_ate = "normal", True
+
+    # ── Effectiveness / immunities ──
+    type_eff = _type_effectiveness(conn, move_type, dfn["types"])
+    if move_type in _DEF_TYPE_IMMUNITIES.get(d_ab, set()):
+        type_eff = 0.0
+    if d_ab == "wonder-guard" and type_eff <= 1.0:
+        type_eff = 0.0
+    if move_type == "ground" and d_it == "air-balloon":
+        type_eff = 0.0
+    if type_eff == 0.0:
+        return {"immune": True, "move_type": move_type, "type_eff": 0.0}
+
+    # ── Base power modifiers (chained, base 4096) ──
+    a_grounded = damage_calc.is_grounded(atk["types"], a_ab, a_it)
+    d_grounded = damage_calc.is_grounded(dfn["types"], d_ab, d_it)
+    bp_mods = []
+    if slug == "facade" and atk.get("burned"):
+        bp_mods.append(8192)
+    if slug in ("solar-beam", "solar-blade") and weather and weather != "sun":
+        bp_mods.append(2048)
+    if field.get("helping_hand"):
+        bp_mods.append(6144)
+    if a_grounded and (terrain, move_type) in (("electric", "electric"), ("grassy", "grass"), ("psychic", "psychic")):
+        bp_mods.append(5325)
+    if d_grounded and ((terrain == "misty" and move_type == "dragon")
+                       or (terrain == "grassy" and slug in ("earthquake", "bulldoze", "magnitude"))):
+        bp_mods.append(2048)
+    if ((a_ab == "technician" and power <= 60)
+            or (a_ab == "mega-launcher" and slug in _PULSE_MOVES)
+            or (a_ab == "strong-jaw" and slug in _BITING_MOVES)
+            or (a_ab == "steely-spirit" and move_type == "steel")):
+        bp_mods.append(6144)
+    if a_ab == "tough-claws" and slug in _CONTACT_MOVES:
+        bp_mods.append(5325)
+    if has_ate:
+        bp_mods.append(4915)
+    if a_ab == "iron-fist" and slug in _PUNCHING_MOVES:
+        bp_mods.append(4915)
+    if d_ab == "dry-skin" and move_type == "fire":
+        bp_mods.append(5120)
+    if _ITEM_TYPE_BOOST.get(a_it) == move_type:
+        bp_mods.append(4915)
+    elif (a_it == "muscle-band" and is_phys) or (a_it == "wise-glasses" and not is_phys):
+        bp_mods.append(4505)
+
+    # ── Attack ──
+    a_key = "atk" if is_phys else "spa"
+    attack = damage_calc.apply_stage(
+        atk["stats"][a_key], damage_calc.stage_for(atk["stages"][a_key], crit, True))
+    at_mods = []
+    if a_ab == "gorilla-tactics" and is_phys:
+        at_mods.append(6144)
+    elif a_ab == "guts" and atk.get("burned") and is_phys:
+        at_mods.append(6144)
+    elif a_ab == "dragons-maw" and move_type == "dragon":
+        at_mods.append(6144)
+    elif a_ab == "transistor" and move_type == "electric":
+        at_mods.append(5325)
+    elif a_ab in ("huge-power", "pure-power") and is_phys:
+        at_mods.append(8192)
+    if ((d_ab in ("thick-fat",) and move_type in ("fire", "ice"))
+            or (d_ab in ("water-bubble", "heatproof") and move_type == "fire")):
+        at_mods.append(2048)
+    if _item_fits_species(a_it, atk.get("name")) and a_it in _SPECIES_ITEMS:
+        if a_key in _SPECIES_ITEMS[a_it][1]:
+            at_mods.append(8192)
+    elif (a_it == "choice-band" and is_phys) or (a_it == "choice-specs" and not is_phys):
+        at_mods.append(6144)
+
+    # ── Defense ──
+    d_key = "def" if is_phys else "spd"
+    defense = damage_calc.apply_stage(
+        dfn["stats"][d_key], damage_calc.stage_for(dfn["stages"][d_key], crit, False))
+    if damage_calc.weather_defense_boost(dfn["types"], weather, move["damage_class"]) != 1.0:
+        defense = damage_calc.poke_round(defense, 6144)
+    df_mods = []
+    if d_it == "eviolite" or (d_it == "assault-vest" and not is_phys):
+        df_mods.append(6144)
+    elif d_it in _SPECIES_ITEMS and _item_fits_species(d_it, dfn.get("name")) \
+            and d_key in _SPECIES_ITEMS[d_it][1]:
+        df_mods.append(8192)
+
+    # ── STAB ──
+    if move_type in atk["types"]:
+        stab_mod = 8192 if a_ab == "adaptability" else 6144
+    else:
+        stab_mod = 4096
+
+    # ── Final modifiers (screens, abilities, items) ──
+    final_mods = []
+    if not crit:
+        if field.get("aurora_veil") or (field.get("reflect") and is_phys) \
+                or (field.get("light_screen") and not is_phys):
+            final_mods.append(2732)  # doubles (VGC); 2048 would be singles
+    if a_ab == "neuroforce" and type_eff > 1:
+        final_mods.append(5120)
+    elif a_ab == "tinted-lens" and type_eff < 1:
+        final_mods.append(8192)
+    if d_ab == "fluffy" and slug in _CONTACT_MOVES:
+        final_mods.append(2048)
+    if d_ab in ("filter", "solid-rock", "prism-armor") and type_eff > 1:
+        final_mods.append(3072)
+    if field.get("friend_guard"):
+        final_mods.append(3072)
+    if d_ab == "fluffy" and move_type == "fire":
+        final_mods.append(8192)
+    if a_it == "expert-belt" and type_eff > 1:
+        final_mods.append(4915)
+    elif a_it == "life-orb":
+        final_mods.append(5324)
+
+    burn = bool(atk.get("burned")) and is_phys and a_ab != "guts" and slug != "facade"
+    rolls, bp, att, dfv = damage_calc.damage_rolls(
+        atk["level"], power, bp_mods, attack, at_mods, defense, df_mods,
+        spread=bool(field.get("spread")) and _is_spread_move(move),
+        weather_mod=damage_calc.weather_damage_mod(move_type, weather),
+        crit=crit, stab_mod=stab_mod, type_eff=type_eff, burn=burn,
+        final_mods=final_mods,
+    )
+    return {
+        "immune": False, "move_type": move_type, "type_eff": type_eff,
+        "rolls": rolls, "power": bp, "attack": att, "defense": dfv,
+        "stab": stab_mod > 4096, "stab_mod": stab_mod,
+    }
+
+
 def _run_damage_calc(conn, args):
     """Resuelve atacante/defensor/movimiento y calcula el rango de daño.
 
@@ -1862,27 +2093,28 @@ def _run_damage_calc(conn, args):
     atk_stats = damage_calc.calc_all_stats(attacker, atk_evs, atk_ivs, atk_nature, atk_level)
     def_stats = damage_calc.calc_all_stats(defender, def_evs, def_ivs, def_nature, def_level)
 
-    attack_stat = damage_calc.apply_stage(atk_stats[atk_stat_key], atk_stage)
-    if burn and is_physical:
-        attack_stat = attack_stat // 2
-
-    defense_stat = damage_calc.apply_stage(def_stats[def_stat_key], def_stage)
-    defense_stat = int(defense_stat * damage_calc.weather_defense_boost(def_types, weather, move["damage_class"]))
-
     hp_stat = def_stats["hp"]
 
-    power = int(move["power"] * damage_calc.weather_power_modifier(move_type, weather))
-
-    stab = damage_calc.stab_multiplier(move_type, atk_types)
-    type_eff = _type_effectiveness(conn, move_type, def_types)
-
-    modifier = stab * type_eff
-    if spread:
-        modifier *= 0.75
-    if crit:
-        modifier *= 1.5
-
-    dmg_min, dmg_max = damage_calc.calc_damage_range(atk_level, power, attack_stat, defense_stat, modifier)
+    zero = {k: 0 for k in damage_calc.STAT_COLUMNS}
+    calc = _calc_move_damage(
+        conn, move,
+        {"name": attacker["name"], "types": atk_types, "stats": atk_stats,
+         "stages": {**zero, atk_stat_key: atk_stage}, "level": atk_level,
+         "ability": "", "item": "", "burned": burn},
+        {"name": defender["name"], "types": def_types, "stats": def_stats,
+         "stages": {**zero, def_stat_key: def_stage}, "level": def_level,
+         "ability": "", "item": ""},
+        {"weather": weather, "spread": spread, "crit": crit},
+    )
+    move_type = calc["move_type"]
+    type_eff = calc["type_eff"]
+    stab = 1.5 if calc.get("stab") else 1.0
+    if calc["immune"]:
+        rolls, power, attack_stat, defense_stat = [0] * 16, 0, 0, 0
+    else:
+        rolls, power = calc["rolls"], calc["power"]
+        attack_stat, defense_stat = calc["attack"], calc["defense"]
+    dmg_min, dmg_max = min(rolls), max(rolls)
 
     hits_min = -(-hp_stat // dmg_max) if dmg_max > 0 else None
     hits_max = -(-hp_stat // dmg_min) if dmg_min > 0 else None
@@ -1912,6 +2144,11 @@ def _run_damage_calc(conn, args):
     return result, []
 
 
+@app.route("/favicon.ico")
+def favicon():
+    return redirect(url_for("static", filename="favicon.svg"))
+
+
 @app.route("/")
 def index():
     return render_template("index.html")
@@ -1925,11 +2162,38 @@ def buscar():
         categoria = "pokemon"
     table, endpoint = CATEGORIES[categoria]
 
+    if categoria == "item":
+        return redirect(url_for("objetos", q=q) if q else url_for("objetos"))
+
     conn = get_db()
 
+    if categoria == "move":
+        # Solo movimientos aprendibles (ver _LEARNABLE_MOVE_SQL).
+        if not q:
+            rows = conn.execute(
+                f"SELECT name FROM moves m WHERE {_LEARNABLE_MOVE_SQL} ORDER BY name"
+            ).fetchall()
+            return render_template(
+                "buscar_resultados.html", q="", categoria=categoria,
+                matches=rows, endpoint=endpoint,
+            )
+        nq = q.lower().replace(" ", "-")
+        row = conn.execute("SELECT name FROM moves WHERE name = ?", (nq,)).fetchone()
+        if row:
+            return redirect(url_for(endpoint, name=row["name"]))
+        rows = conn.execute(
+            f"SELECT name FROM moves m WHERE name LIKE ? AND {_LEARNABLE_MOVE_SQL} ORDER BY name LIMIT 25",
+            (f"%{nq}%",),
+        ).fetchall()
+        if len(rows) == 1:
+            return redirect(url_for(endpoint, name=rows[0]["name"]))
+        return render_template(
+            "buscar_resultados.html", q=q, categoria=categoria,
+            matches=rows, endpoint=endpoint,
+        )
+
     if not q:
-        rows = conn.execute(f"SELECT name FROM {table} ORDER BY name").fetchall()
-        matches = [r["name"] for r in rows]
+        matches = conn.execute(f"SELECT name FROM {table} ORDER BY name").fetchall()
         return render_template(
             "buscar_resultados.html", q="", categoria=categoria, matches=matches, endpoint=endpoint
         )
@@ -2101,8 +2365,13 @@ def teams_list():
     page = min(max(page, 1), total_pages)
     teams_page = teams[(page - 1) * PER_PAGE: page * PER_PAGE]
 
+    community_count = conn.execute(
+        "SELECT COUNT(*) FROM teams WHERE source_url NOT LIKE '%metavgc%' AND source_url NOT LIKE '%victoryroad%'"
+    ).fetchone()[0]
+
     return render_template(
         "teams.html",
+        community_count=community_count,
         teams=teams_page,
         total_teams=total_teams,
         page=page,
@@ -2130,7 +2399,8 @@ def team_detail(team_id):
     analysis_members = []
     for row in rows:
         pokemon = conn.execute("SELECT * FROM pokemon WHERE id = ?", (row["pokemon_id"],)).fetchone()
-        members.append({"pokemon": pokemon, "set": _build_set(row)})
+        members.append({"pokemon": pokemon, "set": _build_set(
+            row, mega_ability=_mega_ability_name(conn, row["pokemon_id"]))})
         nature_opts = _as_options(json.loads(row["nature"]))
         nature = nature_opts[0].lower() if nature_opts else "hardy"
         pe_evs = json.loads(row["evs"])
@@ -2439,6 +2709,8 @@ def calculadora_calc():
         if side_tailwind:
             stat_boost["spe"] = 2.0
         for stat, mult in _ITEM_STAT_MULT.get(item, {}).items():
+            if not _item_fits_species(item, p["name"]):
+                continue
             stat_boost[stat] = stat_boost.get(stat, 1.0) * mult
         return {
             "name": p["name"],
@@ -2488,41 +2760,19 @@ def calculadora_calc():
             return None
         if move["damage_class"] == "status" or not move["power"]:
             return {"name": move["name"], "skip": True}
-        type_row  = conn.execute("SELECT name FROM types WHERE id=?", (move["type_id"],)).fetchone()
-        move_type = type_row["name"] if type_row else None
-        is_phys   = move["damage_class"] == "physical"
-        move_slug = move["name"].lower()
-        power     = int(move["power"])
-
-        # ── Weather Ball: type and power depend on weather ──
-        if move_slug == "weather-ball" and weather:
-            _WB_TYPE = {"rain": "water", "sun": "fire", "sand": "rock", "snow": "ice"}
-            wb_new_type = _WB_TYPE.get(weather)
-            if wb_new_type:
-                move_type = wb_new_type
-                power = 100  # doubles from 50
-
-        # ── Solar Beam / Solar Blade: half power in non-sun weather ──
-        if move_slug in ("solar-beam", "solar-blade") and weather and weather != "sun":
-            power = power // 2
-
-        # ── Attacker: type-changing abilities ──
-        ate_type = _ATE_ABILITIES.get(a_ability)
-        if ate_type and move_type == "normal":
-            move_type = ate_type
-            power = int(power * 1.2)
-        if a_ability == "normalize":
-            move_type = "normal"
-
-        # ── Defender: type immunities (ability-granted) ──
-        immune_types = _DEF_TYPE_IMMUNITIES.get(d_ability, set())
-        type_eff = _type_effectiveness(conn, move_type, d_info["types"])
-        if move_type in immune_types:
-            type_eff = 0.0
-        if d_ability == "wonder-guard" and type_eff <= 1.0:
-            type_eff = 0.0
-
-        if type_eff == 0.0:
+        is_phys = move["damage_class"] == "physical"
+        calc = _calc_move_damage(
+            conn, move,
+            {"name": a_info["name"], "types": a_info["types"], "stats": a_info["stats"],
+             "stages": a_stages, "level": a_level, "ability": a_ability, "item": a_item,
+             "burned": a_burn},
+            {"name": d_info["name"], "types": d_info["types"], "stats": d_info["stats"],
+             "stages": d_stages, "ability": d_ability, "item": d_item},
+            {"weather": weather, "terrain": terrain, "spread": spread, "crit": crit, **conds},
+        )
+        move_type = calc["move_type"]
+        type_eff = calc["type_eff"]
+        if calc["immune"]:
             hp = d_info["stats"]["hp"]
             return {
                 "name": move["name"], "label": move["name"].replace("-", " ").title(),
@@ -2531,112 +2781,8 @@ def calculadora_calc():
                 "pct_min": 0, "pct_max": 0, "dmg_min": 0, "dmg_max": 0,
                 "hp": hp, "ko_label": None, "skip": False, "immune": True,
             }
-
-        # ── Attacker: power boosts ──
-        if a_ability == "technician" and move["power"] <= 60:
-            power = int(power * 1.5)
-        if a_ability == "tough-claws" and move_slug in _CONTACT_MOVES:
-            power = int(power * 1.3)
-        if a_ability == "strong-jaw" and move_slug in _BITING_MOVES:
-            power = int(power * 1.5)
-        if a_ability == "iron-fist" and move_slug in _PUNCHING_MOVES:
-            power = int(power * 1.2)
-        if a_ability == "mega-launcher" and move_slug in _PULSE_MOVES:
-            power = int(power * 1.5)
-        if a_ability == "transistor" and move_type == "electric":
-            power = int(power * 1.5)
-        if a_ability == "dragons-maw" and move_type == "dragon":
-            power = int(power * 1.5)
-        if a_ability == "steely-spirit" and move_type == "steel":
-            power = int(power * 1.5)
-        if a_ability == "liquid-voice" and move_slug in _PULSE_MOVES:
-            move_type = "water"
-
-        # ── Attacker: stat modifiers ──
-        a_stat_key = "atk" if is_phys else "spa"
-        a_base = a_info["stats"][a_stat_key]
-        if a_ability in ("huge-power", "pure-power") and is_phys:
-            a_base *= 2
-        if a_ability == "gorilla-tactics" and is_phys:
-            a_base = int(a_base * 1.5)
-        # Item-based offensive stat boosts
-        a_item_mult = _ITEM_STAT_MULT.get(a_item, {}).get(a_stat_key, 1.0)
-        if a_item_mult != 1.0:
-            a_base = int(a_base * a_item_mult)
-        a_val = damage_calc.apply_stage(a_base, a_stages[a_stat_key])
-        if a_burn and is_phys:
-            a_val = a_val // 2
-
-        # ── Defender: defense stat ──
-        d_def_key = "def" if is_phys else "spd"
-        d_val = damage_calc.apply_stage(d_info["stats"][d_def_key], d_stages[d_def_key])
-        d_val = int(d_val * damage_calc.weather_defense_boost(d_info["types"], weather, move["damage_class"]))
-        # Item-based defensive stat boosts
-        d_item_mult = _ITEM_STAT_MULT.get(d_item, {}).get(d_def_key, 1.0)
-        if d_item_mult != 1.0:
-            d_val = int(d_val * d_item_mult)
-
-        # ── Defender: power-reducing abilities ──
-        if d_ability == "thick-fat" and move_type in ("fire", "ice"):
-            power = power // 2
-        if d_ability == "heatproof" and move_type == "fire":
-            power = power // 2
-        if d_ability == "water-bubble" and move_type == "fire":
-            power = power // 2
-        if d_ability == "fluffy":
-            if move_slug in _CONTACT_MOVES:
-                power = power // 2
-            if move_type == "fire":
-                power = power * 2
-
-        # ── Weather power ──
-        power = int(power * damage_calc.weather_power_modifier(move_type, weather))
-
-        # ── Terrain power ──
-        _TERRAIN_BOOST_TYPE = {"electric": "electric", "grassy": "grass", "psychic": "psychic"}
-        if terrain == "grassy" and move_slug in ("earthquake", "magnitude", "bulldoze"):
-            power = power // 2
-        elif terrain in _TERRAIN_BOOST_TYPE and move_type == _TERRAIN_BOOST_TYPE[terrain]:
-            power = int(power * 1.3)
-        elif terrain == "misty" and move_type == "dragon":
-            power = power // 2
-
-        # ── STAB ──
-        if a_ability == "adaptability":
-            stab = 2.0 if move_type in a_info["types"] else 1.0
-        else:
-            stab = damage_calc.stab_multiplier(move_type, a_info["types"])
-
-        # ── Combined modifier ──
-        is_spread_move = move_slug in _SPREAD_MOVES
-        modifier = stab * type_eff * (0.75 if (spread and is_spread_move) else 1.0) * (1.5 if crit else 1.0)
-        if d_ability in ("filter", "solid-rock", "prism-armor") and type_eff > 1.0:
-            modifier *= 0.75
-        if a_ability == "neuroforce" and type_eff > 1.0:
-            modifier *= 1.25
-        if a_ability == "tinted-lens" and 0 < type_eff < 1.0:
-            modifier *= 2.0
-        if conds["helping_hand"]:
-            modifier *= 1.5
-        if conds["friend_guard"]:
-            modifier *= 0.75
-        if not crit:
-            if conds["aurora_veil"] or (conds["reflect"] and is_phys) or (conds["light_screen"] and not is_phys):
-                modifier *= 0.5
-
-        # ── Attacker item ──
-        if a_item == "life-orb":
-            modifier *= 1.3
-        elif a_item == "muscle-band" and is_phys:
-            modifier *= 1.1
-        elif a_item == "wise-glasses" and not is_phys:
-            modifier *= 1.1
-        elif a_item == "expert-belt" and type_eff > 1.0:
-            modifier *= 1.2
-        elif _ITEM_TYPE_BOOST.get(a_item) == move_type:
-            modifier *= 1.2
-
-        rolls     = damage_calc.calc_damage_rolls(a_level, power, a_val, d_val, modifier)
+        stab = 1.5 if calc["stab"] else 1.0
+        rolls     = calc["rolls"]
         dmg_min, dmg_max = min(rolls), max(rolls)
         hp        = d_info["stats"]["hp"]
         pct_min   = round(dmg_min / hp * 100, 1) if hp else 0
@@ -2703,10 +2849,14 @@ def api_names(categoria):
         abort(404)
     conn = get_db()
     if categoria == "item":
-        rows = conn.execute("SELECT display_name, name FROM items ORDER BY display_name").fetchall()
-        return jsonify([r["display_name"] or r["name"] for r in rows])
+        rows = conn.execute("SELECT display_name, name FROM items").fetchall()
+        return jsonify(sorted(_item_label(r) for r in rows))
     table, _ = CATEGORIES[categoria]
     rows = conn.execute(f"SELECT name FROM {table} ORDER BY name").fetchall()
+    if categoria == "move":
+        rows = conn.execute(
+            f"SELECT name FROM moves m WHERE {_LEARNABLE_MOVE_SQL} ORDER BY name"
+        ).fetchall()
     names = [row["name"] for row in rows]
     return jsonify(names)
 
@@ -3328,6 +3478,7 @@ def moves_list():
                   m.short_effect, m.effect
            FROM moves m
            LEFT JOIN types t ON t.id = m.type_id
+           WHERE """ + _LEARNABLE_MOVE_SQL + """
            ORDER BY m.name"""
     ).fetchall()
     return render_template("moves_list.html", moves=rows)

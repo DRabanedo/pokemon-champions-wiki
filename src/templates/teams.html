@@ -72,11 +72,13 @@
                    data-group="src" {{ 'checked' if src_filter == 'victoryroad' }}>
             <label class="form-check-label" for="src-vr">Victory Road</label>
           </div>
+          {% if community_count > 0 or src_filter == 'Community' %}
           <div class="form-check">
             <input class="form-check-input filter-check" type="checkbox" id="src-comm" value="Community"
                    data-group="src" {{ 'checked' if src_filter == 'Community' }}>
             <label class="form-check-label" for="src-comm">Community</label>
           </div>
+          {% endif %}
         </div>
       </div>
     </div>

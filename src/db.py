@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS moves (
     damage_class TEXT,
     effect TEXT,
     short_effect TEXT,
-    generation TEXT
+    generation TEXT,
+    target TEXT
 );
 
 CREATE TABLE IF NOT EXISTS pokemon_species (
@@ -210,6 +211,12 @@ def create_schema(conn: sqlite3.Connection) -> None:
     cols = [row["name"] for row in conn.execute("PRAGMA table_info(competitive_sets)")]
     if "team_id" not in cols:
         conn.execute("ALTER TABLE competitive_sets ADD COLUMN team_id INTEGER")
+
+    # Migración: objetivo del movimiento (all-opponents, selected-pokemon...),
+    # usado por la calculadora para saber si un movimiento es "spread".
+    move_cols = [row["name"] for row in conn.execute("PRAGMA table_info(moves)")]
+    if "target" not in move_cols:
+        conn.execute("ALTER TABLE moves ADD COLUMN target TEXT")
 
     conn.execute("CREATE INDEX IF NOT EXISTS idx_competitive_sets_team ON competitive_sets (team_id)")
 

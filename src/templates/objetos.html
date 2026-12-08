@@ -21,14 +21,14 @@
       <div class="card-body p-2 d-flex flex-column align-items-center text-center">
         <div style="height:48px;display:flex;align-items:center;justify-content:center;margin-bottom:6px">
           {% if item.sprite_url %}
-          <img src="{{ item.sprite_url }}" alt="{{ item.display_name or item.name }}"
+          <img src="{{ item.sprite_url }}" alt="{{ item.display_name or (item.name | replace('-',' ') | title) }}"
                width="40" height="40" loading="lazy" style="object-fit:contain;image-rendering:pixelated">
           {% else %}
           <div style="width:40px;height:40px;background:#f0f0f0;border-radius:4px"></div>
           {% endif %}
         </div>
         <div class="fw-semibold small mb-1 lh-sm">
-          {{ item.display_name or item.name | replace('-',' ') | title }}
+          {{ item.display_name or (item.name | replace('-',' ') | title) }}
         </div>
         {% if item.short_effect %}
         <p class="text-muted mb-0" style="font-size:.72rem;line-height:1.3">

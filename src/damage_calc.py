@@ -4,9 +4,9 @@ Implementa una versión simplificada de la fórmula de daño usada por
 calculadoras como NCP-VGC-Damage-Calculator
 (https://github.com/nerd-of-now/NCP-VGC-Damage-Calculator): estadísticas con
 EVs/IVs/naturaleza/nivel, cambios de estadística, STAB, efectividad de tipos,
-clima, golpe crítico, movimientos en combate doble (spread) y quemadura. No
-modela objetos, habilidades, terreno ni Teracristalización (no existe en
-Pokémon Champions).
+clima, golpe crítico, movimientos en combate doble (spread) y quemadura.
+El pipeline `damage_rolls` sigue el orden y los redondeos de Pokémon Showdown
+(Gen 9); las reglas de habilidades/objetos/terreno las arma `web.py`.
 """
 
 # Columna de `pokemon` correspondiente a cada estadística corta (hp/atk/def/spa/spd/spe).
@@ -48,10 +48,11 @@ NATURES = {
     "quirky": (None, None),
 }
 
-# Tipo que el clima potencia/debilita (multiplicador a la Potencia del movimiento).
-WEATHER_POWER_MODS = {
-    "rain": {"water": 1.5, "fire": 0.5},
-    "sun": {"fire": 1.5, "water": 0.5},
+# Multiplicador (base 4096) que el clima aplica al daño base: lluvia/sol
+# potencian/debilitan agua y fuego. Va sobre el daño, no sobre la Potencia.
+WEATHER_DAMAGE_MODS = {
+    "rain": {"water": 6144, "fire": 2048},
+    "sun": {"fire": 6144, "water": 2048},
 }
 
 
@@ -70,7 +71,13 @@ def calc_stat(base, ev, iv, level, nature_mod=1.0, is_hp=False):
     core = (2 * base + iv + ev // 4) * level // 100
     if is_hp:
         return core + level + 10
-    return int((core + 5) * nature_mod)
+    stat = core + 5
+    # Aritmética entera: evita errores de coma flotante (p. ej. 99.99999).
+    if nature_mod > 1:
+        return stat * 110 // 100
+    if nature_mod < 1:
+        return stat * 90 // 100
+    return stat
 
 
 def calc_all_stats(pokemon_row, evs, ivs, nature, level):
@@ -86,6 +93,9 @@ def calc_all_stats(pokemon_row, evs, ivs, nature, level):
             stats[key] = calc_stat(base, ev, iv, level, is_hp=True)
         else:
             stats[key] = calc_stat(base, ev, iv, level, nature_modifier(nature, column))
+    # Shedinja (Fuerza Bruta/Wonder Guard) siempre tiene 1 PS.
+    if pokemon_row["name"] == "shedinja":
+        stats["hp"] = 1
     return stats
 
 
@@ -97,18 +107,42 @@ def apply_stage(value, stage):
     return value * 2 // (2 - stage)
 
 
-def stab_multiplier(move_type, attacker_types):
-    """x1.5 si el movimiento coincide con alguno de los tipos del atacante, x1 si no."""
-    return 1.5 if move_type in attacker_types else 1.0
+def poke_round(value, mod):
+    """pokeRound de Pokémon Showdown: value * mod / 4096 redondeando .5 a la baja."""
+    return (value * mod + 2047) >> 12
 
 
-def weather_power_modifier(move_type, weather):
-    """Multiplicador de Potencia por clima (lluvia/sol potencian/debilitan agua y fuego)."""
-    return WEATHER_POWER_MODS.get((weather or "").lower(), {}).get(move_type, 1.0)
+def chain_mods(mods):
+    """Combina modificadores (base 4096) encadenados: m = (m*next + 2048) >> 12."""
+    m = 4096
+    for mod in mods:
+        if mod != 4096:
+            m = (m * mod + 2048) >> 12
+    return m
+
+
+def is_grounded(types, ability="", item=""):
+    """En contacto con el suelo: no Volador, sin Levitación y sin Globo Helio."""
+    return not ("flying" in types or ability == "levitate" or item == "air-balloon")
+
+
+def stage_for(stage, crit, is_attacker):
+    """En crítico se ignoran las bajadas del atacante y las subidas del defensor."""
+    if crit:
+        if is_attacker and stage < 0:
+            return 0
+        if not is_attacker and stage > 0:
+            return 0
+    return stage
+
+
+def weather_damage_mod(move_type, weather):
+    """Modificador (base 4096) del clima sobre el daño base (lluvia/sol)."""
+    return WEATHER_DAMAGE_MODS.get((weather or "").lower(), {}).get(move_type, 4096)
 
 
 def weather_defense_boost(defender_types, weather, damage_class):
-    """Multiplicador defensivo por clima (arena/nieve)."""
+    """Multiplicador defensivo por clima (arena/nieve): 1.5 o 1.0."""
     weather = (weather or "").lower()
     if weather == "sand" and "rock" in defender_types and damage_class == "special":
         return 1.5
@@ -122,22 +156,41 @@ def base_damage(level, power, attack, defense):
     return (2 * level // 5 + 2) * power * attack // defense // 50 + 2
 
 
-def calc_damage_range(level, power, attack, defense, modifier):
-    """Rango de daño (mínimo, máximo) aplicando la tirada aleatoria 85-100%."""
-    base = base_damage(level, power, attack, defense)
-    dmg_min = int(base * 85 // 100 * modifier)
-    dmg_max = int(base * modifier)
-    return dmg_min, dmg_max
+def damage_rolls(level, base_power, bp_mods, attack, atk_mods, defense, def_mods,
+                 *, spread=False, weather_mod=4096, crit=False, stab_mod=4096,
+                 type_eff=1.0, burn=False, final_mods=()):
+    """Pipeline de daño de Gen 9 (orden y redondeos de Pokémon Showdown).
 
-
-def calc_damage_rolls(level, power, attack, defense, modifier):
-    """Los 16 valores de daño posibles (tiradas 85/100 … 100/100).
-
-    El roll aleatorio se aplica primero (floor), luego los modificadores,
-    igual que en el juego real (Gen 6+).
+    `attack`/`defense` ya llevan los cambios de estadística (con la regla del
+    crítico) y el clima; los `*_mods` son listas de modificadores en base 4096
+    (se encadenan con `chain_mods`). Devuelve (rolls, bp, attack, defense) con
+    los 16 valores de daño (tiradas 85..100) y los valores finales usados.
     """
-    base = base_damage(level, power, attack, defense)
-    return [int(base * n // 100 * modifier) for n in range(85, 101)]
+    bp = max(1, poke_round(base_power, chain_mods(bp_mods)))
+    atk = max(1, poke_round(attack, chain_mods(atk_mods)))
+    dfn = max(1, poke_round(defense, chain_mods(def_mods)))
+    base = base_damage(level, bp, atk, dfn)
+    if spread:
+        base = poke_round(base, 3072)
+    if weather_mod != 4096:
+        base = poke_round(base, weather_mod)
+    if crit:
+        base = base * 3 // 2
+    final = chain_mods(final_mods)
+    rolls = []
+    for r in range(85, 101):
+        dmg = base * r // 100
+        if stab_mod != 4096:
+            dmg = poke_round(dmg, stab_mod)
+        dmg = int(dmg * type_eff)
+        if type_eff == 0:
+            rolls.append(0)
+            continue
+        if burn:
+            dmg //= 2
+        dmg = (max(dmg * final, 4096) + 2047) >> 12
+        rolls.append(dmg)
+    return rolls, bp, atk, dfn
 
 
 def nhko_prob(rolls, hp, max_n=6):
