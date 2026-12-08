@@ -1,0 +1,79 @@
+# CLAUDE.md
+
+Contexto para trabajar en este proyecto entre sesiones. Para instalación,
+features de la web y la lista completa de fuentes de datos, ver `README.md`
+— este archivo es solo lo que no es obvio leyendo el código.
+
+## Qué es esto
+
+Wiki + herramienta de referencia competitiva para "Pokémon Champions" (Flask
++ SQLite, `pokedex.db`). No es un proyecto git (`git init` si hace falta
+historial). No hay entorno de producción: todo corre en local
+(`python -m src.web`, puerto 5000).
+
+## Cómo actualizar los datos
+
+**Un solo comando:** `python scripts/update_all.py` (o con
+`--skip-full-pokemon` para no repetir la descarga completa de PokeAPI).
+Termina con una comprobación de salud — si dice "0 sets" para algún formato,
+una fuente cambió de estructura y el scraper dejó de encontrar nada *sin dar
+ningún error*; hay que ir a revisar esa web a mano. Ver README §
+"Fuentes de datos" para la lista completa con fragilidades conocidas de
+cada una.
+
+## Reglas que NO hay que romper otra vez
+
+Estas son cosas que ya se rompieron una vez esta sesión por no seguir la
+regla — anotadas aquí para no repetir el error:
+
+- **`pokemon` e `items` son subconjuntos curados, no el catálogo completo de
+  PokeAPI.** `populate.py`/`populate_items.py` traen TODO (~1350 pokémon,
+  ~2200 objetos); `scripts/prune_roster.py`/`prune_items.py` recortan a lo
+  relevante en Champions justo después. Si falta un pokémon/objeto que
+  debería existir, **no lo insertes a mano** — o bien ya tiene datos reales y
+  basta con re-correr el pipeline completo, o bien es legal pero sin uso
+  todavía y hay que añadirlo a `src/champions_roster_seed.json` (no hay
+  lista equivalente para objetos; `prune_items.py` se basa en categoría de
+  PokeAPI + uso real, ver `BATTLE_CATEGORIES` ahí).
+- **Nunca un whitelist hardcodeado en `web.py` que duplique una tabla.**
+  Pasó dos veces (`COMPETITIVE_POKEMON`, `CHAMPIONS_ITEMS`): alguien filtró
+  resultados de búsqueda contra un `frozenset` escrito a mano en vez de
+  consultar la tabla directamente, y se quedó desactualizado en silencio
+  (los Regis y media base de objetos desaparecieron de los buscadores sin
+  que nada fallara). Si hace falta filtrar qué pokémon/objeto es válido, el
+  filtro va en la tabla (vía las podas) o en `src/roster.py`, nunca en medio
+  de una función de `web.py`.
+- **Caché: las páginas "índice" se piden con `use_cache=False`, las de
+  detalle NO.** `src/api_client.py` cachea en disco por URL sin expiración.
+  Para listados que crecen con el tiempo (colecciones de metavgc.com, el
+  JSON de pkmn/smogon, el catálogo de objetos de PokeAPI) hay que forzar
+  `use_cache=False` o el "refresco" nunca vería nada nuevo. Las páginas de
+  detalle (un equipo publicado, un recurso de PokeAPI) sí se cachean,
+  porque una vez publicadas no cambian — cachearlas también ahorra miles de
+  peticiones. Si una página de PokeAPI recién añadida aparece sin sprite,
+  puede ser caché vieja de cuando esa forma todavía no tenía sprite
+  publicado: borrar su `cache/pokemon_<id>.json` y re-pedir.
+- **Resolución de nombre→pokémon centralizada en `src/roster.py`.** Las tres
+  fuentes de sets (vgc, champions, replicas) necesitan convertir un nombre
+  de la fuente externa al id de `pokedex.db`; esa lógica (y los remaps raros
+  tipo "basculegion-male" → "basculegion") vive en un solo sitio. Si una
+  fuente nueva nombra algo raro, el remap se añade en `SLUG_REMAPS` ahí, no
+  en el script de esa fuente.
+- **`scripts/update_all.py` imprime en orden "lógico" aunque los
+  sub-scripts (`prune_roster.py`, `prune_items.py`) corran como subproceso**
+  — ya tiene `line_buffering=True` puesto para evitar que el log salga
+  desordenado; si se reescribe el orquestador, mantenerlo.
+- **No asumas que una página "sin resultados" está vacía de verdad.**
+  victoryroad.pro/champions-replica-m-a/ parecía no tener equipos
+  aprovechables porque el código viene como imagen — pero la plantilla y el
+  resultado del torneo sí eran extraíbles, y se recuperaron 122 equipos
+  históricos guardándolos con `team_code=NULL`. Antes de descartar una
+  fuente por "no tiene lo que busco", mirar qué SÍ tiene.
+
+## Fecha del proyecto
+
+Este proyecto vive en una línea temporal ficticia ambientada en 2026
+(Pokémon Champions, Worlds 2026, regulaciones M-A a M-D...). Las webs reales
+que se scrapean (metavgc.com, victoryroad.pro, pkmn/smogon) reflejan ese
+contenido ficticio — no asumas que algo "no puede ser verdad" por no encajar
+con el 2025 real; confía en lo que la web en vivo diga.

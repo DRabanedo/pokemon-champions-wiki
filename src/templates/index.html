@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Pokémon Champions{% endblock %}
+
+{% block content %}
+<div class="text-center mb-5 mt-3">
+  <h1 class="display-5 fw-bold">Pokémon Champions PE</h1>
+  <p class="text-muted lead">Your competitive reference tool.</p>
+</div>
+
+<div class="row g-3 justify-content-center">
+  <div class="col-md-4">
+    <a href="{{ url_for('mis_equipos') }}" class="text-decoration-none">
+      <div class="card h-100 text-center p-4 border-danger">
+        <div style="font-size:2.5rem">👥</div>
+        <h2 class="h4 mt-2 mb-1">My Teams</h2>
+        <p class="text-muted small mb-0">Create and manage your competitive teams with sets, speed orders and lead analysis.</p>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-4">
+    <a href="{{ url_for('calculadora') }}" class="text-decoration-none">
+      <div class="card h-100 text-center p-4 border-danger">
+        <div style="font-size:2.5rem">⚔️</div>
+        <h2 class="h4 mt-2 mb-1">Calculator</h2>
+        <p class="text-muted small mb-0">Calculate damage between Pokémon with doubles conditions: terrains, screens, tailwind and more.</p>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-4">
+    <a href="{{ url_for('teams_list') }}" class="text-decoration-none">
+      <div class="card h-100 text-center p-4 border-danger">
+        <div style="font-size:2.5rem">🏆</div>
+        <h2 class="h4 mt-2 mb-1">Meta Teams</h2>
+        <p class="text-muted small mb-0">Browse meta teams with their sets and strategies.</p>
+      </div>
+    </a>
+  </div>
+</div>
+
+<h2 class="h5 text-muted mt-5 mb-3 text-center">Explore</h2>
+<div class="row g-3 justify-content-center">
+  <div class="col-6 col-md-2">
+    <a href="{{ url_for('pokedex') }}" class="text-decoration-none">
+      <div class="card h-100 text-center p-3">
+        <div style="font-size:1.75rem">📖</div>
+        <div class="small fw-semibold mt-1">Pokédex</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-2">
+    <a href="{{ url_for('moves_list') }}" class="text-decoration-none">
+      <div class="card h-100 text-center p-3">
+        <div style="font-size:1.75rem">💥</div>
+        <div class="small fw-semibold mt-1">Moves</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-2">
+    <a href="{{ url_for('objetos') }}" class="text-decoration-none">
+      <div class="card h-100 text-center p-3">
+        <div style="font-size:1.75rem">🎒</div>
+        <div class="small fw-semibold mt-1">Items</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-2">
+    <a href="{{ url_for('velocidad') }}" class="text-decoration-none">
+      <div class="card h-100 text-center p-3">
+        <div style="font-size:1.75rem">⚡</div>
+        <div class="small fw-semibold mt-1">Speed Comparator</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-2">
+    <a href="{{ url_for('matchups') }}" class="text-decoration-none">
+      <div class="card h-100 text-center p-3">
+        <div style="font-size:1.75rem">🛡️</div>
+        <div class="small fw-semibold mt-1">Matchups</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-2">
+    <a href="{{ url_for('history') }}" class="text-decoration-none">
+      <div class="card h-100 text-center p-3">
+        <div style="font-size:1.75rem">📜</div>
+        <div class="small fw-semibold mt-1">Meta History</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-2">
+    <a href="{{ url_for('aleatorio') }}" class="text-decoration-none">
+      <div class="card h-100 text-center p-3">
+        <div style="font-size:1.75rem">🎲</div>
+        <div class="small fw-semibold mt-1">Random Pokémon</div>
+      </div>
+    </a>
+  </div>
+</div>
+{% endblock %}

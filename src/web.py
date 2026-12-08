@@ -1,0 +1,3341 @@
+"""Wiki Pokémon: interfaz web sobre pokedex.db, construida con Flask."""
+
+import json
+import math
+import re
+
+from flask import Flask, abort, g, jsonify, redirect, render_template, request, url_for
+
+from . import damage_calc, db
+
+app = Flask(__name__)
+
+# Asegura que las tablas nuevas (p.ej. "Mi equipo") existen sin tener que
+# re-ejecutar populate.py; create_schema usa CREATE TABLE/INDEX IF NOT EXISTS.
+db.create_schema(db.get_connection())
+
+STAT_LABELS = [
+    ("hp", "HP"),
+    ("attack", "Attack"),
+    ("defense", "Defense"),
+    ("special_attack", "Sp. Attack"),
+    ("special_defense", "Sp. Defense"),
+    ("speed", "Speed"),
+]
+
+STAT_MAX = 200  # referencia para las barras de estadísticas
+
+METHOD_LABELS = {
+    "level-up": "Level",
+    "machine": "TM/HM",
+    "egg": "Egg",
+    "tutor": "Tutor",
+    "form-change": "Form change",
+    "light-ball-egg": "Egg (Light Ball)",
+    "stadium-surfing-pikachu": "Stadium Surfing Pikachu",
+    "xd-purification": "Purification (XD)",
+    "zygarde-cube": "Zygarde Cube",
+}
+
+VGC_FORMAT_LABELS = {
+    "champions": "Pokémon Champions",
+    "championsvgc2026": "VGC 2026",
+    "replica": "Victory Road",
+    "user": "Mis Sets",
+}
+
+WEATHER_LABELS = {
+    "": "None",
+    "rain": "Rain",
+    "sun": "Harsh Sunlight",
+    "sand": "Sandstorm",
+    "snow": "Snow",
+}
+
+ITEM_CATEGORY_LABELS = {
+    "all-machines":       "TMs / HMs",
+    "all-mail":           "Mail",
+    "apricorn-balls":     "Apricorn Balls",
+    "apricorn-box":       "Apricorn Box",
+    "bad-held-items":     "Detrimental held items",
+    "baking-only":        "Baking",
+    "catching-bonus":     "Catch bonus",
+    "choice":             "Choice items",
+    "collectibles":       "Collectibles",
+    "curry-ingredients":  "Curry ingredients",
+    "data-cards":         "Data cards",
+    "dex-completion":     "Pokédex",
+    "dynamax-crystals":   "Dynamax Crystals",
+    "effort-drop":        "EV reset",
+    "effort-training":    "EV training",
+    "event-items":        "Event items",
+    "evolution":          "Evolution",
+    "flutes":             "Flutes",
+    "gameplay":           "Key items",
+    "healing":            "Healing",
+    "held-items":         "Held items",
+    "in-a-pinch":         "Pinch Berries",
+    "jewels":             "Gems",
+    "loot":               "Loot",
+    "medicine":           "Medicine",
+    "mega-stones":        "Mega Stones",
+    "memories":           "Memories",
+    "miracle-shooter":    "Miracle Shooter",
+    "mulch":              "Mulch",
+    "nature-mints":       "Nature Mints",
+    "other":              "Other",
+    "picky-healing":      "Healing Berries",
+    "picnic":             "Picnic",
+    "plates":             "Plates",
+    "plot-advancement":   "Story items",
+    "pp-recovery":        "PP Recovery",
+    "revival":            "Revival",
+    "sandwich-ingredients": "Sandwich ingredients",
+    "scarves":            "Scarves",
+    "special-balls":      "Special Balls",
+    "species-candies":    "Species Candies",
+    "species-specific":   "Species-specific",
+    "spelunking":         "Spelunking",
+    "standard-balls":     "Poké Balls",
+    "stat-boosts":        "Stat boosts",
+    "status-cures":       "Status cures",
+    "tera-shard":         "Tera Shards",
+    "tm-materials":       "TM Materials",
+    "training":           "Training",
+    "type-enhancement":   "Type enhancement",
+    "type-protection":    "Type protection",
+    "unused":             "Unused",
+    "vitamins":           "Vitamins",
+    "z-crystals":         "Z-Crystals",
+}
+
+# ─── Ability effect constants ───
+# ATE: Normal-type moves → new type + ×1.2 power
+_ATE_ABILITIES = {
+    "pixilate":    "fairy",
+    "refrigerate": "ice",
+    "aerilate":    "flying",
+    "galvanize":   "electric",
+}
+
+# Defender ability → set of immune types
+_DEF_TYPE_IMMUNITIES = {
+    "levitate":       {"ground"},
+    "flash-fire":     {"fire"},
+    "water-absorb":   {"water"},
+    "volt-absorb":    {"electric"},
+    "storm-drain":    {"water"},
+    "lightning-rod":  {"electric"},
+    "sap-sipper":     {"grass"},
+    "motor-drive":    {"electric"},
+    "well-baked-body": {"fire"},
+    "earth-eater":    {"ground"},
+    "dry-skin":       {"water"},
+}
+
+# Contact moves (Tough Claws, Fluffy)
+_CONTACT_MOVES = {
+    "tackle","scratch","pound","body-slam","slash","double-edge","take-down",
+    "extreme-speed","rapid-spin","flail","return","frustration","facade",
+    "close-combat","drain-punch","mach-punch","brick-break","cross-chop",
+    "low-kick","low-sweep","force-palm","superpower","circle-throw","seismic-toss",
+    "flare-blitz","fire-punch","flame-charge","aqua-jet","waterfall","liquidation",
+    "aqua-tail","thunder-punch","wild-charge","volt-tackle","spark",
+    "wood-hammer","leaf-blade","power-whip","horn-leech",
+    "ice-punch","ice-fang","icicle-crash","triple-axel",
+    "dragon-claw","dragon-rush","dual-chop","outrage","scale-shot","dragon-tail",
+    "crunch","bite","sucker-punch","knock-off","darkest-lariat","throat-chop",
+    "shadow-claw","shadow-sneak","shadow-punch","phantom-force","shadow-force",
+    "head-smash","iron-head","bullet-punch","meteor-mash","steel-wing",
+    "psycho-cut","zen-headbutt","brave-bird","aerial-ace","acrobatics","dual-wingbeat",
+    "x-scissor","u-turn","first-impression","poison-jab","play-rough",
+    "body-press","flip-turn","stomping-tantrum","high-horsepower",
+    "glaive-rush","collision-course","electro-drift","trailblaze",
+}
+
+# Biting moves (Strong Jaw)
+_BITING_MOVES = {
+    "bite","crunch","fire-fang","ice-fang","thunder-fang","poison-fang",
+    "psychic-fangs","jaw-lock","fishious-rend","hyper-fang","snap-trap",
+}
+
+# Punching moves (Iron Fist)
+_PUNCHING_MOVES = {
+    "fire-punch","ice-punch","thunder-punch","mach-punch","bullet-punch",
+    "shadow-punch","drain-punch","meteor-mash","power-up-punch","dynamic-punch",
+    "dizzy-punch","hammer-arm","comet-punch","mega-punch","sky-uppercut",
+    "focus-punch","double-iron-bash","wicked-blow","surging-strikes",
+    "ice-hammer","jet-punch","plasma-fists",
+}
+
+# Pulse / aura moves (Mega Launcher)
+_PULSE_MOVES = {
+    "aura-sphere","dark-pulse","dragon-pulse","origin-pulse","oblivion-wing",
+    "water-pulse","heal-pulse","terrain-pulse","mud-bomb",
+}
+
+# Moves that hit multiple targets in doubles (receive 0.75× spread modifier)
+_SPREAD_MOVES = frozenset({
+    "heat-wave","muddy-water","discharge","earthquake","surf","rock-slide",
+    "icy-wind","blizzard","hyper-voice","snarl","dazzling-gleam","lava-plume",
+    "glaciate","bulldoze","magnitude","boomburst","swift","electroweb",
+    "petal-blizzard","razor-leaf","eruption","water-spout","powder-snow",
+    "twister","breaking-swipe","disarming-voice","noble-roar","growl",
+    "round","acid","bubble","captivate","charm","confide","cotton-spore",
+    "eerie-impulse","fairy-wind","incinerate","land-s-wrath","mat-block",
+    "moonblast","overdrive","parting-shot","relic-song","scary-face",
+    "simple-beam","snore","sparkling-aria","spirit-shackle","spotlight",
+    "supersonic","tail-whip","torment","transform","uproar","venom-drench",
+})
+
+def _normalize_ability(s: str) -> str:
+    """'Thick Fat' → 'thick-fat', 'Dragon's Maw' → 'dragons-maw'."""
+    return s.strip().lower().replace("'", "").replace(" ", "-")
+
+
+def _normalize_item(s: str) -> str:
+    """'Life Orb' → 'life-orb', 'King\'s Shield' → 'kings-shield'."""
+    return re.sub(r"[^a-z0-9]+", "-", (s or "").lower()).strip("-")
+
+
+_ITEM_TYPE_BOOST = {
+    "mystic-water": "water",    "sea-incense": "water",     "wave-incense": "water",
+    "charcoal": "fire",         "miracle-seed": "grass",    "rose-incense": "grass",
+    "magnet": "electric",       "twisted-spoon": "psychic", "odd-incense": "psychic",
+    "black-belt": "fighting",   "poison-barb": "poison",    "soft-sand": "ground",
+    "hard-stone": "rock",       "rock-incense": "rock",     "silver-powder": "bug",
+    "spell-tag": "ghost",       "metal-coat": "steel",      "dragon-fang": "dragon",
+    "black-glasses": "dark",    "silk-scarf": "normal",     "sharp-beak": "flying",
+    "never-melt-ice": "ice",
+}
+
+# Items that multiply a specific stat.
+# Keys match the stat keys used throughout the calc (atk/def/spa/spd/spe/hp).
+_ITEM_STAT_MULT: dict[str, dict[str, float]] = {
+    "choice-scarf":   {"spe": 1.5},
+    "choice-band":    {"atk": 1.5},
+    "choice-specs":   {"spa": 1.5},
+    "assault-vest":   {"spd": 1.5},
+    "eviolite":       {"def": 1.5, "spd": 1.5},
+    "light-ball":     {"atk": 2.0, "spa": 2.0},   # Pikachu
+    "thick-club":     {"atk": 2.0},                # Cubone / Marowak
+    "deep-sea-tooth": {"spa": 2.0},                # Clamperl
+    "deep-sea-scale": {"spd": 2.0},                # Clamperl
+}
+
+STAT_SPREAD_LABELS = [
+    ("hp", "HP"),
+    ("atk", "Atk"),
+    ("def", "Def"),
+    ("spa", "SpA"),
+    ("spd", "SpD"),
+    ("spe", "Spe"),
+]
+
+# En Pokémon Champions las estadísticas se entrenan con Puntos de Esfuerzo
+# (PE), de 0 a 32 por estadística; cada PE equivale a 8 EVs del sistema
+# clásico (máx. 256 EVs), y los IVs son siempre 31.
+PE_TO_EV = 8
+MAX_PE = 32
+
+SEARCH_FILTERS = [
+    ("min_hp", "p.hp"),
+    ("min_attack", "p.attack"),
+    ("min_defense", "p.defense"),
+    ("min_special_attack", "p.special_attack"),
+    ("min_special_defense", "p.special_defense"),
+    ("min_speed", "p.speed"),
+]
+
+CATEGORIES = {
+    "pokemon": ("pokemon", "pokemon_detail"),
+    "move": ("moves", "move_detail"),
+    "ability": ("abilities", "ability_detail"),
+    "type": ("types", "type_detail"),
+    "item": ("items", None),
+}
+
+
+def get_db():
+    if "db" not in g:
+        g.db = db.get_connection()
+    return g.db
+
+
+@app.teardown_appcontext
+def close_db(_exception=None):
+    conn = g.pop("db", None)
+    if conn is not None:
+        conn.close()
+
+
+@app.context_processor
+def inject_globals():
+    return {"categories": CATEGORIES}
+
+
+def _find_one(conn, table, name):
+    """Busca por nombre exacto y, si no hay, por coincidencia parcial.
+
+    Devuelve (row, matches): row es la fila exacta/única encontrada (o None),
+    matches es la lista de coincidencias parciales cuando hay varias.
+    """
+    name = name.lower().replace(" ", "-")
+    row = conn.execute(f"SELECT * FROM {table} WHERE name = ?", (name,)).fetchone()
+    if row:
+        return row, []
+    matches = conn.execute(
+        f"SELECT * FROM {table} WHERE name LIKE ? ORDER BY name LIMIT 25", (f"%{name}%",)
+    ).fetchall()
+    if len(matches) == 1:
+        return matches[0], []
+    return None, matches
+
+
+def _format_method(method, level):
+    label = METHOD_LABELS.get(method, method.replace("-", " ").capitalize())
+    if method == "level-up" and level:
+        return f"{label} {level}"
+    return label
+
+
+def _stat_color(pct):
+    """Rojo para valores bajos, verde para valores altos."""
+    hue = max(0, min(120, pct * 1.2))
+    return f"hsl({hue:.0f}, 65%, 45%)"
+
+
+def _slugify(name):
+    return name.lower().replace(".", "").replace("'", "").replace(" ", "-")
+
+
+def _as_options(value):
+    """None | str | list[str] -> list[str]."""
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+def _format_spread(values, default):
+    """Formatea un diccionario de EVs/IVs omitiendo los valores por defecto."""
+    if not isinstance(values, dict):
+        values = {}
+    parts = []
+    for key, label in STAT_SPREAD_LABELS:
+        value = values.get(key, default)
+        if value != default:
+            parts.append(f"{value} {label}")
+    return " / ".join(parts)
+
+
+def _build_spread_variants(natures, evs_raw, ivs_raw):
+    """Combina naturaleza/EVs/IVs en una o varias variantes de spread.
+
+    pkmn/smogon a veces da varias naturalezas alternativas, cada una con su
+    propio reparto de EVs/IVs (listas paralelas); otras veces un único
+    reparto vale para todas las naturalezas alternativas.
+    """
+    count = len(natures) if natures else 1
+    if isinstance(evs_raw, list):
+        count = max(count, len(evs_raw))
+    if isinstance(ivs_raw, list):
+        count = max(count, len(ivs_raw))
+
+    evs_list = evs_raw if isinstance(evs_raw, list) else [evs_raw] * count
+    ivs_list = ivs_raw if isinstance(ivs_raw, list) else [ivs_raw] * count
+
+    variants = []
+    for i in range(count):
+        nature = natures[i] if i < len(natures) else (natures[0] if natures else None)
+        evs_text = _format_spread(evs_list[i] if i < len(evs_list) else None, 0)
+        ivs_text = _format_spread(ivs_list[i] if i < len(ivs_list) else None, 31)
+        variants.append({"nature": nature, "evs": evs_text, "ivs": ivs_text})
+    return variants
+
+
+def _set_summary_label(item_options, nature_label, evs_text):
+    """Resumen legible de un set: objeto, naturaleza y reparto de EVs, p.ej.
+    'Dragoninite — Adamant (2 PS / 32 Atq / 32 Vel)'."""
+    parts = []
+    if item_options:
+        parts.append(" / ".join(item_options))
+    nature_evs = nature_label or ""
+    if evs_text:
+        nature_evs = f"{nature_evs} ({evs_text})" if nature_evs else f"({evs_text})"
+    if nature_evs:
+        parts.append(nature_evs)
+    return " — ".join(parts) if parts else "Set"
+
+
+def _build_set(row, set_name_override=None, team_ids=None):
+    moves = [
+        [{"name": opt, "slug": _slugify(opt)} for opt in _as_options(slot)]
+        for slot in json.loads(row["moves"])
+    ]
+    abilities = [
+        {"name": opt, "slug": _slugify(opt)}
+        for opt in _as_options(json.loads(row["ability"]))
+    ]
+    variants = _build_spread_variants(
+        _as_options(json.loads(row["nature"])),
+        json.loads(row["evs"]),
+        json.loads(row["ivs"]),
+    )
+    if team_ids is None:
+        team_ids = [row["team_id"]] if row["team_id"] is not None else []
+    return {
+        "format_label": VGC_FORMAT_LABELS.get(row["format"], row["format"]),
+        "set_name": set_name_override or row["set_name"],
+        "item_options": _as_options(json.loads(row["item"])),
+        "abilities": abilities,
+        "teratypes": _as_options(json.loads(row["teratypes"])),
+        "variants": variants,
+        "moves": moves,
+        "team_ids": team_ids,
+    }
+
+
+def _load_competitive_sets(conn, pokemon_id):
+    # Orden ascendente: "champions" precede a "championsvgc2026" alfabéticamente,
+    # así los sets de Pokémon Champions se muestran antes que los de respaldo.
+    rows = conn.execute(
+        "SELECT * FROM competitive_sets WHERE pokemon_id = ? ORDER BY format ASC, set_name",
+        (pokemon_id,),
+    ).fetchall()
+
+    # Los sets de "champions" vienen de equipos de torneo individuales y se
+    # repiten mucho (el mismo build aparece en decenas de equipos). Se
+    # agrupan por contenido (ignorando el orden de EVs/IVs/movimientos) y se
+    # muestran ordenados por popularidad con un contador de equipos, junto
+    # con los ids de los equipos donde aparece (para enlazar a /equipos).
+    grouped = {}
+    grouped_order = []
+    other_rows = []
+    for row in rows:
+        if row["format"] != "champions":
+            other_rows.append(row)
+            continue
+        key = (
+            row["item"], row["ability"], row["nature"], row["teratypes"],
+            tuple(sorted(json.loads(row["evs"]).items())),
+            tuple(sorted(json.loads(row["ivs"]).items())),
+            tuple(sorted(json.loads(row["moves"]))),
+        )
+        if key not in grouped:
+            grouped[key] = {"row": row, "count": 0, "team_ids": []}
+            grouped_order.append(key)
+        grouped[key]["count"] += 1
+        if row["team_id"] is not None:
+            grouped[key]["team_ids"].append(row["team_id"])
+
+    grouped_order.sort(key=lambda key: -grouped[key]["count"])
+
+    sets = []
+    for key in grouped_order:
+        entry = grouped[key]
+        built = _build_set(entry["row"], team_ids=entry["team_ids"])
+        variant = built["variants"][0] if built["variants"] else {"nature": None, "evs": ""}
+        built["set_name"] = _set_summary_label(built["item_options"], variant["nature"], variant["evs"])
+        sets.append(built)
+    for row in other_rows:
+        sets.append(_build_set(row))
+    return sets
+
+
+def _clean_team_title(title: str) -> str:
+    import html as _html, re as _re
+    title = _html.unescape(title)
+    title = _re.sub(r"^[A-Za-z0-9_.]+'\s*[sS]?\s+", "", title)
+    title = _re.sub(r"\s+[A-Z0-9]{6,12}$", "", title)
+    return title.strip()
+
+
+_REG_MA_KEYWORDS = ["M-A", "M/A", " MA ", "REG MA", "PJCS", "INDIANAPOLIS", "NAIC 2026", "INDY", "TURIN", "VR JUNE"]
+_REG_MB_KEYWORDS = ["M-B", "REG MB", "REG M-B"]
+_REG_MC_KEYWORDS = ["M-C", "REG MC", "REG M-C"]
+_REG_MD_KEYWORDS = ["M-D", "REG MD", "REG M-D"]
+
+# Regulación vigente a día de hoy: los equipos sin etiqueta explícita en el
+# título vienen de colecciones de metavgc.com que solo muestran el meta
+# actual, así que es una mejor suposición por defecto que la heurística de
+# pokémon/objetos de M-B (pensada para datos de Community sin fecha).
+_CURRENT_REGULATION = "M-D"
+
+_MB_POKEMON = frozenset({
+    "annihilape", "appletun", "beartic", "blaziken", "blaziken-mega",
+    "chesnaught-mega", "dragalge", "dragalge-mega", "drampa-mega", "eelektross-mega",
+    "gholdengo", "grimmsnarl", "krookodile", "malamar-mega", "mawile-mega",
+    "metagross-mega", "mudsdale", "ninetales", "overqwil", "pyroar-mega",
+    "quaquaval", "raichu-alola", "raichu-mega-x", "raichu-mega-y",
+    "sceptile", "sceptile-mega", "scrafty", "staraptor", "staraptor-mega",
+    "stunfisk", "swampert", "swampert-mega", "umbreon", "victreebel-mega", "vileplume",
+})
+
+_MB_ITEMS = frozenset({
+    "Big Root", "Blazikenite", "Chesnaughtite", "Damp Rock", "Dragalgite",
+    "Drampanite", "Eelektrossite", "Expert Belt", "Life Orb", "Light Clay",
+    "Malamarite", "Mawilite", "Metagrossite", "Pyroarite", "Raichunite X",
+    "Raichunite Y", "Sceptilite", "Scraftinite", "Shell Bell", "Staraptite",
+    "Swampertite", "Victreebelite", "Wacan Berry", "Wide Lens", "Wise Glasses",
+})
+
+
+def _detect_regulation(title: str) -> str:
+    t = title.upper()
+    if any(k in t for k in _REG_MD_KEYWORDS):
+        return "M-D"
+    if any(k in t for k in _REG_MC_KEYWORDS):
+        return "M-C"
+    if any(k in t for k in _REG_MB_KEYWORDS):
+        return "M-B"
+    if any(k in t for k in _REG_MA_KEYWORDS):
+        return "M-A"
+    return ""
+
+
+def _team_source(source_url: str) -> str:
+    if "metavgc" in source_url:
+        return "metavgc"
+    if "victoryroad" in source_url:
+        return "victoryroad"
+    return "Community"
+
+
+def _load_teams(conn, team_ids=None, reg_filter=None, src_filter=None, search=None):
+    """Carga equipos completos (con sus 6 pokémon) desde la tabla `teams`.
+
+    reg_filter: 'M-A', 'M-B', 'M-C', 'M-D', or None (all)
+    src_filter: 'metavgc', 'victoryroad', 'Community', or None (all)
+    search: substring (case-insensitive) buscado en el título ya limpio
+        (jugador, torneo...), or None
+    Metavgc teams appear first, then Victory Road, then Community Excel.
+    """
+    query = """SELECT t.id AS team_id, t.title, t.format, t.source_url, t.team_code,
+                      t.placement, t.tournament,
+                      p.name AS pokemon_name, p.sprite_url, cs.item
+               FROM teams t
+               JOIN competitive_sets cs ON cs.team_id = t.id
+               JOIN pokemon p ON p.id = cs.pokemon_id"""
+    where, params = [], []
+    if team_ids is not None:
+        if not team_ids:
+            return []
+        placeholders = ",".join("?" * len(team_ids))
+        where.append(f"t.id IN ({placeholders})")
+        params = list(team_ids)
+    if src_filter == "metavgc":
+        where.append("t.source_url LIKE '%metavgc%'")
+    elif src_filter == "victoryroad":
+        where.append("t.source_url LIKE '%victoryroad%'")
+    elif src_filter == "Community":
+        where.append("t.source_url NOT LIKE '%metavgc%' AND t.source_url NOT LIKE '%victoryroad%'")
+    if where:
+        query += " WHERE " + " AND ".join(where)
+    query += """ ORDER BY CASE WHEN t.source_url LIKE '%metavgc%' THEN 0
+                          WHEN t.source_url LIKE '%victoryroad%' THEN 1
+                          ELSE 2 END,
+                          t.id, cs.id"""
+    rows = conn.execute(query, params).fetchall()
+
+    teams = {}
+    order = []
+    for row in rows:
+        tid = row["team_id"]
+        if tid not in teams:
+            source_url = row["source_url"] or ""
+            clean = _clean_team_title(row["title"])
+            reg = _detect_regulation(clean)
+            teams[tid] = {
+                "id": tid,
+                "title": clean,
+                "regulation": reg,
+                "source": _team_source(source_url),
+                "team_code": row["team_code"],
+                "placement": row["placement"],
+                "tournament": row["tournament"],
+                "members": [],
+                "_pokes": set(),
+                "_items": set(),
+            }
+            order.append(tid)
+        if tid in teams:
+            teams[tid]["members"].append(
+                {"name": row["pokemon_name"], "sprite_url": row["sprite_url"]}
+            )
+            teams[tid]["_pokes"].add(row["pokemon_name"])
+            if row["item"]:
+                teams[tid]["_items"].add(row["item"])
+
+    result = []
+    for tid in order:
+        t = teams[tid]
+        if not t["regulation"]:
+            if t["source"] != "metavgc" and (t["_pokes"] & _MB_POKEMON or t["_items"] & _MB_ITEMS):
+                # Community: dato importado a mano sin fecha fiable; la
+                # huella de pokémon/objetos de M-B es la única pista que hay.
+                t["regulation"] = "M-B"
+            else:
+                # metavgc.com solo lista colecciones del meta vigente, así
+                # que un equipo sin etiqueta explícita es de la regulación
+                # actual, no de la era M-B.
+                t["regulation"] = _CURRENT_REGULATION
+        del t["_pokes"]
+        del t["_items"]
+        if reg_filter and t["regulation"] != reg_filter:
+            continue
+        if search and search not in t["title"].lower():
+            continue
+        result.append(t)
+    return result
+
+
+def _pokemon_types(conn, pokemon_id):
+    rows = conn.execute(
+        """SELECT t.name FROM pokemon_types pt JOIN types t ON t.id = pt.type_id
+           WHERE pt.pokemon_id = ? ORDER BY pt.slot""",
+        (pokemon_id,),
+    ).fetchall()
+    return [row["name"] for row in rows]
+
+
+def _type_effectiveness(conn, attacking_type_name, defending_type_names):
+    """Multiplicador combinado de `attacking_type_name` contra uno o varios
+    tipos defensivos, usando la tabla `type_effectiveness` (una fila ausente
+    significa multiplicador 1.0)."""
+    atk_row = conn.execute("SELECT id FROM types WHERE name = ?", (attacking_type_name,)).fetchone()
+    if atk_row is None:
+        return 1.0
+    multiplier = 1.0
+    for name in defending_type_names:
+        def_row = conn.execute("SELECT id FROM types WHERE name = ?", (name,)).fetchone()
+        if def_row is None:
+            continue
+        eff_row = conn.execute(
+            "SELECT multiplier FROM type_effectiveness WHERE attacking_type_id = ? AND defending_type_id = ?",
+            (atk_row["id"], def_row["id"]),
+        ).fetchone()
+        multiplier *= eff_row["multiplier"] if eff_row else 1.0
+    return multiplier
+
+
+def _effectiveness_label(multiplier):
+    if multiplier == 0:
+        return "No effect (immune)"
+    if multiplier < 1:
+        return f"Resisted (x{multiplier:g})"
+    if multiplier > 1:
+        return f"Super effective (x{multiplier:g})"
+    return "Normal (x1)"
+
+
+def _int_arg(args, key, default, lo, hi):
+    raw = args.get(key, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        return default
+    return max(lo, min(hi, value))
+
+
+def _normalize_spread(values, default):
+    """dict parcial (hp/atk/def/spa/spd/spe) -> dict completo con `default`
+    para las claves ausentes."""
+    if not isinstance(values, dict):
+        values = {}
+    return {key: values.get(key, default) for key, _ in STAT_SPREAD_LABELS}
+
+
+def _parse_spread(args, prefix, default, hi):
+    """Lee del query string un reparto de EVs/IVs con campos
+    `<prefix>_hp`, `<prefix>_atk`, etc."""
+    return {key: _int_arg(args, f"{prefix}_{key}", default, 0, hi) for key, _ in STAT_SPREAD_LABELS}
+
+
+def _pe_spread_to_evs(pe_values):
+    """dict de Puntos de Esfuerzo (0-32) -> dict de EVs (0-256) para
+    `damage_calc`."""
+    return {key: value * PE_TO_EV for key, value in pe_values.items()}
+
+
+def _ev_to_pe(ev):
+    """EVs (0-256) -> Puntos de Esfuerzo (0-32), redondeando al más cercano."""
+    return max(0, min(MAX_PE, round(ev / PE_TO_EV)))
+
+
+def _move_usage_for_pokemon(conn, pokemon_id):
+    """% de aparición de cada movimiento en los sets con detalle real (equipos
+    de torneo "champions" + estadísticas de uso "championsvgc2026") del
+    pokémon. Se excluye "replica" (sin movimientos, solo código de equipo) y
+    "user" (sets guardados a mano) porque no aportan datos reales de uso.
+    Devuelve lista [{"move": slug, "pct": float}] ordenada desc."""
+    rows = conn.execute(
+        "SELECT moves FROM competitive_sets WHERE pokemon_id=? AND format IN ('champions', 'championsvgc2026')",
+        (pokemon_id,),
+    ).fetchall()
+    total = len(rows)
+    if not total:
+        return []
+    counts: dict = {}
+    for row in rows:
+        seen: set = set()
+        for slot in json.loads(row["moves"]):
+            # Algunos sets de "championsvgc2026" listan varias alternativas
+            # por ranura (p.ej. ["Draco Meteor", "Flamethrower"]); todas son
+            # opciones reales del set y cuentan para el uso.
+            options = slot if isinstance(slot, list) else [slot]
+            for mv in options:
+                if not mv:
+                    continue
+                key = mv.lower().strip().replace(" ", "-")
+                if key not in seen:
+                    counts[key] = counts.get(key, 0) + 1
+                    seen.add(key)
+    return sorted(
+        [{"move": mv, "pct": round(cnt / total * 100, 1)} for mv, cnt in counts.items()],
+        key=lambda x: -x["pct"],
+    )
+
+
+def _triplet_usage_for_pokemon(conn, pokemon_id):
+    """% de aparición de cada cuarteta (ability, item, nature, PE spread) en
+    los sets con detalle real ("champions" + "championsvgc2026").
+    Devuelve lista de dicts ordenada desc, ignorando los ataques."""
+    rows = conn.execute(
+        "SELECT ability, item, nature, evs FROM competitive_sets WHERE pokemon_id=? AND format IN ('champions', 'championsvgc2026')",
+        (pokemon_id,),
+    ).fetchall()
+    total = len(rows)
+    if not total:
+        return []
+    counts: dict = {}
+    for row in rows:
+        ab_raw = json.loads(row["ability"]) if row["ability"] else ""
+        ability = (ab_raw[0] if isinstance(ab_raw, list) else ab_raw or "").strip()
+        item_raw = json.loads(row["item"])
+        item_disp = (item_raw[0] if isinstance(item_raw, list) else item_raw) or ""
+        nat_raw = json.loads(row["nature"])
+        nature = ((nat_raw[0] if isinstance(nat_raw, list) else nat_raw) or "hardy").lower()
+        evs_raw = json.loads(row["evs"])
+        evs = evs_raw[0] if isinstance(evs_raw, list) else evs_raw
+        evs_key = tuple(sorted((k, v) for k, v in (evs or {}).items() if v))
+        key = (ability, item_disp, nature, evs_key)
+        counts[key] = counts.get(key, 0) + 1
+    result = []
+    for (ability, item_disp, nature, evs_tuple), cnt in sorted(counts.items(), key=lambda x: -x[1]):
+        evs_dict = dict(evs_tuple)
+        pct = round(cnt / total * 100, 1)
+        spread_text = _format_spread(_normalize_spread(evs_dict, 0), 0)
+        label = f"{ability or '—'} · {item_disp or '—'} · {nature.capitalize()} · {spread_text} ({pct}%)"
+        result.append({
+            "ability": ability,
+            "item": _normalize_item(item_disp),
+            "item_display": item_disp,
+            "nature": nature,
+            "evs": _normalize_spread(evs_dict, 0),
+            "pct": pct,
+            "label": label,
+        })
+    return result
+
+
+def _field_usage_for_pokemon(conn, pokemon_id):
+    """% de aparición individual de ability, nature e item en los sets con
+    detalle real ("champions" + "championsvgc2026")."""
+    rows = conn.execute(
+        "SELECT ability, nature, item FROM competitive_sets WHERE pokemon_id=? AND format IN ('champions', 'championsvgc2026')",
+        (pokemon_id,),
+    ).fetchall()
+    total = len(rows)
+    if not total:
+        return {"ability": [], "nature": [], "item": []}
+    ab_counts: dict = {}
+    nat_counts: dict = {}
+    item_counts: dict = {}
+    for row in rows:
+        ab_raw = json.loads(row["ability"]) if row["ability"] else ""
+        ab = (ab_raw[0] if isinstance(ab_raw, list) else ab_raw or "").strip()
+        if ab:
+            ab_counts[ab] = ab_counts.get(ab, 0) + 1
+        nat_raw = json.loads(row["nature"])
+        nat = ((nat_raw[0] if isinstance(nat_raw, list) else nat_raw) or "hardy").lower()
+        nat_counts[nat] = nat_counts.get(nat, 0) + 1
+        item_raw = json.loads(row["item"])
+        item_disp = (item_raw[0] if isinstance(item_raw, list) else item_raw) or ""
+        if item_disp:
+            item_counts[item_disp] = item_counts.get(item_disp, 0) + 1
+
+    def _pct_list(counts):
+        return sorted(
+            [{"name": k, "pct": round(v / total * 100, 1)} for k, v in counts.items()],
+            key=lambda x: -x["pct"],
+        )
+
+    return {
+        "ability": _pct_list(ab_counts),
+        "nature": _pct_list(nat_counts),
+        "item": _pct_list(item_counts),
+    }
+
+
+def _set_options_for_pokemon(conn, pokemon_id):
+    """Sets competitivos de un pokémon resumidos para la calculadora de daño:
+    naturaleza, EVs/IVs y los 4 movimientos (la primera opción de cada
+    ranura). Los sets "champions" idénticos se agrupan por popularidad, igual
+    que en la ficha del pokémon."""
+    rows = conn.execute(
+        "SELECT * FROM competitive_sets WHERE pokemon_id = ? ORDER BY format ASC, set_name",
+        (pokemon_id,),
+    ).fetchall()
+
+    def _parse(row):
+        item_options = _as_options(json.loads(row["item"]))
+        nature = _as_options(json.loads(row["nature"]))
+        nature = nature[0].lower() if nature else "hardy"
+        evs_raw = json.loads(row["evs"])
+        evs_raw = evs_raw[0] if isinstance(evs_raw, list) else evs_raw
+        moves = []
+        for slot in json.loads(row["moves"]):
+            slot_options = _as_options(slot)
+            if slot_options:
+                moves.append(slot_options[0])
+        ability_opts = _as_options(json.loads(row["ability"])) if row["ability"] else []
+        ability = ability_opts[0] if ability_opts else ""
+        return {
+            "item_options": item_options,
+            "item": _normalize_item(item_options[0]) if item_options else "",
+            "nature": nature,
+            "evs": _normalize_spread(evs_raw, 0),
+            "moves": moves,
+            "ability": ability,
+        }
+
+    grouped = {}
+    grouped_order = []
+    user_options = []
+    other_options = []
+    for row in rows:
+        parsed = _parse(row)
+        if row["format"] == "champions":
+            key = (
+                parsed["ability"],
+                tuple(parsed["item_options"]),
+                parsed["nature"],
+                tuple(sorted(parsed["evs"].items())),
+                tuple(parsed["moves"]),
+            )
+            if key not in grouped:
+                grouped[key] = {"parsed": parsed, "count": 0}
+                grouped_order.append(key)
+            grouped[key]["count"] += 1
+        elif row["format"] == "user":
+            parsed["label"] = f"{row['set_name']} ({VGC_FORMAT_LABELS['user']})"
+            user_options.append(parsed)
+        else:
+            parsed["label"] = f"{row['set_name']} ({VGC_FORMAT_LABELS.get(row['format'], row['format'])})"
+            other_options.append(parsed)
+
+    grouped_order.sort(key=lambda k: -grouped[k]["count"])
+    champions_options = []
+    for key in grouped_order:
+        entry = grouped[key]
+        parsed = entry["parsed"]
+        summary = _set_summary_label(
+            parsed["item_options"], parsed["nature"].capitalize(), _format_spread(parsed["evs"], 0)
+        )
+        ability_prefix = f"{parsed['ability']} · " if parsed.get("ability") else ""
+        parsed["label"] = f"{ability_prefix}{summary} ({VGC_FORMAT_LABELS['champions']})"
+        champions_options.append(parsed)
+
+    # Los sets "champions" almacenan los EVs ya en PE (0-32) tal como los
+    # scrapeó populate.py; los sets de otros formatos usan EVs crudos (0-252).
+    for parsed in other_options + user_options:
+        parsed["evs"] = {key: _ev_to_pe(value) for key, value in parsed["evs"].items()}
+
+    # User sets siempre aparecen primero; el resto limitado a 8 en total.
+    champ_slots = max(0, 8 - len(user_options))
+    return (user_options + champions_options[:champ_slots] + other_options)[: 8 + len(user_options)]
+
+
+def _run_speed_comparator(conn, args):
+    """Calcula la velocidad final de hasta 6 pokémon (EVs/IVs/naturaleza/
+    nivel/etapa, Choice Scarf y Tailwind) y los ordena de mayor a menor
+    velocidad (de menor a mayor si hay Trick Room)."""
+    tailwind_side = args.get("tailwind", "").strip()
+    trick_room = args.get("trick_room") == "1"
+
+    rows = []
+    for i in range(1, 7):
+        name = args.get(f"p{i}_name", "").strip()
+        if not name:
+            continue
+        pokemon, _ = _find_one(conn, "pokemon", name)
+        if pokemon is None:
+            continue
+
+        level = _int_arg(args, f"p{i}_level", 50, 1, 100)
+        ev_spe = _int_arg(args, f"p{i}_pe_spe", 0, 0, MAX_PE) * PE_TO_EV
+        iv_spe = 31
+        nature = args.get(f"p{i}_nature", "hardy").strip().lower()
+        stage = _int_arg(args, f"p{i}_stage", 0, -6, 6)
+        scarf = args.get(f"p{i}_scarf") == "1"
+        side = args.get(f"p{i}_side", "").strip()
+
+        base = damage_calc.calc_stat(
+            pokemon["speed"], ev_spe, iv_spe, level, damage_calc.nature_modifier(nature, "speed")
+        )
+        speed = damage_calc.apply_stage(base, stage)
+        if scarf:
+            speed = int(speed * 1.5)
+        if tailwind_side and side == tailwind_side:
+            speed = int(speed * 2)
+
+        rows.append({"pokemon": pokemon, "speed": speed, "side": side, "scarf": scarf})
+
+    rows.sort(key=lambda r: r["speed"], reverse=not trick_room)
+    return rows
+
+
+def _run_matchup_checker(conn, args):
+    """Compara los tipos de "tu pokémon" con hasta 6 rivales (vista previa de
+    equipo): para cada rival, la efectividad de tus tipos atacando y de los
+    suyos defendiendo.
+
+    Devuelve (result, errors): si no se ha indicado "tu pokémon" todavía,
+    result es None y errors está vacío (formulario sin completar).
+    """
+    mine_name = args.get("mine", "").strip()
+    if not mine_name:
+        return None, []
+
+    mine, _ = _find_one(conn, "pokemon", mine_name)
+    if mine is None:
+        return None, [f"Pokémon «{mine_name}» not found."]
+
+    mine_types = _pokemon_types(conn, mine["id"])
+
+    def _entries(attacker_types, defender_types, favorable_above_one):
+        entries = []
+        for t in attacker_types:
+            mult = _type_effectiveness(conn, t, defender_types)
+            if favorable_above_one:
+                badge = "bg-success" if mult > 1 else ("bg-secondary" if mult == 1 else "bg-danger")
+            else:
+                badge = "bg-danger" if mult > 1 else ("bg-secondary" if mult == 1 else "bg-success")
+            entries.append({"type": t, "multiplier": mult, "label": _effectiveness_label(mult), "badge_class": badge})
+        return entries
+
+    rivals = []
+    errors = []
+    for i in range(1, 7):
+        name = args.get(f"rival{i}", "").strip()
+        if not name:
+            continue
+        rival, _ = _find_one(conn, "pokemon", name)
+        if rival is None:
+            errors.append(f"Pokémon «{name}» not found.")
+            continue
+        rival_types = _pokemon_types(conn, rival["id"])
+        rivals.append({
+            "pokemon": rival,
+            "types": rival_types,
+            "attacking": _entries(mine_types, rival_types, True),
+            "defending": _entries(rival_types, mine_types, False),
+        })
+
+    return {"mine": mine, "mine_types": mine_types, "rivals": rivals}, errors
+
+
+def _empty_team_slot():
+    return {
+        "pokemon_name": "",
+        "item": "",
+        "ability": "",
+        "nature": "hardy",
+        "level": 50,
+        "evs": _normalize_spread(None, 0),
+        "moves": ["", "", "", ""],
+    }
+
+
+def _team_form_prefill(form=None, team=None):
+    """Datos para precargar `mi_equipo_form.html`: nombre del equipo y hasta
+    6 "slots" (uno por miembro), a partir de un formulario enviado (tras un
+    error de validación) o de un equipo cargado con `_load_my_team`. Sin
+    ninguno de los dos, devuelve slots vacíos."""
+    if form is not None:
+        slots = []
+        for i in range(1, 7):
+            slot = _empty_team_slot()
+            slot["pokemon_name"] = form.get(f"p{i}_name", "").strip()
+            slot["item"] = form.get(f"p{i}_item", "").strip()
+            slot["ability"] = form.get(f"p{i}_ability", "").strip()
+            slot["nature"] = form.get(f"p{i}_nature", "hardy").strip().lower()
+            slot["level"] = _int_arg(form, f"p{i}_level", 50, 1, 100)
+            slot["evs"] = _parse_spread(form, f"p{i}_pe", 0, MAX_PE)
+            slot["moves"] = [form.get(f"p{i}_move{j}", "").strip() for j in range(1, 5)]
+            slots.append(slot)
+        return {"name": form.get("name", "").strip(), "slots": slots}
+
+    if team is not None:
+        slots = []
+        for member in team["members"]:
+            slot = _empty_team_slot()
+            slot["pokemon_name"] = member["pokemon"]["name"]
+            slot["item"] = member["item"]
+            slot["ability"] = member["ability"]
+            slot["nature"] = member["nature"]
+            slot["level"] = member["level"]
+            slot["evs"] = dict(member["evs"])
+            moves = list(member["moves"]) + [""] * 4
+            slot["moves"] = moves[:4]
+            slots.append(slot)
+        while len(slots) < 6:
+            slots.append(_empty_team_slot())
+        return {"name": team["name"], "slots": slots}
+
+    return {"name": "", "slots": [_empty_team_slot() for _ in range(6)]}
+
+
+_EV_STAT_MAP = {
+    "hp": "hp", "atk": "atk", "def": "def",
+    "spa": "spa", "spd": "spd", "spe": "spe",
+    "spatk": "spa", "spdef": "spd", "speed": "spe",
+    "attack": "atk", "defense": "def",
+}
+
+# Default form variants for ambiguous Pokémon names in pokepaste exports
+_POKEPASTE_FORM_DEFAULTS = {
+    # Pokepaste usa nombre de forma que no coincide con el slug Champions
+    "maushold-four":         "maushold",
+    "sinistcha-masterpiece": "sinistcha",
+    "vivillon-fancy":        "vivillon",
+    "vivillon-pokeball":     "vivillon",
+    "vivillon-elegant":      "vivillon",
+    # Formas de género/variante remapeadas al slug base durante el cleanup
+    "basculegion-male":      "basculegion",
+    "basculegion-m":         "basculegion",
+    "maushold-family-of-four": "maushold",
+    "palafin-hero":          "palafin",
+    "mimikyu-disguised":     "mimikyu",
+    "meowstic-male":         "meowstic",
+    "meowstic-m":            "meowstic",
+    "pyroar-male":           "pyroar",
+    "morpeko-full-belly":    "morpeko",
+    "gourgeist-small":       "gourgeist",
+}
+
+
+def _find_pokemon_for_paste(conn, paste_name):
+    """Resuelve un nombre de especie de pokepaste a una fila de la tabla pokemon.
+    Devuelve la fila o None."""
+    slug = _slugify(paste_name)
+    slug = _POKEPASTE_FORM_DEFAULTS.get(slug, slug)
+    row = conn.execute("SELECT * FROM pokemon WHERE name = ?", (slug,)).fetchone()
+    if row:
+        return row
+    matches = conn.execute(
+        "SELECT * FROM pokemon WHERE name LIKE ? ORDER BY name LIMIT 10", (f"%{slug}%",)
+    ).fetchall()
+    if len(matches) == 1:
+        return matches[0]
+    prefix = [m for m in matches if m["name"].startswith(slug)]
+    if len(prefix) == 1:
+        return prefix[0]
+    return None
+
+
+def _parse_pokepaste(text):
+    """Parsea un export de Showdown/Pokepaste. Devuelve lista de dicts con
+    name, item, ability, level, evs, ivs, nature, moves."""
+    members = []
+    for block in re.split(r'\n\s*\n', text.strip()):
+        block = block.strip()
+        if not block:
+            continue
+        parsed = _parse_paste_block(block)
+        if parsed:
+            members.append(parsed)
+    return members
+
+
+def _parse_paste_block(block):
+    lines = [l.rstrip() for l in block.splitlines() if l.strip()]
+    if not lines:
+        return None
+
+    # Línea 1: species (y opcionalmente item)
+    first = lines[0]
+    item = ""
+    if " @ " in first:
+        species_part, item = first.rsplit(" @ ", 1)
+        item = item.strip()
+    else:
+        species_part = first
+
+    # Manejar "Nickname (Species)", "Species (M/F)" y "Nickname (Species) (F)"
+    paren = re.search(r'\(([^)]+)\)\s*$', species_part.strip())
+    if paren:
+        inner = paren.group(1).strip()
+        if inner in ("M", "F", "♂", "♀"):
+            remaining = species_part[: paren.start()].strip()
+            # "Nickname (Species) (F)" → extraer Species del segundo paren
+            paren2 = re.search(r'\(([^)]+)\)\s*$', remaining)
+            if paren2 and paren2.group(1).strip() not in ("M", "F", "♂", "♀"):
+                name = paren2.group(1).strip()
+            else:
+                name = remaining
+        else:
+            name = inner  # el nombre de especie está en paréntesis
+    else:
+        name = species_part.strip()
+
+    ability, level, nature = "", 50, "hardy"
+    evs: dict = {}
+    ivs: dict = {}
+    moves: list = []
+
+    for line in lines[1:]:
+        line = line.strip()
+        low = line.lower()
+        if low.startswith("ability:"):
+            ability = line[8:].strip()
+        elif low.startswith("level:"):
+            try:
+                level = int(line[6:].strip())
+            except ValueError:
+                level = 50
+        elif low.startswith("evs:"):
+            for part in line[4:].split("/"):
+                m = re.match(r'(\d+)\s+(.+)', part.strip())
+                if m:
+                    key = _EV_STAT_MAP.get(m.group(2).strip().lower(), m.group(2).strip().lower())
+                    evs[key] = int(m.group(1))
+        elif low.startswith("ivs:"):
+            for part in line[4:].split("/"):
+                m = re.match(r'(\d+)\s+(.+)', part.strip())
+                if m:
+                    key = _EV_STAT_MAP.get(m.group(2).strip().lower(), m.group(2).strip().lower())
+                    ivs[key] = int(m.group(1))
+        elif low.endswith(" nature"):
+            nature = line[: line.lower().rfind(" nature")].strip().lower()
+        elif line.startswith("- "):
+            moves.append(line[2:].strip())
+
+    return {
+        "name": name,
+        "item": item,
+        "ability": ability,
+        "level": level,
+        "evs": evs,
+        "ivs": ivs,
+        "nature": nature,
+        "moves": moves[:4],
+    } if name else None
+
+
+def _parse_team_form(conn, form):
+    """Valida un formulario de "Mi equipo" enviado por POST.
+
+    Devuelve (name, members, errors): `members` es una lista de hasta 6
+    dicts listos para `_save_team_members` (uno por ranura con pokémon), y
+    `errors` contiene los mensajes de validación.
+    """
+    name = form.get("name", "").strip() or "Mi equipo"
+    members = []
+    errors = []
+    for i in range(1, 7):
+        pokemon_name = form.get(f"p{i}_name", "").strip()
+        if not pokemon_name:
+            continue
+        pokemon, _ = _find_one(conn, "pokemon", pokemon_name)
+        if pokemon is None:
+            errors.append(f"Pokémon «{pokemon_name}» not found (slot {i}).")
+            continue
+        moves = [form.get(f"p{i}_move{j}", "").strip() for j in range(1, 5)]
+        members.append({
+            "slot": i,
+            "pokemon_id": pokemon["id"],
+            "item": form.get(f"p{i}_item", "").strip(),
+            "ability": form.get(f"p{i}_ability", "").strip(),
+            "nature": form.get(f"p{i}_nature", "hardy").strip().lower(),
+            "level": _int_arg(form, f"p{i}_level", 50, 1, 100),
+            "evs": _parse_spread(form, f"p{i}_pe", 0, MAX_PE),
+            "ivs": {},
+            "moves": [m for m in moves if m],
+        })
+
+    if not members:
+        errors.append("Add at least one Pokémon to the team.")
+
+    return name, members, errors
+
+
+def _save_team_members(conn, team_id, members):
+    """Reemplaza los miembros de `team_id` por `members` (ver
+    `_parse_team_form`)."""
+    conn.execute("DELETE FROM my_team_members WHERE team_id = ?", (team_id,))
+    for member in members:
+        conn.execute(
+            """INSERT INTO my_team_members
+               (team_id, slot, pokemon_id, item, ability, nature, level, evs, ivs, moves)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                team_id,
+                member["slot"],
+                member["pokemon_id"],
+                member["item"],
+                member["ability"],
+                member["nature"],
+                member["level"],
+                json.dumps(member["evs"]),
+                json.dumps(member["ivs"]),
+                json.dumps(member["moves"]),
+            ),
+        )
+    conn.commit()
+
+
+def _load_my_teams(conn):
+    """Lista de equipos guardados con los sprites de sus miembros, para
+    `/mis-equipos`."""
+    teams = conn.execute("SELECT id, name, created_at FROM my_teams ORDER BY id DESC").fetchall()
+    result = []
+    for team in teams:
+        members = conn.execute(
+            """SELECT p.name, p.sprite_url FROM my_team_members m
+               JOIN pokemon p ON p.id = m.pokemon_id
+               WHERE m.team_id = ? ORDER BY m.slot""",
+            (team["id"],),
+        ).fetchall()
+        result.append({
+            "id": team["id"],
+            "name": team["name"],
+            "created_at": team["created_at"],
+            "members": members,
+        })
+    return result
+
+
+def _load_my_team(conn, team_id):
+    """Carga un equipo guardado con sus miembros, cada uno con su pokémon,
+    EVs/IVs normalizados y un dict `set` listo para `_competitive_set.html`.
+    Devuelve None si no existe."""
+    team = conn.execute("SELECT * FROM my_teams WHERE id = ?", (team_id,)).fetchone()
+    if team is None:
+        return None
+
+    rows = conn.execute(
+        "SELECT * FROM my_team_members WHERE team_id = ? ORDER BY slot", (team_id,)
+    ).fetchall()
+
+    members = []
+    for row in rows:
+        pokemon = conn.execute("SELECT * FROM pokemon WHERE id = ?", (row["pokemon_id"],)).fetchone()
+        evs = _normalize_spread(json.loads(row["evs"]), 0)
+        ivs = _normalize_spread(json.loads(row["ivs"]), 31)
+        moves = json.loads(row["moves"])
+        members.append({
+            "id": row["id"],
+            "slot": row["slot"],
+            "pokemon": pokemon,
+            "item": row["item"] or "",
+            "ability": row["ability"] or "",
+            "nature": row["nature"],
+            "level": row["level"],
+            "evs": evs,
+            "ivs": ivs,
+            "moves": moves,
+            "set": {
+                "item_options": [row["item"]] if row["item"] else [],
+                "abilities": [{"name": row["ability"], "slug": _slugify(row["ability"])}] if row["ability"] else [],
+                "teratypes": [],
+                "variants": [{
+                    "nature": row["nature"].capitalize(),
+                    "evs": _format_spread(evs, 0),
+                    "ivs": _format_spread(ivs, 31),
+                }],
+                "moves": [[{"name": m, "slug": _slugify(m)}] for m in moves],
+            },
+        })
+
+    return {
+        "id": team["id"],
+        "name": team["name"],
+        "created_at": team["created_at"],
+        "notes": team["notes"] if "notes" in team.keys() else "",
+        "lead_notes": team["lead_notes"] if "lead_notes" in team.keys() else "",
+        "members": members,
+    }
+
+
+def _team_speed_order(conn, members, trick_room=False):
+    """Ordena los miembros de un equipo por velocidad final (EVs/IVs/
+    naturaleza/nivel), de mayor a menor (de menor a mayor con Trick Room)."""
+    rows = []
+    for member in members:
+        speed = damage_calc.calc_stat(
+            member["pokemon"]["speed"],
+            member["evs"]["spe"] * PE_TO_EV,
+            member["ivs"]["spe"],
+            member["level"],
+            damage_calc.nature_modifier(member["nature"], "speed"),
+        )
+        rows.append({"member": member, "speed": speed})
+    rows.sort(key=lambda r: r["speed"], reverse=not trick_room)
+    return rows
+
+
+def _team_coverage(conn, members):
+    """Cobertura ofensiva y debilidades defensivas compartidas del equipo
+    frente a cada uno de los 18 tipos.
+
+    - `best_offense`: mejor multiplicador que logra algún miembro atacando
+      con uno de sus propios tipos (STAB) contra ese tipo.
+    - `weak_count`: número de miembros débiles (multiplicador > 1) frente a
+      ataques de ese tipo.
+    """
+    types = [row["name"] for row in conn.execute("SELECT name FROM types ORDER BY name")]
+    member_types = [_pokemon_types(conn, member["pokemon"]["id"]) for member in members]
+
+    coverage = []
+    for type_name in types:
+        best_offense = 0
+        weak_count = 0
+        for types_for_member in member_types:
+            for own_type in types_for_member:
+                best_offense = max(best_offense, _type_effectiveness(conn, own_type, [type_name]))
+            if _type_effectiveness(conn, type_name, types_for_member) > 1:
+                weak_count += 1
+
+        if best_offense > 1:
+            offense_badge = "bg-success"
+        elif best_offense == 1:
+            offense_badge = "bg-secondary"
+        else:
+            offense_badge = "bg-danger"
+
+        if weak_count >= 2:
+            weak_badge = "bg-danger"
+        elif weak_count == 1:
+            weak_badge = "bg-warning"
+        else:
+            weak_badge = ""
+
+        coverage.append({
+            "type": type_name,
+            "best_offense": best_offense,
+            "offense_label": _effectiveness_label(best_offense),
+            "offense_badge": offense_badge,
+            "weak_count": weak_count,
+            "weak_badge": weak_badge,
+        })
+    return coverage
+
+
+# ── Análisis de estrategia ────────────────────────────────────────────────────
+
+_TR_MOVES    = {"trick-room"}
+_TW_MOVES    = {"tailwind"}
+_REDIR_MOVES = {"follow-me", "rage-powder"}
+_FAKEOUT     = {"fake-out"}
+_WEATHER_ABILITIES = {
+    "drought": "sun", "drizzle": "rain",
+    "sand-stream": "sand", "snow-warning": "hail",
+}
+_WEATHER_MOVES_MAP = {
+    "sunny-day": "sun", "rain-dance": "rain", "sandstorm": "sand", "hail": "hail",
+}
+_WEATHER_ABUSER_MOVES = {
+    "sun":  {"solar-beam", "solar-blade", "weather-ball"},
+    "rain": {"thunder", "hurricane", "weather-ball"},
+    "sand": {"weather-ball"},
+    "hail": {"blizzard", "weather-ball"},
+}
+_STRATEGY_BADGE_CLASS = {
+    "Trick Room": "bg-primary",
+    "Tailwind":   "bg-info text-dark",
+    "Sun":        "bg-warning text-dark",
+    "Rain":       "bg-primary",
+    "Sand":       "bg-secondary",
+    "Hail":       "bg-light text-dark border",
+}
+_WEATHER_LABEL = {"sun": "Sun", "rain": "Rain", "sand": "Sand", "hail": "Hail"}
+_SYNERGY_BADGE = {
+    "trick_room":  ("bg-primary",          "Trick Room"),
+    "tailwind":    ("bg-info text-dark",    "Tailwind"),
+    "weather":     ("bg-warning text-dark", "Weather"),
+    "redirection": ("bg-success",           "Redirection"),
+    "type_cover":  ("bg-secondary",         "Coverage"),
+}
+_SLOW_NATURES = {n for n, (up, down) in damage_calc.NATURES.items() if down == "speed"}
+_FAST_NATURES = {n for n, (up, down) in damage_calc.NATURES.items() if up == "speed"}
+
+
+def _analyze_team_strategy(conn, members):
+    """Detecta estrategia, sinergias, roles y genera un resumen textual del equipo."""
+    # Precarga la matriz de efectividad de tipos para evitar N consultas
+    type_ids = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM types")}
+    eff_matrix = {
+        (r["attacking_type_id"], r["defending_type_id"]): r["multiplier"]
+        for r in conn.execute(
+            "SELECT attacking_type_id, defending_type_id, multiplier FROM type_effectiveness"
+        )
+    }
+
+    # Precarga clase de daño de cada movimiento
+    move_dc = {
+        r["name"]: r["damage_class"]
+        for r in conn.execute("SELECT name, damage_class FROM moves")
+    }
+
+    def eff(atk, def_types):
+        atk_id = type_ids.get(atk)
+        if not atk_id:
+            return 1.0
+        mult = 1.0
+        for d in def_types:
+            def_id = type_ids.get(d)
+            if def_id:
+                mult *= eff_matrix.get((atk_id, def_id), 1.0)
+        return mult
+
+    def compute_display_roles(e):
+        """Devuelve lista de (label, badge_class) para mostrar el rol del miembro."""
+        display = []
+        evs = e["evs"]
+        nat_up = damage_calc.NATURES.get(e["nature"], (None, None))[0]
+        slug_moves = e["slug_moves"]
+
+        # Roles de control/soporte
+        if "trick_room_setter" in e["roles"]:
+            display.append(("TR Setter", "bg-primary"))
+        if "tailwind_setter" in e["roles"]:
+            display.append(("Tailwind", "bg-info text-dark"))
+        if "redirector" in e["roles"]:
+            display.append(("Redirector", "bg-success"))
+        if "fake_out_user" in e["roles"]:
+            display.append(("Fake Out", "bg-success"))
+        if "weather_setter" in e["roles"] and not (
+            "trick_room_setter" in e["roles"] or "tailwind_setter" in e["roles"]
+        ):
+            display.append(("Weather", "bg-warning text-dark"))
+
+        # Offensive type: moves first, EVs/nature as tiebreaker
+        phys = sum(1 for mv in slug_moves if move_dc.get(mv) == "physical")
+        spec = sum(1 for mv in slug_moves if move_dc.get(mv) == "special")
+        atk_ev = evs.get("atk", 0)
+        spa_ev = evs.get("spa", 0)
+
+        if phys + spec >= 2:
+            if phys >= 2 and spec >= 2:
+                atk_type = "mixed"
+            elif phys > spec:
+                atk_type = "physical"
+            else:
+                atk_type = "special"
+        elif phys == 1 and spec == 1:
+            atk_type = "physical" if (atk_ev >= spa_ev or nat_up == "attack") else "special"
+        elif phys == 1:
+            atk_type = "physical" if (atk_ev >= 64 or nat_up == "attack") else None
+        elif spec == 1:
+            atk_type = "special" if (spa_ev >= 64 or nat_up == "special_attack") else None
+        else:
+            if atk_ev >= 64 or nat_up == "attack":
+                atk_type = "physical"
+            elif spa_ev >= 64 or nat_up == "special_attack":
+                atk_type = "special"
+            else:
+                atk_type = None
+
+        # Tank vs attacker based on dominant EV investment
+        main_off_ev = max(atk_ev, spa_ev)
+        max_def_ev  = max(evs.get("hp", 0), evs.get("def", 0), evs.get("spd", 0))
+        if main_off_ev >= 128:
+            is_bulky = False
+        elif max_def_ev >= 128:
+            is_bulky = True
+        else:
+            is_bulky = max_def_ev >= main_off_ev
+
+        if atk_type:
+            role_prefix = "Tank" if is_bulky else "Attacker"
+            badge = "bg-secondary" if is_bulky else "bg-danger"
+            display.append((f"{role_prefix} {atk_type}", badge))
+        elif not display:
+            display.append(("Support", "bg-secondary"))
+
+        return display
+
+    # Enriquecer cada miembro con slug_moves, ability_slug y tipos
+    enriched = []
+    for m in members:
+        moves = m.get("moves") or []
+        slug_moves = {_slugify(mv) for mv in moves if mv}
+        enriched.append({
+            **m,
+            "slug_moves":   slug_moves,
+            "ability_slug": _slugify(m.get("ability") or ""),
+            "types":        _pokemon_types(conn, m["pokemon"]["id"]),
+        })
+
+    # Detectar clima (habilidad primero, luego movimiento)
+    weather, weather_setter_name = "none", ""
+    for e in enriched:
+        w = _WEATHER_ABILITIES.get(e["ability_slug"])
+        if not w:
+            for mv_slug, wt in _WEATHER_MOVES_MAP.items():
+                if mv_slug in e["slug_moves"]:
+                    w = wt
+                    break
+        if w:
+            weather, weather_setter_name = w, e["pokemon"]["name"]
+            break
+
+    # Asignar roles
+    for e in enriched:
+        roles = set()
+        if _TR_MOVES & e["slug_moves"]:
+            roles.add("trick_room_setter")
+        if _TW_MOVES & e["slug_moves"]:
+            roles.add("tailwind_setter")
+        if _REDIR_MOVES & e["slug_moves"]:
+            roles.add("redirector")
+        if _FAKEOUT & e["slug_moves"]:
+            roles.add("fake_out_user")
+        if _WEATHER_ABILITIES.get(e["ability_slug"]) or any(
+            mv in e["slug_moves"] for mv in _WEATHER_MOVES_MAP
+        ):
+            roles.add("weather_setter")
+        if e["nature"] in _SLOW_NATURES or e["pokemon"]["speed"] < 60:
+            roles.add("tr_attacker")
+        if e["nature"] in _FAST_NATURES and e["pokemon"]["speed"] >= 80:
+            roles.add("fast_attacker")
+        if weather != "none" and (e["slug_moves"] & _WEATHER_ABUSER_MOVES.get(weather, set())):
+            roles.add("weather_abuser")
+        e["roles"] = roles
+
+    # Calcular roles de visualización por miembro (requiere roles ya asignados)
+    member_roles = [
+        {
+            "name":          e["pokemon"]["name"],
+            "sprite":        e["pokemon"]["sprite_url"],
+            "display_roles": compute_display_roles(e),
+        }
+        for e in enriched
+    ]
+
+    has_tr = any("trick_room_setter" in e["roles"] for e in enriched)
+    has_tw = any("tailwind_setter" in e["roles"] for e in enriched)
+    speed_control = "dual" if (has_tr and has_tw) else ("trick_room" if has_tr else ("tailwind" if has_tw else "none"))
+
+    # Badges de estrategia
+    strategies = []
+    if has_tr:
+        strategies.append(("Trick Room", _STRATEGY_BADGE_CLASS["Trick Room"]))
+    if has_tw:
+        strategies.append(("Tailwind", _STRATEGY_BADGE_CLASS["Tailwind"]))
+    if weather != "none":
+        lbl = _WEATHER_LABEL[weather]
+        strategies.append((lbl, _STRATEGY_BADGE_CLASS[lbl]))
+
+    # Construir sinergias (máx 5)
+    synergies = []
+    seen = set()
+
+    def add_syn(a, b, stype, desc):
+        key = (a["pokemon"]["id"], b["pokemon"]["id"], stype)
+        if key in seen or len(synergies) >= 5:
+            return
+        seen.add(key)
+        badge_class, label = _SYNERGY_BADGE[stype]
+        synergies.append({
+            "a_name":    a["pokemon"]["name"],
+            "a_sprite":  a["pokemon"]["sprite_url"],
+            "b_name":    b["pokemon"]["name"],
+            "b_sprite":  b["pokemon"]["sprite_url"],
+            "badge_class": badge_class,
+            "label":     label,
+            "desc":      desc,
+        })
+
+    for e in enriched:
+        if "trick_room_setter" in e["roles"]:
+            for o in enriched:
+                if o is e or "trick_room_setter" in o["roles"]:
+                    continue
+                if "tr_attacker" in o["roles"]:
+                    reason = "speed-reducing nature" if o["nature"] in _SLOW_NATURES else "low base speed"
+                    add_syn(e, o, "trick_room",
+                            f"{e['pokemon']['name'].capitalize()} sets up Trick Room favouring "
+                            f"{o['pokemon']['name'].capitalize()} ({reason})")
+
+    for e in enriched:
+        if "tailwind_setter" in e["roles"]:
+            for o in enriched:
+                if o is e:
+                    continue
+                if "fast_attacker" in o["roles"]:
+                    add_syn(e, o, "tailwind",
+                            f"{e['pokemon']['name'].capitalize()} sets up Tailwind boosting the speed of "
+                            f"{o['pokemon']['name'].capitalize()}")
+
+    for e in enriched:
+        if "weather_setter" in e["roles"]:
+            for o in enriched:
+                if o is e:
+                    continue
+                if "weather_abuser" in o["roles"]:
+                    abuser_moves = sorted(
+                        o["slug_moves"] & _WEATHER_ABUSER_MOVES.get(weather, set())
+                    )
+                    moves_txt = ", ".join(m.replace("-", " ").title() for m in abuser_moves)
+                    add_syn(e, o, "weather",
+                            f"{e['pokemon']['name'].capitalize()} activates weather boosting "
+                            f"{o['pokemon']['name'].capitalize()}'s {moves_txt}")
+
+    for e in enriched:
+        if "redirector" in e["roles"]:
+            targets = [o for o in enriched if o is not e and
+                       ("fast_attacker" in o["roles"] or o["evs"].get("spa", 0) >= 128)]
+            for o in (targets or [o for o in enriched if o is not e])[:2]:
+                add_syn(e, o, "redirection",
+                        f"{e['pokemon']['name'].capitalize()} redirects attacks to protect "
+                        f"{o['pokemon']['name'].capitalize()}")
+
+    # Cobertura de tipos (rellena huecos hasta 5)
+    if len(synergies) < 5:
+        all_types = list(type_ids.keys())
+        for i, a in enumerate(enriched):
+            for b in enriched[i + 1:]:
+                if len(synergies) >= 5:
+                    break
+                b_weak = [t for t in all_types if eff(t, b["types"]) >= 2]
+                covered = [t for t in b_weak if eff(t, a["types"]) < 1]
+                if len(covered) >= 2:
+                    add_syn(a, b, "type_cover",
+                            f"{a['pokemon']['name'].capitalize()} resists the {', '.join(covered[:3])} "
+                            f"types that threaten {b['pokemon']['name'].capitalize()}")
+            if len(synergies) >= 5:
+                break
+
+    # Texto de resumen
+    tr_setters = [e["pokemon"]["name"] for e in enriched if "trick_room_setter" in e["roles"]]
+    tw_setters = [e["pokemon"]["name"] for e in enriched if "tailwind_setter" in e["roles"]]
+    redirectors = [e["pokemon"]["name"] for e in enriched if "redirector" in e["roles"]]
+    parts = []
+
+    if speed_control == "dual":
+        parts.append(
+            f"Team with dual speed control: "
+            f"{' and '.join(c.capitalize() for c in tr_setters)} can set up Trick Room "
+            f"to favour slower attackers, while "
+            f"{' and '.join(c.capitalize() for c in tw_setters)} offers Tailwind as a fast alternative."
+        )
+    elif speed_control == "trick_room":
+        parts.append(
+            f"Trick Room team with {' and '.join(c.capitalize() for c in tr_setters)} as setter. "
+            f"Under Trick Room, slower Pokémon move first, giving an advantage to the team's powerful attackers."
+        )
+    elif speed_control == "tailwind":
+        parts.append(
+            f"Tailwind team with {' and '.join(c.capitalize() for c in tw_setters)} as setter. "
+            f"Tailwind doubles the side's speed for 4 turns, allowing you to attack before the opponent."
+        )
+    else:
+        parts.append("The team has no explicit speed control and relies on each Pokémon's base speed.")
+
+    _weather_label_en = {"sun": "sun", "rain": "rain", "sand": "sandstorm", "hail": "hail"}
+    _weather_generic = {
+        "sun":  "boosting the team's Fire-type attacks.",
+        "rain": "boosting the team's Water-type attacks.",
+        "sand": "dealing passive damage to non-Rock, Steel, or Ground types.",
+        "hail": "dealing passive damage to the opposing team.",
+    }
+    if weather != "none" and weather_setter_name:
+        # Only mention moves actually present in the team
+        abuser_moves_in_team = set()
+        for e in enriched:
+            if "weather_abuser" in e["roles"]:
+                abuser_moves_in_team |= (e["slug_moves"] & _WEATHER_ABUSER_MOVES.get(weather, set()))
+        if abuser_moves_in_team:
+            moves_txt = ", ".join(
+                m.replace("-", " ").title() for m in sorted(abuser_moves_in_team)
+            )
+            parts.append(
+                f"{weather_setter_name.capitalize()} sets up {_weather_label_en[weather]}, "
+                f"powering up moves like {moves_txt} on the team."
+            )
+        else:
+            parts.append(
+                f"{weather_setter_name.capitalize()} sets up {_weather_label_en[weather]}, "
+                f"{_weather_generic[weather]}"
+            )
+
+    if redirectors:
+        parts.append(
+            f"{' and '.join(c.capitalize() for c in redirectors)} can redirect opposing attacks "
+            f"to protect allies at key moments."
+        )
+
+    return {
+        "strategies":   strategies,
+        "synergies":    synergies,
+        "summary":      " ".join(parts),
+        "member_roles": member_roles,
+    }
+
+
+def _analyze_leads(conn, my_members, rival_names):
+    """Score every 2-member lead pair from our team against a list of rival Pokémon names.
+    Returns (top3_results, rival_pokemon_list)."""
+    from itertools import combinations
+
+    rivals = []
+    for name in rival_names:
+        name = (name or "").strip()
+        if not name:
+            continue
+        poke, _ = _find_one(conn, "pokemon", name)
+        if poke:
+            types = _pokemon_types(conn, poke["id"])
+            rivals.append({"name": poke["name"], "types": types, "sprite_url": poke["sprite_url"]})
+
+    if not rivals or len(my_members) < 2:
+        return [], rivals
+
+    type_ids = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM types")}
+    eff_matrix = {
+        (r["attacking_type_id"], r["defending_type_id"]): r["multiplier"]
+        for r in conn.execute(
+            "SELECT attacking_type_id, defending_type_id, multiplier FROM type_effectiveness"
+        )
+    }
+
+    def type_mult(atk, def_types):
+        atk_id = type_ids.get(atk)
+        if not atk_id:
+            return 1.0
+        mult = 1.0
+        for d in def_types:
+            def_id = type_ids.get(d)
+            if def_id:
+                mult *= eff_matrix.get((atk_id, def_id), 1.0)
+        return mult
+
+    enriched = []
+    for m in my_members:
+        slug_moves = {_slugify(mv) for mv in (m.get("moves") or []) if mv}
+        ability_slug = _slugify(m.get("ability") or "")
+        types = _pokemon_types(conn, m["pokemon"]["id"])
+        roles = set()
+        if _TR_MOVES & slug_moves:    roles.add("trick_room_setter")
+        if _TW_MOVES & slug_moves:    roles.add("tailwind_setter")
+        if _REDIR_MOVES & slug_moves: roles.add("redirector")
+        if _FAKEOUT & slug_moves:     roles.add("fake_out_user")
+        if _WEATHER_ABILITIES.get(ability_slug) or any(mv in slug_moves for mv in _WEATHER_MOVES_MAP):
+            roles.add("weather_setter")
+        enriched.append({**m, "types": types, "slug_moves": slug_moves, "roles": roles})
+
+    results = []
+    for a, b in combinations(enriched, 2):
+        score = 0.0
+        parts = []
+
+        # Offensive coverage: STAB effectiveness against each rival
+        se_rivals = []
+        for rival in rivals:
+            best = 0.0
+            for member in (a, b):
+                for atk_type in member["types"]:
+                    best = max(best, type_mult(atk_type, rival["types"]) * 1.5)
+            if best >= 3.0:
+                score += 2
+                se_rivals.append(rival["name"].capitalize())
+            elif best >= 1.5:
+                score += 0.5
+        if se_rivals:
+            parts.append(f"Super-effective coverage vs {', '.join(se_rivals)}")
+
+        # Defensive safety: penalise if lead members are easily threatened
+        threatened = []
+        for rival in rivals:
+            for member in (a, b):
+                for atk_type in rival["types"]:
+                    if type_mult(atk_type, member["types"]) >= 2:
+                        threatened.append(rival["name"].capitalize())
+                        score -= 0.5
+                        break
+        if not threatened:
+            parts.append("No type weaknesses exposed")
+        elif len(threatened) >= 3:
+            names = list(dict.fromkeys(threatened))
+            parts.append(f"Caution: weak vs {', '.join(names[:3])}")
+
+        # Strategic role bonuses
+        role_labels = []
+        for member in (a, b):
+            if "fake_out_user" in member["roles"]:
+                score += 2; role_labels.append("Fake Out")
+            if "redirector" in member["roles"]:
+                score += 1; role_labels.append("Redirection")
+            if "trick_room_setter" in member["roles"]:
+                score += 1; role_labels.append("Trick Room")
+            if "tailwind_setter" in member["roles"]:
+                score += 1; role_labels.append("Tailwind")
+            if "weather_setter" in member["roles"]:
+                score += 1; role_labels.append("Weather")
+        if role_labels:
+            parts.append(f"Strategic roles: {', '.join(dict.fromkeys(role_labels))}")
+
+        results.append({
+            "a": a, "b": b,
+            "score": round(score, 1),
+            "reason": ". ".join(parts) if parts else "Neutral matchup.",
+        })
+
+    results.sort(key=lambda x: x["score"], reverse=True)
+    return results[:3], rivals
+
+
+def _run_damage_calc(conn, args):
+    """Resuelve atacante/defensor/movimiento y calcula el rango de daño.
+
+    Devuelve (result, errors): si faltan datos o hay errores de validación,
+    result es None y errors contiene los mensajes; si no se ha enviado ningún
+    dato todavía, ambos son vacíos (formulario sin completar).
+    """
+    atk_name = args.get("atk", "").strip()
+    def_name = args.get("def", "").strip()
+    move_name = args.get("move", "").strip()
+
+    if not (atk_name and def_name and move_name):
+        return None, []
+
+    errors = []
+    attacker, _ = _find_one(conn, "pokemon", atk_name)
+    if attacker is None:
+        errors.append(f"Attacker Pokémon «{atk_name}» not found.")
+    defender, _ = _find_one(conn, "pokemon", def_name)
+    if defender is None:
+        errors.append(f"Defender Pokémon «{def_name}» not found.")
+    move, _ = _find_one(conn, "moves", move_name)
+    if move is None:
+        errors.append(f"Move «{move_name}» not found.")
+
+    if errors:
+        return None, errors
+
+    if move["damage_class"] == "status" or move["power"] is None:
+        errors.append(
+            f"«{move['name'].replace('-', ' ').title()}» no causa daño directo "
+            "(es un movimiento de estado o de potencia variable)."
+        )
+        return None, errors
+
+    atk_types = _pokemon_types(conn, attacker["id"])
+    def_types = _pokemon_types(conn, defender["id"])
+    move_type_row = conn.execute("SELECT name FROM types WHERE id = ?", (move["type_id"],)).fetchone()
+    move_type = move_type_row["name"] if move_type_row else None
+
+    atk_level = _int_arg(args, "atk_level", 50, 1, 100)
+    def_level = _int_arg(args, "def_level", 50, 1, 100)
+    atk_evs = _pe_spread_to_evs(_parse_spread(args, "atk_pe", 0, MAX_PE))
+    atk_ivs = _normalize_spread(None, 31)
+    def_evs = _pe_spread_to_evs(_parse_spread(args, "def_pe", 0, MAX_PE))
+    def_ivs = _normalize_spread(None, 31)
+    atk_stage = _int_arg(args, "atk_stage", 0, -6, 6)
+    def_stage = _int_arg(args, "def_stage", 0, -6, 6)
+
+    atk_nature = args.get("atk_nature", "hardy").strip().lower()
+    def_nature = args.get("def_nature", "hardy").strip().lower()
+    weather = args.get("weather", "").strip().lower()
+    crit = args.get("crit") == "1"
+    spread = args.get("spread") == "1"
+    burn = args.get("burn") == "1"
+
+    is_physical = move["damage_class"] == "physical"
+    atk_stat_key = "atk" if is_physical else "spa"
+    def_stat_key = "def" if is_physical else "spd"
+
+    atk_stats = damage_calc.calc_all_stats(attacker, atk_evs, atk_ivs, atk_nature, atk_level)
+    def_stats = damage_calc.calc_all_stats(defender, def_evs, def_ivs, def_nature, def_level)
+
+    attack_stat = damage_calc.apply_stage(atk_stats[atk_stat_key], atk_stage)
+    if burn and is_physical:
+        attack_stat = attack_stat // 2
+
+    defense_stat = damage_calc.apply_stage(def_stats[def_stat_key], def_stage)
+    defense_stat = int(defense_stat * damage_calc.weather_defense_boost(def_types, weather, move["damage_class"]))
+
+    hp_stat = def_stats["hp"]
+
+    power = int(move["power"] * damage_calc.weather_power_modifier(move_type, weather))
+
+    stab = damage_calc.stab_multiplier(move_type, atk_types)
+    type_eff = _type_effectiveness(conn, move_type, def_types)
+
+    modifier = stab * type_eff
+    if spread:
+        modifier *= 0.75
+    if crit:
+        modifier *= 1.5
+
+    dmg_min, dmg_max = damage_calc.calc_damage_range(atk_level, power, attack_stat, defense_stat, modifier)
+
+    hits_min = -(-hp_stat // dmg_max) if dmg_max > 0 else None
+    hits_max = -(-hp_stat // dmg_min) if dmg_min > 0 else None
+
+    result = {
+        "attacker": attacker,
+        "defender": defender,
+        "move": move,
+        "move_type": move_type,
+        "power": power,
+        "is_physical": is_physical,
+        "atk_stat_label": "Ataque" if is_physical else "At. Especial",
+        "def_stat_label": "Defensa" if is_physical else "Def. Especial",
+        "attack_stat": attack_stat,
+        "defense_stat": defense_stat,
+        "hp_stat": hp_stat,
+        "stab": stab,
+        "type_eff": type_eff,
+        "type_eff_label": _effectiveness_label(type_eff),
+        "dmg_min": dmg_min,
+        "dmg_max": dmg_max,
+        "pct_min": round(dmg_min / hp_stat * 100, 1) if hp_stat else 0,
+        "pct_max": round(dmg_max / hp_stat * 100, 1) if hp_stat else 0,
+        "hits_min": hits_min,
+        "hits_max": hits_max,
+    }
+    return result, []
+
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+
+@app.route("/buscar")
+def buscar():
+    q = request.args.get("q", "").strip()
+    categoria = request.args.get("categoria", "pokemon")
+    if categoria not in CATEGORIES:
+        categoria = "pokemon"
+    table, endpoint = CATEGORIES[categoria]
+
+    conn = get_db()
+
+    if not q:
+        rows = conn.execute(f"SELECT name FROM {table} ORDER BY name").fetchall()
+        matches = [r["name"] for r in rows]
+        return render_template(
+            "buscar_resultados.html", q="", categoria=categoria, matches=matches, endpoint=endpoint
+        )
+
+    row, matches = _find_one(conn, table, q)
+    if row:
+        return redirect(url_for(endpoint, name=row["name"]))
+
+    return render_template(
+        "buscar_resultados.html", q=q, categoria=categoria, matches=matches, endpoint=endpoint
+    )
+
+
+@app.route("/aleatorio")
+def aleatorio():
+    conn = get_db()
+    row = conn.execute("SELECT name FROM pokemon ORDER BY RANDOM() LIMIT 1").fetchone()
+    return redirect(url_for("pokemon_detail", name=row["name"]))
+
+
+@app.route("/pokemon/<name>")
+def pokemon_detail(name):
+    conn = get_db()
+    pokemon, matches = _find_one(conn, "pokemon", name)
+    if pokemon is None:
+        return render_template(
+            "buscar_resultados.html", q=name, categoria="pokemon", matches=matches, endpoint="pokemon_detail"
+        )
+
+    species = conn.execute(
+        "SELECT * FROM pokemon_species WHERE id = ?", (pokemon["species_id"],)
+    ).fetchone()
+
+    types = conn.execute(
+        """SELECT t.name FROM pokemon_types pt JOIN types t ON t.id = pt.type_id
+           WHERE pt.pokemon_id = ? ORDER BY pt.slot""",
+        (pokemon["id"],),
+    ).fetchall()
+
+    abilities = conn.execute(
+        """SELECT a.name, a.short_effect, pa.is_hidden FROM pokemon_abilities pa
+           JOIN abilities a ON a.id = pa.ability_id
+           WHERE pa.pokemon_id = ? ORDER BY pa.slot""",
+        (pokemon["id"],),
+    ).fetchall()
+
+    move_rows = conn.execute(
+        """SELECT m.id, m.name, t.name AS type_name, m.power, m.accuracy, m.pp, m.priority,
+                  m.short_effect, m.effect, pm.learn_method, pm.level_learned_at
+           FROM pokemon_moves pm
+           JOIN moves m ON m.id = pm.move_id
+           LEFT JOIN types t ON t.id = m.type_id
+           WHERE pm.pokemon_id = ?
+           ORDER BY m.name""",
+        (pokemon["id"],),
+    ).fetchall()
+
+    moves_by_id = {}
+    move_order = []
+    for r in move_rows:
+        if r["id"] not in moves_by_id:
+            moves_by_id[r["id"]] = {
+                "name": r["name"],
+                "type_name": r["type_name"],
+                "power": r["power"],
+                "accuracy": r["accuracy"],
+                "pp": r["pp"],
+                "priority": r["priority"],
+                "description": r["short_effect"] or r["effect"] or "",
+                "method_pairs": [],
+            }
+            move_order.append(r["id"])
+        moves_by_id[r["id"]]["method_pairs"].append((r["learn_method"], r["level_learned_at"]))
+
+    moves = []
+    for move_id in move_order:
+        info = moves_by_id[move_id]
+        method_pairs = sorted(
+            info.pop("method_pairs"),
+            key=lambda pair: (0, pair[1] or 0) if pair[0] == "level-up" else (1, pair[0]),
+        )
+        info["methods"] = [_format_method(method, level) for method, level in method_pairs]
+        moves.append(info)
+
+    evolves_from = None
+    evolves_to = []
+    if species:
+        if species["evolves_from_species_id"]:
+            evolves_from = conn.execute(
+                "SELECT name FROM pokemon_species WHERE id = ?", (species["evolves_from_species_id"],)
+            ).fetchone()
+        evolves_to = conn.execute(
+            "SELECT name FROM pokemon_species WHERE evolves_from_species_id = ? ORDER BY id",
+            (species["id"],),
+        ).fetchall()
+
+    stats = []
+    for key, label in STAT_LABELS:
+        value = pokemon[key]
+        pct = min(100, round(value / STAT_MAX * 100, 1))
+        stats.append((label, value, pct, _stat_color(pct)))
+
+    competitive_sets = _load_competitive_sets(conn, pokemon["id"])
+    move_usage = {u["move"]: u["pct"] for u in _move_usage_for_pokemon(conn, pokemon["id"])}
+
+    # Sort moves: competitive usage desc first, then alphabetically
+    moves.sort(key=lambda m: (-move_usage.get(m["name"].lower().replace(" ", "-"), 0), m["name"]))
+    for m in moves:
+        m["usage_pct"] = move_usage.get(m["name"].lower().replace(" ", "-"), 0.0)
+
+    return render_template(
+        "pokemon.html",
+        pokemon=pokemon,
+        species=species,
+        types=types,
+        abilities=abilities,
+        moves=moves,
+        evolves_from=evolves_from,
+        evolves_to=evolves_to,
+        competitive_sets=competitive_sets,
+        stats=stats,
+    )
+
+
+@app.route("/equipos")
+def teams_list():
+    conn = get_db()
+
+    # Filter by specific team IDs (used from pokemon detail pages)
+    ids_param = request.args.get("ids", "").strip()
+    team_ids = None
+    if ids_param:
+        team_ids = [int(part) for part in ids_param.split(",") if part.strip().isdigit()]
+
+    # Filter by up to 6 pokemon slugs — returns teams that contain ALL of them
+    p_param = request.args.get("p", "").strip()
+    pokemon_filter = [s.strip() for s in p_param.split(",") if s.strip()] if p_param else []
+    pokemon_filter = pokemon_filter[:6]
+
+    if pokemon_filter and not team_ids:
+        placeholders = ",".join("?" * len(pokemon_filter))
+        rows = conn.execute(
+            f"""SELECT t.id FROM teams t
+                JOIN competitive_sets cs ON cs.team_id = t.id
+                JOIN pokemon p ON p.id = cs.pokemon_id
+                WHERE p.name IN ({placeholders})
+                GROUP BY t.id
+                HAVING COUNT(DISTINCT p.name) = ?""",
+            pokemon_filter + [len(pokemon_filter)],
+        ).fetchall()
+        team_ids = [r["id"] for r in rows]
+
+    reg_filter = request.args.get("reg", "").strip()   # 'M-A', 'M-B', or ''
+    src_filter = request.args.get("src", "").strip()   # 'metavgc', 'Community', or ''
+    search = request.args.get("q", "").strip()         # jugador o torneo
+
+    teams = _load_teams(
+        conn,
+        team_ids=team_ids,
+        reg_filter=reg_filter or None,
+        src_filter=src_filter or None,
+        search=search.lower() or None,
+    )
+
+    PER_PAGE = 24
+    total_teams = len(teams)
+    total_pages = max(1, math.ceil(total_teams / PER_PAGE))
+    page = request.args.get("page", 1, type=int) or 1
+    page = min(max(page, 1), total_pages)
+    teams_page = teams[(page - 1) * PER_PAGE: page * PER_PAGE]
+
+    return render_template(
+        "teams.html",
+        teams=teams_page,
+        total_teams=total_teams,
+        page=page,
+        total_pages=total_pages,
+        filtered=bool(ids_param),
+        pokemon_filter=pokemon_filter,
+        reg_filter=reg_filter,
+        src_filter=src_filter,
+        search=search,
+    )
+
+
+@app.route("/equipos/<int:team_id>")
+def team_detail(team_id):
+    conn = get_db()
+    team_row = conn.execute("SELECT * FROM teams WHERE id = ?", (team_id,)).fetchone()
+    if team_row is None:
+        abort(404)
+
+    rows = conn.execute(
+        "SELECT * FROM competitive_sets WHERE team_id = ? ORDER BY id", (team_id,)
+    ).fetchall()
+
+    members = []
+    analysis_members = []
+    for row in rows:
+        pokemon = conn.execute("SELECT * FROM pokemon WHERE id = ?", (row["pokemon_id"],)).fetchone()
+        members.append({"pokemon": pokemon, "set": _build_set(row)})
+        nature_opts = _as_options(json.loads(row["nature"]))
+        nature = nature_opts[0].lower() if nature_opts else "hardy"
+        pe_evs = json.loads(row["evs"])
+        if isinstance(pe_evs, list):
+            pe_evs = pe_evs[0] if pe_evs else {}
+        ability_opts = _as_options(json.loads(row["ability"]))
+        item_opts = _as_options(json.loads(row["item"]))
+        move_slots = json.loads(row["moves"])
+        moves = [_as_options(slot)[0] for slot in move_slots if _as_options(slot)]
+        analysis_members.append({
+            "pokemon":  pokemon,
+            "nature":   nature,
+            "level":    50,
+            "evs":      _normalize_spread({k: v * PE_TO_EV for k, v in pe_evs.items()}, 0),
+            "ivs":      _normalize_spread({}, 31),
+            "ability":  ability_opts[0] if ability_opts else "",
+            "item":     item_opts[0] if item_opts else "",
+            "moves":    moves,
+        })
+
+    team = {
+        "title": team_row["title"],
+        "format_label": VGC_FORMAT_LABELS.get(team_row["format"], team_row["format"]),
+        "source_url": team_row["source_url"],
+        "paste_url": team_row["paste_url"],
+        "team_code": team_row["team_code"],
+    }
+    trick_room = request.args.get("trick_room") == "1"
+    speed_rows = _team_speed_order(conn, analysis_members, trick_room=trick_room)
+    coverage = _team_coverage(conn, analysis_members)
+    strategy = _analyze_team_strategy(conn, analysis_members)
+    return render_template(
+        "team.html", team=team, members=members,
+        trick_room=trick_room, speed_rows=speed_rows, coverage=coverage,
+        strategy=strategy, team_id=team_id,
+    )
+
+
+@app.route("/move/<name>")
+def move_detail(name):
+    conn = get_db()
+    move, matches = _find_one(conn, "moves", name)
+    if move is None:
+        return render_template(
+            "buscar_resultados.html", q=name, categoria="move", matches=matches, endpoint="move_detail"
+        )
+
+    type_row = conn.execute("SELECT name FROM types WHERE id = ?", (move["type_id"],)).fetchone()
+
+    learners = conn.execute(
+        """SELECT DISTINCT p.id, p.name, p.sprite_url FROM pokemon_moves pm
+           JOIN pokemon p ON p.id = pm.pokemon_id
+           WHERE pm.move_id = ? ORDER BY p.name""",
+        (move["id"],),
+    ).fetchall()
+
+    return render_template(
+        "move.html",
+        move=move,
+        type_name=type_row["name"] if type_row else None,
+        learners=learners,
+    )
+
+
+@app.route("/ability/<name>")
+def ability_detail(name):
+    conn = get_db()
+    ability, matches = _find_one(conn, "abilities", name)
+    if ability is None:
+        return render_template(
+            "buscar_resultados.html", q=name, categoria="ability", matches=matches, endpoint="ability_detail"
+        )
+
+    pokemons = conn.execute(
+        """SELECT p.name, pa.is_hidden FROM pokemon_abilities pa
+           JOIN pokemon p ON p.id = pa.pokemon_id
+           WHERE pa.ability_id = ? ORDER BY p.id""",
+        (ability["id"],),
+    ).fetchall()
+
+    return render_template("ability.html", ability=ability, pokemons=pokemons)
+
+
+@app.route("/type/<name>")
+def type_detail(name):
+    conn = get_db()
+    type_row, matches = _find_one(conn, "types", name)
+    if type_row is None:
+        return render_template(
+            "buscar_resultados.html", q=name, categoria="tipo", matches=matches, endpoint="type_detail"
+        )
+
+    attacking = {}
+    for label, mult in [("x2", 2.0), ("x0.5", 0.5), ("x0", 0.0)]:
+        attacking[label] = conn.execute(
+            """SELECT t.name FROM type_effectiveness te JOIN types t ON t.id = te.defending_type_id
+               WHERE te.attacking_type_id = ? AND te.multiplier = ?""",
+            (type_row["id"], mult),
+        ).fetchall()
+
+    defending = {}
+    for label, mult in [("x2", 2.0), ("x0.5", 0.5), ("x0", 0.0)]:
+        defending[label] = conn.execute(
+            """SELECT t.name FROM type_effectiveness te JOIN types t ON t.id = te.attacking_type_id
+               WHERE te.defending_type_id = ? AND te.multiplier = ?""",
+            (type_row["id"], mult),
+        ).fetchall()
+
+    pokemons = conn.execute(
+        """SELECT DISTINCT p.id, p.name FROM pokemon_types pt JOIN pokemon p ON p.id = pt.pokemon_id
+           WHERE pt.type_id = ? ORDER BY p.id""",
+        (type_row["id"],),
+    ).fetchall()
+
+    return render_template(
+        "type.html", type=type_row, attacking=attacking, defending=defending, pokemons=pokemons
+    )
+
+
+@app.route("/search")
+def search():
+    conn = get_db()
+    types = conn.execute("SELECT name FROM types ORDER BY name").fetchall()
+    generations = conn.execute(
+        "SELECT DISTINCT generation FROM pokemon_species ORDER BY generation"
+    ).fetchall()
+
+    has_filters = bool(request.args)
+    results = []
+    if has_filters:
+        conditions = []
+        params = []
+        joins = ""
+
+        type_name = request.args.get("type", "").strip()
+        if type_name:
+            joins += " JOIN pokemon_types pt ON pt.pokemon_id = p.id JOIN types t ON t.id = pt.type_id"
+            conditions.append("t.name = ?")
+            params.append(type_name.lower())
+
+        for field, column in SEARCH_FILTERS:
+            value = request.args.get(field, "").strip()
+            if value:
+                conditions.append(f"{column} >= ?")
+                params.append(int(value))
+
+        legendary = request.args.get("legendary") == "1"
+        mythical = request.args.get("mythical") == "1"
+        generation = request.args.get("generation", "").strip()
+
+        species_join = ""
+        if legendary or mythical or generation:
+            species_join = " JOIN pokemon_species s ON s.id = p.species_id"
+            if legendary:
+                conditions.append("s.is_legendary = 1")
+            if mythical:
+                conditions.append("s.is_mythical = 1")
+            if generation:
+                conditions.append("s.generation = ?")
+                params.append(generation.lower())
+
+        limit = request.args.get("limit", "50").strip()
+        limit = int(limit) if limit.isdigit() else 50
+
+        where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+        query = f"""
+            SELECT DISTINCT p.id, p.name, p.hp, p.attack, p.defense, p.special_attack, p.special_defense, p.speed
+            FROM pokemon p{joins}{species_join}
+            {where_clause}
+            ORDER BY p.id
+            LIMIT ?
+        """
+        params.append(limit)
+        results = conn.execute(query, params).fetchall()
+
+    return render_template(
+        "search.html", types=types, generations=generations, args=request.args, results=results, has_filters=has_filters
+    )
+
+
+@app.route("/calculadora")
+def calculadora():
+    conn = get_db()
+    natures = sorted(damage_calc.NATURES.keys())
+
+    # Load my teams with full member sets for the attacker selector
+    teams_rows = conn.execute("SELECT id, name FROM my_teams ORDER BY name").fetchall()
+    my_teams = []
+    for t in teams_rows:
+        members = conn.execute(
+            """SELECT p.name, p.sprite_url, tm.ability, tm.nature, tm.level, tm.evs, tm.moves, tm.item
+               FROM my_team_members tm
+               JOIN pokemon p ON p.id = tm.pokemon_id
+               WHERE tm.team_id = ? ORDER BY tm.slot""",
+            (t["id"],),
+        ).fetchall()
+        my_teams.append({
+            "id": t["id"],
+            "name": t["name"],
+            "members": [
+                {
+                    "name": m["name"],
+                    "sprite_url": m["sprite_url"],
+                    "ability": m["ability"] or "",
+                    "nature": m["nature"] or "hardy",
+                    "level": m["level"],
+                    "evs": json.loads(m["evs"]) if m["evs"] else {},
+                    "moves": json.loads(m["moves"]) if m["moves"] else [],
+                    "item": _normalize_item(m["item"] or ""),
+                }
+                for m in members
+            ],
+        })
+
+    saved_rows = conn.execute(
+        "SELECT * FROM saved_calculations ORDER BY created_at DESC"
+    ).fetchall()
+    saved_calcs = [
+        {
+            "id": r["id"],
+            "atk_name": r["atk_name"],
+            "def_name": r["def_name"],
+            "results": json.loads(r["results"]),
+            "notes": r["notes"],
+            "created_at": r["created_at"],
+        }
+        for r in saved_rows
+    ]
+
+    return render_template(
+        "calculadora.html",
+        natures=natures,
+        weathers=WEATHER_LABELS,
+        stat_spread_labels=STAT_SPREAD_LABELS,
+        args=request.args,
+        my_teams=my_teams,
+        saved_calcs=saved_calcs,
+    )
+
+
+@app.route("/calculadora/save", methods=["POST"])
+def calculadora_save():
+    conn = get_db()
+    data = request.get_json(force=True) or {}
+    atk_name = (data.get("atk_name") or "").strip()
+    def_name = (data.get("def_name") or "").strip()
+    if not atk_name or not def_name:
+        return jsonify({"ok": False}), 400
+    results = json.dumps(data.get("results", {}))
+    new_id = conn.execute(
+        "INSERT INTO saved_calculations (atk_name, def_name, results) VALUES (?, ?, ?)",
+        (atk_name, def_name, results),
+    ).lastrowid
+    conn.commit()
+    return jsonify({"ok": True, "id": new_id})
+
+
+@app.route("/calculadora/delete/<int:calc_id>", methods=["POST"])
+def calculadora_delete(calc_id):
+    conn = get_db()
+    conn.execute("DELETE FROM saved_calculations WHERE id = ?", (calc_id,))
+    conn.commit()
+    return jsonify({"ok": True})
+
+
+@app.route("/calculadora/note/<int:calc_id>", methods=["POST"])
+def calculadora_note(calc_id):
+    conn = get_db()
+    notes = (request.get_json(force=True) or {}).get("notes", "")
+    conn.execute("UPDATE saved_calculations SET notes = ? WHERE id = ?", (notes, calc_id))
+    conn.commit()
+    return jsonify({"ok": True})
+
+
+@app.route("/calculadora/calc")
+def calculadora_calc():
+    """API JSON: calcula stats y daño de los 4 movimientos de ambos lados."""
+    conn = get_db()
+    args = request.args
+
+    def resolve_poke(name):
+        if not name:
+            return None
+        p, _ = _find_one(conn, "pokemon", name.strip())
+        return p
+
+    def resolve_move(name):
+        if not name:
+            return None
+        m, _ = _find_one(conn, "moves", name.strip())
+        return m
+
+    def poke_info(p, evs, nature, level, cur_weather="", side_tailwind=False, item=""):
+        if p is None:
+            return None
+        ivs = _normalize_spread(None, 31)
+        stats = damage_calc.calc_all_stats(p, evs, ivs, nature, level)
+        types = _pokemon_types(conn, p["id"])
+        # Stat display multipliers (weather, tailwind, items)
+        stat_boost: dict = {}
+        w = (cur_weather or "").lower()
+        if w == "sand" and "rock" in types:
+            stat_boost["spd"] = 1.5
+        if w == "snow" and "ice" in types:
+            stat_boost["def"] = 1.5
+        if side_tailwind:
+            stat_boost["spe"] = 2.0
+        for stat, mult in _ITEM_STAT_MULT.get(item, {}).items():
+            stat_boost[stat] = stat_boost.get(stat, 1.0) * mult
+        return {
+            "name": p["name"],
+            "sprite": p["sprite_url"],
+            "types": types,
+            "stats": {k: int(v) for k, v in stats.items()},
+            "weather_boost": stat_boost,
+        }
+
+    atk_level   = _int_arg(args, "atk_level",  50, 1, 100)
+    def_level   = _int_arg(args, "def_level",  50, 1, 100)
+    atk_evs     = _pe_spread_to_evs(_parse_spread(args, "atk_pe", 0, MAX_PE))
+    def_evs     = _pe_spread_to_evs(_parse_spread(args, "def_pe", 0, MAX_PE))
+    atk_nature  = args.get("atk_nature", "hardy").lower()
+    def_nature  = args.get("def_nature", "hardy").lower()
+    atk_stages  = {k: _int_arg(args, f"atk_stage_{k}", 0, -6, 6) for k, _ in STAT_SPREAD_LABELS}
+    def_stages  = {k: _int_arg(args, f"def_stage_{k}", 0, -6, 6) for k, _ in STAT_SPREAD_LABELS}
+    weather          = args.get("weather", "").lower()
+    terrain          = args.get("terrain", "").lower()
+    spread           = args.get("spread")           == "1"
+    crit             = args.get("crit")             == "1"
+    burn_atk         = args.get("burn_atk")         == "1"
+    burn_def         = args.get("burn_def")         == "1"
+    atk_tailwind     = args.get("atk_tailwind")     == "1"
+    def_tailwind     = args.get("def_tailwind")     == "1"
+    atk_helping_hand = args.get("atk_helping_hand") == "1"
+    def_helping_hand = args.get("def_helping_hand") == "1"
+    atk_reflect      = args.get("atk_reflect")      == "1"
+    def_reflect      = args.get("def_reflect")      == "1"
+    atk_light_screen = args.get("atk_light_screen") == "1"
+    def_light_screen = args.get("def_light_screen") == "1"
+    atk_aurora_veil  = args.get("atk_aurora_veil")  == "1"
+    def_aurora_veil  = args.get("def_aurora_veil")  == "1"
+    atk_friend_guard = args.get("atk_friend_guard") == "1"
+    def_friend_guard = args.get("def_friend_guard") == "1"
+    atk_ability      = _normalize_ability(args.get("atk_ability", ""))
+    def_ability      = _normalize_ability(args.get("def_ability", ""))
+    atk_item         = _normalize_item(args.get("atk_item", ""))
+    def_item         = _normalize_item(args.get("def_item", ""))
+
+    atk_info = poke_info(resolve_poke(args.get("atk", "")), atk_evs, atk_nature, atk_level, weather, atk_tailwind, atk_item)
+    def_info = poke_info(resolve_poke(args.get("def", "")), def_evs, def_nature, def_level, weather, def_tailwind, def_item)
+
+    def move_result(move_name, a_info, a_level, a_stages, a_burn, d_info, d_stages, a_ability, d_ability, conds, a_item="", d_item=""):
+        move = resolve_move(move_name)
+        if move is None:
+            return None
+        if move["damage_class"] == "status" or not move["power"]:
+            return {"name": move["name"], "skip": True}
+        type_row  = conn.execute("SELECT name FROM types WHERE id=?", (move["type_id"],)).fetchone()
+        move_type = type_row["name"] if type_row else None
+        is_phys   = move["damage_class"] == "physical"
+        move_slug = move["name"].lower()
+        power     = int(move["power"])
+
+        # ── Weather Ball: type and power depend on weather ──
+        if move_slug == "weather-ball" and weather:
+            _WB_TYPE = {"rain": "water", "sun": "fire", "sand": "rock", "snow": "ice"}
+            wb_new_type = _WB_TYPE.get(weather)
+            if wb_new_type:
+                move_type = wb_new_type
+                power = 100  # doubles from 50
+
+        # ── Solar Beam / Solar Blade: half power in non-sun weather ──
+        if move_slug in ("solar-beam", "solar-blade") and weather and weather != "sun":
+            power = power // 2
+
+        # ── Attacker: type-changing abilities ──
+        ate_type = _ATE_ABILITIES.get(a_ability)
+        if ate_type and move_type == "normal":
+            move_type = ate_type
+            power = int(power * 1.2)
+        if a_ability == "normalize":
+            move_type = "normal"
+
+        # ── Defender: type immunities (ability-granted) ──
+        immune_types = _DEF_TYPE_IMMUNITIES.get(d_ability, set())
+        type_eff = _type_effectiveness(conn, move_type, d_info["types"])
+        if move_type in immune_types:
+            type_eff = 0.0
+        if d_ability == "wonder-guard" and type_eff <= 1.0:
+            type_eff = 0.0
+
+        if type_eff == 0.0:
+            hp = d_info["stats"]["hp"]
+            return {
+                "name": move["name"], "label": move["name"].replace("-", " ").title(),
+                "type": move_type, "damage_class": move["damage_class"],
+                "stab": False, "type_eff": 0.0,
+                "pct_min": 0, "pct_max": 0, "dmg_min": 0, "dmg_max": 0,
+                "hp": hp, "ko_label": None, "skip": False, "immune": True,
+            }
+
+        # ── Attacker: power boosts ──
+        if a_ability == "technician" and move["power"] <= 60:
+            power = int(power * 1.5)
+        if a_ability == "tough-claws" and move_slug in _CONTACT_MOVES:
+            power = int(power * 1.3)
+        if a_ability == "strong-jaw" and move_slug in _BITING_MOVES:
+            power = int(power * 1.5)
+        if a_ability == "iron-fist" and move_slug in _PUNCHING_MOVES:
+            power = int(power * 1.2)
+        if a_ability == "mega-launcher" and move_slug in _PULSE_MOVES:
+            power = int(power * 1.5)
+        if a_ability == "transistor" and move_type == "electric":
+            power = int(power * 1.5)
+        if a_ability == "dragons-maw" and move_type == "dragon":
+            power = int(power * 1.5)
+        if a_ability == "steely-spirit" and move_type == "steel":
+            power = int(power * 1.5)
+        if a_ability == "liquid-voice" and move_slug in _PULSE_MOVES:
+            move_type = "water"
+
+        # ── Attacker: stat modifiers ──
+        a_stat_key = "atk" if is_phys else "spa"
+        a_base = a_info["stats"][a_stat_key]
+        if a_ability in ("huge-power", "pure-power") and is_phys:
+            a_base *= 2
+        if a_ability == "gorilla-tactics" and is_phys:
+            a_base = int(a_base * 1.5)
+        # Item-based offensive stat boosts
+        a_item_mult = _ITEM_STAT_MULT.get(a_item, {}).get(a_stat_key, 1.0)
+        if a_item_mult != 1.0:
+            a_base = int(a_base * a_item_mult)
+        a_val = damage_calc.apply_stage(a_base, a_stages[a_stat_key])
+        if a_burn and is_phys:
+            a_val = a_val // 2
+
+        # ── Defender: defense stat ──
+        d_def_key = "def" if is_phys else "spd"
+        d_val = damage_calc.apply_stage(d_info["stats"][d_def_key], d_stages[d_def_key])
+        d_val = int(d_val * damage_calc.weather_defense_boost(d_info["types"], weather, move["damage_class"]))
+        # Item-based defensive stat boosts
+        d_item_mult = _ITEM_STAT_MULT.get(d_item, {}).get(d_def_key, 1.0)
+        if d_item_mult != 1.0:
+            d_val = int(d_val * d_item_mult)
+
+        # ── Defender: power-reducing abilities ──
+        if d_ability == "thick-fat" and move_type in ("fire", "ice"):
+            power = power // 2
+        if d_ability == "heatproof" and move_type == "fire":
+            power = power // 2
+        if d_ability == "water-bubble" and move_type == "fire":
+            power = power // 2
+        if d_ability == "fluffy":
+            if move_slug in _CONTACT_MOVES:
+                power = power // 2
+            if move_type == "fire":
+                power = power * 2
+
+        # ── Weather power ──
+        power = int(power * damage_calc.weather_power_modifier(move_type, weather))
+
+        # ── Terrain power ──
+        _TERRAIN_BOOST_TYPE = {"electric": "electric", "grassy": "grass", "psychic": "psychic"}
+        if terrain == "grassy" and move_slug in ("earthquake", "magnitude", "bulldoze"):
+            power = power // 2
+        elif terrain in _TERRAIN_BOOST_TYPE and move_type == _TERRAIN_BOOST_TYPE[terrain]:
+            power = int(power * 1.3)
+        elif terrain == "misty" and move_type == "dragon":
+            power = power // 2
+
+        # ── STAB ──
+        if a_ability == "adaptability":
+            stab = 2.0 if move_type in a_info["types"] else 1.0
+        else:
+            stab = damage_calc.stab_multiplier(move_type, a_info["types"])
+
+        # ── Combined modifier ──
+        is_spread_move = move_slug in _SPREAD_MOVES
+        modifier = stab * type_eff * (0.75 if (spread and is_spread_move) else 1.0) * (1.5 if crit else 1.0)
+        if d_ability in ("filter", "solid-rock", "prism-armor") and type_eff > 1.0:
+            modifier *= 0.75
+        if a_ability == "neuroforce" and type_eff > 1.0:
+            modifier *= 1.25
+        if a_ability == "tinted-lens" and 0 < type_eff < 1.0:
+            modifier *= 2.0
+        if conds["helping_hand"]:
+            modifier *= 1.5
+        if conds["friend_guard"]:
+            modifier *= 0.75
+        if not crit:
+            if conds["aurora_veil"] or (conds["reflect"] and is_phys) or (conds["light_screen"] and not is_phys):
+                modifier *= 0.5
+
+        # ── Attacker item ──
+        if a_item == "life-orb":
+            modifier *= 1.3
+        elif a_item == "muscle-band" and is_phys:
+            modifier *= 1.1
+        elif a_item == "wise-glasses" and not is_phys:
+            modifier *= 1.1
+        elif a_item == "expert-belt" and type_eff > 1.0:
+            modifier *= 1.2
+        elif _ITEM_TYPE_BOOST.get(a_item) == move_type:
+            modifier *= 1.2
+
+        rolls     = damage_calc.calc_damage_rolls(a_level, power, a_val, d_val, modifier)
+        dmg_min, dmg_max = min(rolls), max(rolls)
+        hp        = d_info["stats"]["hp"]
+        pct_min   = round(dmg_min / hp * 100, 1) if hp else 0
+        pct_max   = round(dmg_max / hp * 100, 1) if hp else 0
+        ko_n, ko_pct = damage_calc.nhko_prob(rolls, hp)
+        if ko_n is None:
+            ko_label = None
+        else:
+            suffix = "OHKO" if ko_n == 1 else f"{ko_n}HKO"
+            ko_label = suffix if ko_pct >= 100.0 else f"{ko_pct}% {suffix}"
+        return {
+            "name": move["name"],
+            "label": move["name"].replace("-", " ").title(),
+            "type": move_type,
+            "damage_class": move["damage_class"],
+            "stab": stab > 1,
+            "type_eff": type_eff,
+            "pct_min": pct_min,
+            "pct_max": pct_max,
+            "dmg_min": dmg_min,
+            "dmg_max": dmg_max,
+            "hp": hp,
+            "ko_label": ko_label,
+            "ko_n": ko_n,
+            "skip": False,
+            "immune": False,
+        }
+
+    def side_moves(prefix, a_info, a_level, a_stages, a_burn, d_info, d_stages, a_ab, d_ab, conds, a_it, d_it, max_moves=4):
+        if a_info is None or d_info is None:
+            return [None] * max_moves
+        results = []
+        for i in range(1, max_moves + 1):
+            mv = args.get(f"{prefix}_move{i}", "").strip()
+            if not mv and i > 4:
+                break  # skip trailing empty slots beyond the base 4
+            results.append(
+                move_result(mv, a_info, a_level, a_stages, a_burn, d_info, d_stages, a_ab, d_ab, conds, a_it, d_it)
+            )
+        return results
+
+    # Conditions per direction:
+    # atk→def: attacker has helping hand; defender has screens/friend guard
+    atk_conds = dict(helping_hand=atk_helping_hand, reflect=def_reflect,
+                     light_screen=def_light_screen, aurora_veil=def_aurora_veil,
+                     friend_guard=def_friend_guard)
+    # def→atk: defender has helping hand; attacker has screens/friend guard
+    def_conds = dict(helping_hand=def_helping_hand, reflect=atk_reflect,
+                     light_screen=atk_light_screen, aurora_veil=atk_aurora_veil,
+                     friend_guard=atk_friend_guard)
+
+    return jsonify({
+        "atk":       atk_info,
+        "def":       def_info,
+        "atk_moves": side_moves("atk", atk_info, atk_level, atk_stages, burn_atk, def_info, def_stages, atk_ability, def_ability, atk_conds, atk_item, def_item, max_moves=4),
+        "def_moves": side_moves("def", def_info, def_level, def_stages, burn_def, atk_info, atk_stages, def_ability, atk_ability, def_conds, def_item, atk_item, max_moves=10),
+    })
+
+
+@app.route("/api/names/<categoria>")
+def api_names(categoria):
+    """Lista de nombres (orden alfabético) para autocompletar buscadores."""
+    if categoria not in CATEGORIES:
+        abort(404)
+    conn = get_db()
+    if categoria == "item":
+        rows = conn.execute("SELECT display_name, name FROM items ORDER BY display_name").fetchall()
+        return jsonify([r["display_name"] or r["name"] for r in rows])
+    table, _ = CATEGORIES[categoria]
+    rows = conn.execute(f"SELECT name FROM {table} ORDER BY name").fetchall()
+    names = [row["name"] for row in rows]
+    return jsonify(names)
+
+
+@app.route("/api/sprite/<name>")
+def api_sprite(name):
+    conn = get_db()
+    row = conn.execute("SELECT sprite_url FROM pokemon WHERE name = ?", (name,)).fetchone()
+    if row is None:
+        abort(404)
+    return jsonify({"sprite_url": row["sprite_url"]})
+
+
+@app.route("/database")
+def database():
+    return render_template("database.html")
+
+
+@app.route("/calculadora/sets")
+def calculadora_sets():
+    conn = get_db()
+    name = request.args.get("pokemon", "").strip()
+    pokemon, _ = _find_one(conn, "pokemon", name)
+    if pokemon is None:
+        return jsonify([])
+    return jsonify(_set_options_for_pokemon(conn, pokemon["id"]))
+
+
+@app.route("/calculadora/move_usage")
+def calculadora_move_usage():
+    conn = get_db()
+    name = request.args.get("pokemon", "").strip()
+    pokemon, _ = _find_one(conn, "pokemon", name)
+    if pokemon is None:
+        return jsonify([])
+    return jsonify(_move_usage_for_pokemon(conn, pokemon["id"]))
+
+
+@app.route("/calculadora/triplets")
+def calculadora_triplets():
+    conn = get_db()
+    name = request.args.get("pokemon", "").strip()
+    pokemon, _ = _find_one(conn, "pokemon", name)
+    if pokemon is None:
+        return jsonify([])
+    return jsonify(_triplet_usage_for_pokemon(conn, pokemon["id"]))
+
+
+@app.route("/calculadora/field_usage")
+def calculadora_field_usage():
+    conn = get_db()
+    name = request.args.get("pokemon", "").strip()
+    pokemon, _ = _find_one(conn, "pokemon", name)
+    if pokemon is None:
+        return jsonify({"ability": [], "nature": [], "item": []})
+    return jsonify(_field_usage_for_pokemon(conn, pokemon["id"]))
+
+
+@app.route("/calculadora/abilities")
+def calculadora_abilities():
+    """Devuelve la lista de habilidades de un pokémon en formato display (Título)."""
+    conn = get_db()
+    name = request.args.get("pokemon", "").strip()
+    pokemon, _ = _find_one(conn, "pokemon", name)
+    if pokemon is None:
+        return jsonify([])
+    rows = conn.execute(
+        """SELECT a.name FROM pokemon_abilities pa
+           JOIN abilities a ON a.id = pa.ability_id
+           WHERE pa.pokemon_id = ?
+           ORDER BY pa.slot""",
+        (pokemon["id"],),
+    ).fetchall()
+    # slug → display: "thick-fat" → "Thick Fat"
+    abilities = [r["name"].replace("-", " ").title() for r in rows]
+    return jsonify(abilities)
+
+
+@app.route("/sets-input", methods=["GET", "POST"])
+def sets_input():
+    conn = get_db()
+    errors = []
+    success = None
+    prefill_name = ""
+    prefill_paste = ""
+
+    if request.method == "POST":
+        prefill_name = request.form.get("name", "").strip()
+        prefill_paste = request.form.get("paste", "").strip()
+
+        if not prefill_name:
+            errors.append("Ponle un nombre al set.")
+        if not prefill_paste:
+            errors.append("El paste está vacío.")
+
+        if not errors:
+            parsed = _parse_pokepaste(prefill_paste)
+            if not parsed:
+                errors.append("No se reconoció ningún Pokémon. Comprueba que el formato es correcto (Showdown / Pokepaste).")
+            else:
+                saved = 0
+                not_found = []
+                for pm in parsed:
+                    pokemon = _find_pokemon_for_paste(conn, pm["name"])
+                    if pokemon is None:
+                        not_found.append(pm["name"])
+                        continue
+                    conn.execute(
+                        """INSERT INTO competitive_sets
+                           (pokemon_id, format, set_name, ability, item, nature, evs, ivs, moves)
+                           VALUES (?, 'user', ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            pokemon["id"],
+                            prefill_name,
+                            json.dumps(pm["ability"] or ""),
+                            json.dumps(pm["item"] or ""),
+                            json.dumps((pm["nature"] or "hardy").lower()),
+                            json.dumps(pm["evs"] or {}),
+                            json.dumps(pm["ivs"] or {}),
+                            json.dumps(pm["moves"] or []),
+                        ),
+                    )
+                    saved += 1
+                conn.commit()
+                success = {"saved": saved, "not_found": not_found, "name": prefill_name}
+                prefill_name = ""
+                prefill_paste = ""
+
+    rows = conn.execute(
+        """SELECT cs.set_name, p.name AS poke_name, p.sprite_url, cs.item
+           FROM competitive_sets cs
+           JOIN pokemon p ON p.id = cs.pokemon_id
+           WHERE cs.format = 'user'
+           ORDER BY cs.set_name, p.name""",
+    ).fetchall()
+    groups: dict = {}
+    for r in rows:
+        key = r["set_name"]
+        if key not in groups:
+            groups[key] = []
+        item_raw = json.loads(r["item"] or '""')
+        item_str = item_raw if isinstance(item_raw, str) else (item_raw[0] if item_raw else "")
+        groups[key].append({"name": r["poke_name"], "sprite": r["sprite_url"], "item": item_str})
+
+    return render_template(
+        "sets_input.html",
+        errors=errors,
+        success=success,
+        groups=groups,
+        prefill_name=prefill_name,
+        prefill_paste=prefill_paste,
+    )
+
+
+@app.route("/sets-input/delete", methods=["POST"])
+def sets_input_delete():
+    name = request.form.get("name", "").strip()
+    if name:
+        conn = get_db()
+        conn.execute("DELETE FROM competitive_sets WHERE format = 'user' AND set_name = ?", (name,))
+        conn.commit()
+    return redirect(url_for("sets_input"))
+
+
+@app.route("/velocidad")
+def velocidad():
+    conn = get_db()
+    natures = sorted(damage_calc.NATURES.keys())
+    rows = _run_speed_comparator(conn, request.args) if request.args else []
+    return render_template(
+        "velocidad.html", natures=natures, args=request.args, rows=rows, slots=range(1, 7)
+    )
+
+
+@app.route("/matchups")
+def matchups():
+    conn = get_db()
+    result, errors = _run_matchup_checker(conn, request.args)
+    return render_template(
+        "matchups.html", args=request.args, result=result, errors=errors, slots=range(1, 7)
+    )
+
+
+@app.route("/mis-equipos")
+def mis_equipos():
+    conn = get_db()
+    row = conn.execute("SELECT value FROM global_notes WHERE key = 'general'").fetchone()
+    notes = row["value"] if row else ""
+    return render_template(
+        "mis_equipos.html",
+        teams=_load_my_teams(conn),
+        tournament_teams=_load_teams(conn),
+        notes=notes,
+    )
+
+
+@app.route("/mis-equipos/notas", methods=["POST"])
+def mis_equipos_notas():
+    conn = get_db()
+    notes = request.form.get("notes", "")
+    conn.execute(
+        "INSERT INTO global_notes (key, value) VALUES ('general', ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (notes,),
+    )
+    conn.commit()
+    return redirect(url_for("mis_equipos"))
+
+
+@app.route("/mis-equipos/nuevo", methods=["GET", "POST"])
+def mi_equipo_nuevo():
+    conn = get_db()
+    errors = []
+    if request.method == "POST":
+        name, members, errors = _parse_team_form(conn, request.form)
+        if not errors:
+            team_id = conn.execute("INSERT INTO my_teams (name) VALUES (?)", (name,)).lastrowid
+            _save_team_members(conn, team_id, members)
+            return redirect(url_for("mi_equipo_detail", team_id=team_id))
+        prefill = _team_form_prefill(form=request.form)
+    else:
+        prefill = _team_form_prefill()
+
+    return render_template(
+        "mi_equipo_form.html",
+        team=None,
+        prefill=prefill,
+        errors=errors,
+        natures=sorted(damage_calc.NATURES.keys()),
+        stat_spread_labels=STAT_SPREAD_LABELS,
+        slots=range(1, 7),
+    )
+
+
+@app.route("/mis-equipos/importar", methods=["GET", "POST"])
+def mi_equipo_importar():
+    conn = get_db()
+    errors = []
+    prefill_name = ""
+    prefill_paste = ""
+
+    if request.method == "POST":
+        prefill_name = request.form.get("name", "").strip()
+        prefill_paste = request.form.get("paste", "").strip()
+
+        if not prefill_name:
+            errors.append("Team name is required.")
+        if not prefill_paste:
+            errors.append("The paste is empty.")
+
+        if not errors:
+            parsed = _parse_pokepaste(prefill_paste)
+            if not parsed:
+                errors.append("No Pokémon were recognised in the paste. Check the format.")
+            else:
+                members = []
+                for slot, pm in enumerate(parsed[:6], 1):
+                    pokemon, matches = _find_one(conn, "pokemon", pm["name"])
+                    if pokemon is None:
+                        candidates = ", ".join(r["name"] for r in matches[:5])
+                        hint = f" Did you mean: {candidates}?" if candidates else ""
+                        errors.append(f"«{pm['name']}» not found in the database.{hint}")
+                    else:
+                        members.append({
+                            "slot": slot,
+                            "pokemon_id": pokemon["id"],
+                            "item": pm["item"],
+                            "ability": pm["ability"],
+                            "nature": pm["nature"] if pm["nature"] in damage_calc.NATURES else "hardy",
+                            "level": pm["level"],
+                            "evs": pm["evs"],
+                            "ivs": pm["ivs"],
+                            "moves": pm["moves"],
+                        })
+
+                if not errors and members:
+                    team_id = conn.execute(
+                        "INSERT INTO my_teams (name) VALUES (?)", (prefill_name,)
+                    ).lastrowid
+                    _save_team_members(conn, team_id, members)
+                    return redirect(url_for("mi_equipo_detail", team_id=team_id))
+                elif not members:
+                    errors.append("The paste contains no valid Pokémon.")
+
+    return render_template(
+        "mi_equipo_importar.html",
+        errors=errors,
+        prefill_name=prefill_name,
+        prefill_paste=prefill_paste,
+    )
+
+
+def _load_lead_decisions(conn, team_id):
+    import json as _json
+    rows = conn.execute(
+        "SELECT * FROM lead_decisions WHERE team_id = ? ORDER BY created_at DESC",
+        (team_id,),
+    ).fetchall()
+
+    # Pre-fetch all rival sprite URLs in one query
+    all_rival_names = set()
+    parsed_rows = []
+    for row in rows:
+        try:
+            names = _json.loads(row["rival_names"])
+        except Exception:
+            names = []
+        parsed_rows.append((row, names))
+        all_rival_names.update(names)
+
+    sprite_map = {}
+    if all_rival_names:
+        # Normalize old form-specific slugs to their DB canonical slug
+        normalized = {n: _POKEPASTE_FORM_DEFAULTS.get(n, n) for n in all_rival_names}
+        lookup_names = set(normalized.values())
+        placeholders = ",".join("?" * len(lookup_names))
+        sprite_rows = conn.execute(
+            f"SELECT name, sprite_url FROM pokemon WHERE name IN ({placeholders})",
+            list(lookup_names),
+        ).fetchall()
+        db_sprites = {r["name"]: r["sprite_url"] for r in sprite_rows}
+        # Map original name → sprite_url via normalization
+        sprite_map = {n: db_sprites.get(normalized[n]) for n in all_rival_names}
+
+    decisions = []
+    for row, rival_names in parsed_rows:
+        rivals = [{"name": n, "sprite_url": sprite_map.get(n)} for n in rival_names]
+        decisions.append({
+            "id": row["id"],
+            "rivals": rivals,
+            "lead_a": row["lead_a"],
+            "lead_b": row["lead_b"],
+            "notes": row["notes"] if "notes" in row.keys() else "",
+            "created_at": row["created_at"],
+        })
+    return decisions
+
+
+@app.route("/mis-equipos/<int:team_id>")
+def mi_equipo_detail(team_id):
+    conn = get_db()
+    team = _load_my_team(conn, team_id)
+    if team is None:
+        abort(404)
+    trick_room = request.args.get("trick_room") == "1"
+    rival_names = [request.args.get(f"rival{i}", "") for i in range(1, 7)]
+    lead_analysis, rival_pokemon = (
+        _analyze_leads(conn, team["members"], rival_names)
+        if team["members"] and any(rival_names)
+        else ([], [])
+    )
+    lead_decisions = _load_lead_decisions(conn, team_id)
+    return render_template(
+        "mi_equipo_detail.html",
+        team=team,
+        speed_rows=_team_speed_order(conn, team["members"], trick_room),
+        coverage=_team_coverage(conn, team["members"]),
+        strategy=_analyze_team_strategy(conn, team["members"]),
+        trick_room=trick_room,
+        rival_names=rival_names,
+        rival_pokemon=rival_pokemon,
+        lead_analysis=lead_analysis,
+        lead_decisions=lead_decisions,
+    )
+
+
+@app.route("/mis-equipos/<int:team_id>/editar", methods=["GET", "POST"])
+def mi_equipo_editar(team_id):
+    conn = get_db()
+    team = _load_my_team(conn, team_id)
+    if team is None:
+        abort(404)
+
+    errors = []
+    if request.method == "POST":
+        name, members, errors = _parse_team_form(conn, request.form)
+        if not errors:
+            conn.execute("UPDATE my_teams SET name = ? WHERE id = ?", (name, team_id))
+            _save_team_members(conn, team_id, members)
+            return redirect(url_for("mi_equipo_detail", team_id=team_id))
+        prefill = _team_form_prefill(form=request.form)
+    else:
+        prefill = _team_form_prefill(team=team)
+
+    return render_template(
+        "mi_equipo_form.html",
+        team=team,
+        prefill=prefill,
+        errors=errors,
+        natures=sorted(damage_calc.NATURES.keys()),
+        stat_spread_labels=STAT_SPREAD_LABELS,
+        slots=range(1, 7),
+    )
+
+
+@app.route("/mis-equipos/<int:team_id>/eliminar", methods=["POST"])
+def mi_equipo_eliminar(team_id):
+    conn = get_db()
+    conn.execute("DELETE FROM my_team_members WHERE team_id = ?", (team_id,))
+    conn.execute("DELETE FROM my_teams WHERE id = ?", (team_id,))
+    conn.commit()
+    return redirect(url_for("mis_equipos"))
+
+
+@app.route("/mis-equipos/<int:team_id>/notas", methods=["POST"])
+def mi_equipo_notas(team_id):
+    conn = get_db()
+    if conn.execute("SELECT id FROM my_teams WHERE id = ?", (team_id,)).fetchone() is None:
+        abort(404)
+    notes = request.form.get("notes", "")
+    conn.execute("UPDATE my_teams SET notes = ? WHERE id = ?", (notes, team_id))
+    conn.commit()
+    return redirect(url_for("mi_equipo_detail", team_id=team_id))
+
+
+@app.route("/mis-equipos/<int:team_id>/lead-notes", methods=["POST"])
+def mi_equipo_lead_notes(team_id):
+    conn = get_db()
+    if conn.execute("SELECT id FROM my_teams WHERE id = ?", (team_id,)).fetchone() is None:
+        abort(404)
+    lead_notes = request.form.get("lead_notes", "")
+    conn.execute("UPDATE my_teams SET lead_notes = ? WHERE id = ?", (lead_notes, team_id))
+    conn.commit()
+    rival_args = {f"rival{i}": request.form.get(f"rival{i}", "") for i in range(1, 7)}
+    return redirect(url_for("mi_equipo_detail", team_id=team_id, **{k: v for k, v in rival_args.items() if v}))
+
+
+@app.route("/mis-equipos/<int:team_id>/lead-save", methods=["POST"])
+def mi_equipo_lead_save(team_id):
+    import json as _json
+    conn = get_db()
+    if conn.execute("SELECT id FROM my_teams WHERE id = ?", (team_id,)).fetchone() is None:
+        abort(404)
+    rival_names = [request.form.get(f"rival{i}", "").strip() for i in range(1, 7)]
+    lead_a = request.form.get("lead_a", "").strip()
+    lead_b = request.form.get("lead_b", "").strip()
+    if lead_a and lead_b:
+        conn.execute(
+            "INSERT INTO lead_decisions (team_id, rival_names, lead_a, lead_b) VALUES (?, ?, ?, ?)",
+            (team_id, _json.dumps([r for r in rival_names if r]), lead_a, lead_b),
+        )
+        conn.commit()
+    return redirect(url_for("mi_equipo_detail", team_id=team_id))
+
+
+@app.route("/mis-equipos/<int:team_id>/lead-delete/<int:decision_id>", methods=["POST"])
+def mi_equipo_lead_delete(team_id, decision_id):
+    conn = get_db()
+    conn.execute("DELETE FROM lead_decisions WHERE id = ? AND team_id = ?", (decision_id, team_id))
+    conn.commit()
+    return redirect(url_for("mi_equipo_detail", team_id=team_id))
+
+
+@app.route("/mis-equipos/<int:team_id>/lead-edit/<int:decision_id>", methods=["POST"])
+def mi_equipo_lead_edit(team_id, decision_id):
+    conn = get_db()
+    if conn.execute("SELECT id FROM lead_decisions WHERE id = ? AND team_id = ?", (decision_id, team_id)).fetchone() is None:
+        abort(404)
+    lead_a = request.form.get("lead_a", "").strip()
+    lead_b = request.form.get("lead_b", "").strip()
+    if lead_a and lead_b:
+        conn.execute("UPDATE lead_decisions SET lead_a = ?, lead_b = ? WHERE id = ?", (lead_a, lead_b, decision_id))
+        conn.commit()
+    return redirect(url_for("mi_equipo_detail", team_id=team_id))
+
+
+@app.route("/mis-equipos/<int:team_id>/lead-note/<int:decision_id>", methods=["POST"])
+def mi_equipo_lead_note(team_id, decision_id):
+    conn = get_db()
+    if conn.execute("SELECT id FROM lead_decisions WHERE id = ? AND team_id = ?", (decision_id, team_id)).fetchone() is None:
+        abort(404)
+    notes = request.form.get("notes", "")
+    conn.execute("UPDATE lead_decisions SET notes = ? WHERE id = ?", (notes, decision_id))
+    conn.commit()
+    return redirect(url_for("mi_equipo_detail", team_id=team_id))
+
+
+@app.route("/objetos")
+def objetos():
+    conn = get_db()
+    q = request.args.get("q", "").strip()
+    page = max(1, _int_arg(request.args, "page", 1, 1, 9999))
+    per_page = 60
+
+    where_parts, params = [], []
+    if q:
+        where_parts.append("(name LIKE ? OR display_name LIKE ?)")
+        params += [f"%{q}%", f"%{q}%"]
+
+    where = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
+
+    total = conn.execute(f"SELECT COUNT(*) FROM items {where}", params).fetchone()[0]
+    offset = (page - 1) * per_page
+    rows = conn.execute(
+        f"SELECT * FROM items {where} "
+        f"ORDER BY COALESCE(display_name, name) LIMIT ? OFFSET ?",
+        params + [per_page, offset],
+    ).fetchall()
+
+    return render_template(
+        "objetos.html",
+        items=rows,
+        q=q,
+        page=page,
+        total_pages=max(1, -(-total // per_page)),
+        total=total,
+    )
+
+
+@app.route("/pokedex")
+def pokedex():
+    conn = get_db()
+
+    # "champions" (metavgc.com) y "replica" (Victory Road) son equipos de
+    # torneo reales con team_id; "championsvgc2026" son estadísticas de uso
+    # agregadas sin equipo asociado, así que no cuentan aquí.
+    total_teams = conn.execute(
+        "SELECT COUNT(DISTINCT team_id) FROM competitive_sets WHERE format IN ('champions', 'replica')"
+    ).fetchone()[0] or 1
+
+    usage_map = {
+        r["pokemon_id"]: round(r["cnt"] * 100.0 / total_teams, 1)
+        for r in conn.execute(
+            """SELECT pokemon_id, COUNT(DISTINCT team_id) AS cnt
+               FROM competitive_sets WHERE format IN ('champions', 'replica') GROUP BY pokemon_id"""
+        ).fetchall()
+    }
+
+    rows = conn.execute(
+        """SELECT p.id, p.name, p.sprite_url,
+                  p.hp, p.attack, p.defense, p.special_attack, p.special_defense, p.speed,
+                  GROUP_CONCAT(t.name, '/') AS types
+           FROM pokemon p
+           LEFT JOIN pokemon_types pt ON pt.pokemon_id = p.id
+           LEFT JOIN types t ON t.id = pt.type_id
+           GROUP BY p.id
+           ORDER BY p.id"""
+    ).fetchall()
+
+    pokemon = []
+    for r in rows:
+        d = dict(r)
+        d["usage_pct"] = usage_map.get(r["id"], 0.0)
+        d["bst"] = (r["hp"] or 0) + (r["attack"] or 0) + (r["defense"] or 0) + \
+                   (r["special_attack"] or 0) + (r["special_defense"] or 0) + (r["speed"] or 0)
+        pokemon.append(d)
+
+    pokemon.sort(key=lambda p: (-p["usage_pct"], p["name"]))
+
+    all_types = [r["name"] for r in conn.execute("SELECT name FROM types WHERE name != 'stellar' ORDER BY name")]
+
+    # Move-learn filter: inverted index {move_id: [pokemon_id, ...]}
+    move_poke: dict = {}
+    for r in conn.execute("SELECT move_id, pokemon_id FROM pokemon_moves").fetchall():
+        move_poke.setdefault(r["move_id"], []).append(r["pokemon_id"])
+
+    move_id_map = {
+        r["name"]: r["id"]
+        for r in conn.execute("SELECT id, name FROM moves").fetchall()
+    }
+
+    return render_template(
+        "pokedex.html",
+        pokemon=pokemon,
+        all_types=all_types,
+        move_poke=move_poke,
+        move_id_map=move_id_map,
+    )
+
+
+def _mega_display_to_slug(name):
+    """'Mega Salamence' -> 'salamence-mega'; 'Mega Absol Z' -> 'absol-mega-z'."""
+    words = name.replace("Mega ", "", 1).split()
+    if words and words[-1] in ("X", "Y", "Z"):
+        suffix = words.pop().lower()
+        return "-".join(w.lower() for w in words) + f"-mega-{suffix}"
+    return "-".join(w.lower() for w in words) + "-mega"
+
+
+@app.route("/history")
+def history():
+    conn = get_db()
+
+    winner_ids = [
+        r["id"] for r in conn.execute(
+            "SELECT id FROM teams WHERE placement IN ('1st', 'Champion') ORDER BY id"
+        ).fetchall()
+    ]
+    winners = _load_teams(conn, team_ids=winner_ids)
+    winners.sort(key=lambda t: (t["tournament"] or "", t["placement"] != "Champion", t["id"]))
+
+    regulations = []
+    for r in conn.execute("SELECT * FROM regulations ORDER BY order_index DESC").fetchall():
+        megas = []
+        for display_name in json.loads(r["new_megas"]):
+            slug = _mega_display_to_slug(display_name)
+            exists = conn.execute("SELECT 1 FROM pokemon WHERE name = ?", (slug,)).fetchone()
+            megas.append({"name": display_name, "slug": slug if exists else None})
+        regulations.append({
+            "code": r["code"],
+            "date_start": r["date_start"],
+            "date_end": r["date_end"],
+            "description": r["description"],
+            "pokemon_additions_count": r["pokemon_additions_count"],
+            "new_megas": megas,
+            "new_items": json.loads(r["new_items"]),
+            "tournaments": json.loads(r["tournaments"]),
+        })
+
+    return render_template("history.html", winners=winners, regulations=regulations)
+
+
+@app.route("/moves-list")
+def moves_list():
+    conn = get_db()
+    rows = conn.execute(
+        """SELECT m.id, m.name, t.name AS type_name, m.damage_class,
+                  m.power, m.accuracy, m.pp, m.priority,
+                  m.short_effect, m.effect
+           FROM moves m
+           LEFT JOIN types t ON t.id = m.type_id
+           ORDER BY m.name"""
+    ).fetchall()
+    return render_template("moves_list.html", moves=rows)
+
+
+def main():
+    app.run(debug=True, host="0.0.0.0")
+
+
+if __name__ == "__main__":
+    main()

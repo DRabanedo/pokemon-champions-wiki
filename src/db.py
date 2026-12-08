@@ -1,0 +1,242 @@
+"""Conexión y esquema de la base de datos SQLite del proyecto."""
+
+import sqlite3
+from pathlib import Path
+
+DB_PATH = Path(__file__).resolve().parent.parent / "pokedex.db"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS types (
+    id INTEGER PRIMARY KEY,
+    name TEXT UNIQUE NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS type_effectiveness (
+    attacking_type_id INTEGER NOT NULL,
+    defending_type_id INTEGER NOT NULL,
+    multiplier REAL NOT NULL,
+    PRIMARY KEY (attacking_type_id, defending_type_id)
+);
+
+CREATE TABLE IF NOT EXISTS abilities (
+    id INTEGER PRIMARY KEY,
+    name TEXT UNIQUE NOT NULL,
+    effect TEXT,
+    short_effect TEXT,
+    generation TEXT
+);
+
+CREATE TABLE IF NOT EXISTS moves (
+    id INTEGER PRIMARY KEY,
+    name TEXT UNIQUE NOT NULL,
+    type_id INTEGER,
+    power INTEGER,
+    pp INTEGER,
+    accuracy INTEGER,
+    priority INTEGER,
+    damage_class TEXT,
+    effect TEXT,
+    short_effect TEXT,
+    generation TEXT
+);
+
+CREATE TABLE IF NOT EXISTS pokemon_species (
+    id INTEGER PRIMARY KEY,
+    name TEXT UNIQUE NOT NULL,
+    generation TEXT,
+    capture_rate INTEGER,
+    base_happiness INTEGER,
+    is_legendary INTEGER,
+    is_mythical INTEGER,
+    evolves_from_species_id INTEGER,
+    flavor_text TEXT,
+    color TEXT,
+    habitat TEXT
+);
+
+CREATE TABLE IF NOT EXISTS pokemon (
+    id INTEGER PRIMARY KEY,
+    name TEXT UNIQUE NOT NULL,
+    species_id INTEGER,
+    height INTEGER,
+    weight INTEGER,
+    base_experience INTEGER,
+    hp INTEGER,
+    attack INTEGER,
+    defense INTEGER,
+    special_attack INTEGER,
+    special_defense INTEGER,
+    speed INTEGER,
+    sprite_url TEXT,
+    is_default INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS pokemon_types (
+    pokemon_id INTEGER NOT NULL,
+    type_id INTEGER NOT NULL,
+    slot INTEGER,
+    PRIMARY KEY (pokemon_id, type_id)
+);
+
+CREATE TABLE IF NOT EXISTS pokemon_abilities (
+    pokemon_id INTEGER NOT NULL,
+    ability_id INTEGER NOT NULL,
+    is_hidden INTEGER,
+    slot INTEGER,
+    PRIMARY KEY (pokemon_id, ability_id)
+);
+
+CREATE TABLE IF NOT EXISTS pokemon_moves (
+    pokemon_id INTEGER NOT NULL,
+    move_id INTEGER NOT NULL,
+    learn_method TEXT NOT NULL,
+    level_learned_at INTEGER,
+    PRIMARY KEY (pokemon_id, move_id, learn_method)
+);
+
+CREATE TABLE IF NOT EXISTS competitive_sets (
+    id INTEGER PRIMARY KEY,
+    pokemon_id INTEGER NOT NULL,
+    format TEXT NOT NULL,
+    set_name TEXT NOT NULL,
+    ability TEXT,
+    item TEXT,
+    nature TEXT,
+    teratypes TEXT,
+    evs TEXT,
+    ivs TEXT,
+    moves TEXT
+);
+
+CREATE TABLE IF NOT EXISTS teams (
+    id INTEGER PRIMARY KEY,
+    format TEXT NOT NULL,
+    title TEXT NOT NULL,
+    source_url TEXT,
+    paste_url TEXT
+);
+
+CREATE TABLE IF NOT EXISTS my_teams (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS my_team_members (
+    id INTEGER PRIMARY KEY,
+    team_id INTEGER NOT NULL,
+    slot INTEGER NOT NULL,
+    pokemon_id INTEGER NOT NULL,
+    item TEXT,
+    ability TEXT,
+    nature TEXT NOT NULL DEFAULT 'hardy',
+    level INTEGER NOT NULL DEFAULT 50,
+    evs TEXT NOT NULL DEFAULT '{}',
+    ivs TEXT NOT NULL DEFAULT '{}',
+    moves TEXT NOT NULL DEFAULT '[]'
+);
+
+CREATE TABLE IF NOT EXISTS global_notes (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS items (
+    id INTEGER PRIMARY KEY,
+    name TEXT UNIQUE NOT NULL,
+    display_name TEXT,
+    display_name_es TEXT,
+    sprite_url TEXT,
+    category TEXT,
+    short_effect TEXT,
+    effect TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_items_category ON items (category);
+
+CREATE TABLE IF NOT EXISTS lead_decisions (
+    id INTEGER PRIMARY KEY,
+    team_id INTEGER NOT NULL,
+    rival_names TEXT NOT NULL,
+    lead_a TEXT NOT NULL,
+    lead_b TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_lead_decisions_team ON lead_decisions (team_id);
+
+CREATE TABLE IF NOT EXISTS saved_calculations (
+    id INTEGER PRIMARY KEY,
+    atk_name TEXT NOT NULL,
+    def_name TEXT NOT NULL,
+    results TEXT NOT NULL DEFAULT '{}',
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS regulations (
+    code TEXT PRIMARY KEY,
+    order_index INTEGER NOT NULL,
+    date_start TEXT,
+    date_end TEXT,
+    description TEXT,
+    pokemon_additions_count INTEGER,
+    new_megas TEXT NOT NULL DEFAULT '[]',
+    new_items TEXT NOT NULL DEFAULT '[]',
+    tournaments TEXT NOT NULL DEFAULT '[]',
+    source_url TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_pokemon_types_type ON pokemon_types (type_id);
+CREATE INDEX IF NOT EXISTS idx_pokemon_abilities_ability ON pokemon_abilities (ability_id);
+CREATE INDEX IF NOT EXISTS idx_pokemon_moves_move ON pokemon_moves (move_id);
+CREATE INDEX IF NOT EXISTS idx_competitive_sets_pokemon ON competitive_sets (pokemon_id);
+CREATE INDEX IF NOT EXISTS idx_my_team_members_team ON my_team_members (team_id);
+"""
+
+
+def get_connection(path: Path = DB_PATH) -> sqlite3.Connection:
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def create_schema(conn: sqlite3.Connection) -> None:
+    conn.executescript(SCHEMA)
+
+    # Migración: las bases de datos creadas antes de la tabla `teams` no
+    # tienen la columna `team_id` en `competitive_sets`.
+    cols = [row["name"] for row in conn.execute("PRAGMA table_info(competitive_sets)")]
+    if "team_id" not in cols:
+        conn.execute("ALTER TABLE competitive_sets ADD COLUMN team_id INTEGER")
+
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_competitive_sets_team ON competitive_sets (team_id)")
+
+    # Migración: columna de notas por equipo
+    my_team_cols = [row["name"] for row in conn.execute("PRAGMA table_info(my_teams)")]
+    if "notes" not in my_team_cols:
+        conn.execute("ALTER TABLE my_teams ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+    if "lead_notes" not in my_team_cols:
+        conn.execute("ALTER TABLE my_teams ADD COLUMN lead_notes TEXT NOT NULL DEFAULT ''")
+
+    # Migración: columna notes en lead_decisions
+    ld_cols = [row["name"] for row in conn.execute("PRAGMA table_info(lead_decisions)")]
+    if "notes" not in ld_cols:
+        conn.execute("ALTER TABLE lead_decisions ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+
+    # Migración: código de réplica (para importar el equipo directamente en
+    # el juego), poblado por populate_replicas.py
+    team_cols = [row["name"] for row in conn.execute("PRAGMA table_info(teams)")]
+    if "team_code" not in team_cols:
+        conn.execute("ALTER TABLE teams ADD COLUMN team_code TEXT")
+
+    # Migración: resultado y torneo como columnas propias (no se pueden sacar
+    # del título con fiabilidad: el título mete la fecha en medio y un string
+    # como "November 1st" rompe cualquier regex que busque "1st" de puesto).
+    if "placement" not in team_cols:
+        conn.execute("ALTER TABLE teams ADD COLUMN placement TEXT")
+    if "tournament" not in team_cols:
+        conn.execute("ALTER TABLE teams ADD COLUMN tournament TEXT")
+
+    conn.commit()

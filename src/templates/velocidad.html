@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+
+{% block title %}Speed Comparator - Pokémon Champions{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-2">Speed Comparator</h1>
+<p class="text-muted mb-4">
+  Calculate the final speed of up to 6 Pokémon (level, Speed EPs from 0 to 32,
+  nature and stat changes; IVs are always 31) and sort them from fastest to
+  slowest. Type a Pokémon to load its Speed EPs/nature from a saved competitive
+  set with one click. Enable "Choice Scarf" (×1.5) or Tailwind (×2 for the
+  chosen side) to see how the order changes; with Trick Room the order is
+  reversed (slowest first).
+</p>
+
+<form method="get" class="mb-4">
+  <div class="row g-3 mb-3">
+    <div class="col-auto">
+      <label class="form-label">Tailwind</label>
+      <select name="tailwind" class="form-select form-select-sm">
+        <option value="">None</option>
+        <option value="mine" {% if args.get('tailwind') == 'mine' %}selected{% endif %}>My side</option>
+        <option value="rival" {% if args.get('tailwind') == 'rival' %}selected{% endif %}>Rival's side</option>
+      </select>
+    </div>
+    <div class="col-auto d-flex align-items-end">
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" name="trick_room" value="1" id="trick_room" {% if args.get('trick_room') == '1' %}checked{% endif %}>
+        <label class="form-check-label" for="trick_room">Trick Room</label>
+      </div>
+    </div>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-sm align-middle">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Pokémon</th>
+          <th>Competitive set</th>
+          <th>Level</th>
+          <th>Spe EPs</th>
+          <th>Nature</th>
+          <th>Stage</th>
+          <th>Scarf</th>
+          <th>Side</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for i in slots %}
+        <tr>
+          <td>{{ i }}</td>
+          <td style="min-width: 160px;">
+            <input type="text" name="p{{ i }}_name" id="p{{ i }}_name" class="form-control form-control-sm" autocomplete="off" value="{{ args.get('p' ~ i ~ '_name', '') }}">
+          </td>
+          <td style="min-width: 180px;">
+            <select id="p{{ i }}_set" class="form-select form-select-sm">
+              <option value="">Custom</option>
+            </select>
+          </td>
+          <td style="min-width: 70px;">
+            <input type="number" name="p{{ i }}_level" class="form-control form-control-sm" min="1" max="100" value="{{ args.get('p' ~ i ~ '_level', 50) }}">
+          </td>
+          <td style="min-width: 70px;">
+            <input type="number" name="p{{ i }}_pe_spe" id="p{{ i }}_pe_spe" class="form-control form-control-sm" min="0" max="32" value="{{ args.get('p' ~ i ~ '_pe_spe', 0) }}">
+          </td>
+          <td style="min-width: 110px;">
+            <select name="p{{ i }}_nature" id="p{{ i }}_nature" class="form-select form-select-sm">
+              {% for n in natures %}
+              <option value="{{ n }}" {% if args.get('p' ~ i ~ '_nature', 'hardy') == n %}selected{% endif %}>{{ n|capitalize }}</option>
+              {% endfor %}
+            </select>
+          </td>
+          <td style="min-width: 70px;">
+            <select name="p{{ i }}_stage" class="form-select form-select-sm">
+              {% for s in range(-6, 7) %}
+              <option value="{{ s }}" {% if args.get('p' ~ i ~ '_stage', '0')|int == s %}selected{% endif %}>{{ "+%d"|format(s) if s > 0 else s }}</option>
+              {% endfor %}
+            </select>
+          </td>
+          <td class="text-center">
+            <input class="form-check-input" type="checkbox" name="p{{ i }}_scarf" id="p{{ i }}_scarf" value="1" {% if args.get('p' ~ i ~ '_scarf') == '1' %}checked{% endif %}>
+          </td>
+          <td style="min-width: 110px;">
+            <select name="p{{ i }}_side" class="form-select form-select-sm">
+              <option value="">-</option>
+              <option value="mine" {% if args.get('p' ~ i ~ '_side') == 'mine' %}selected{% endif %}>My team</option>
+              <option value="rival" {% if args.get('p' ~ i ~ '_side') == 'rival' %}selected{% endif %}>Rival</option>
+            </select>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <button type="submit" class="btn btn-primary">Calculate</button>
+  <a href="{{ url_for('velocidad') }}" class="btn btn-outline-secondary">Clear</a>
+</form>
+
+{% if rows %}
+<div class="card card-body">
+  <h2 class="h5 mb-3">Speed order{% if args.get('trick_room') == '1' %} (Trick Room: slowest first){% endif %}</h2>
+  <table class="table table-sm align-middle mb-0">
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Pokémon</th>
+        <th>Speed</th>
+        <th>Side</th>
+        <th>Scarf</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td>
+          <a href="{{ url_for('pokemon_detail', name=row.pokemon.name) }}" class="d-flex align-items-center gap-2 text-capitalize">
+            {% if row.pokemon.sprite_url %}<img src="{{ row.pokemon.sprite_url }}" width="32" height="32" alt="">{% endif %}
+            {{ row.pokemon.name }}
+          </a>
+        </td>
+        <td class="fw-bold">{{ row.speed }}</td>
+        <td>
+          {% if row.side == 'mine' %}<span class="badge bg-primary">My team</span>
+          {% elif row.side == 'rival' %}<span class="badge bg-danger">Rival</span>
+          {% else %}<span class="text-muted">-</span>{% endif %}
+        </td>
+        <td>{% if row.scarf %}<span class="badge bg-secondary">Scarf</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  for (var k = 1; k <= 6; k++) {
+    AC.init(document.getElementById('p' + k + '_name'), 'pokemon');
+  }
+  AC.load('pokemon');
+
+  function setupRow(i) {
+    var nameInput = document.getElementById("p" + i + "_name");
+    var setSelect = document.getElementById("p" + i + "_set");
+    var natureSelect = document.getElementById("p" + i + "_nature");
+    var evInput = document.getElementById("p" + i + "_pe_spe");
+    var scarfInput = document.getElementById("p" + i + "_scarf");
+    var sets = [];
+
+    function applySet(idx) {
+      var set = sets[idx];
+      if (!set) return;
+      natureSelect.value = set.nature;
+      evInput.value = set.evs.spe;
+      if (set.item_options.some(function (item) { return item.toLowerCase().indexOf("scarf") !== -1; })) {
+        scarfInput.checked = true;
+      }
+    }
+
+    function loadSets() {
+      var name = nameInput.value.trim();
+      setSelect.innerHTML = "";
+      var custom = document.createElement("option");
+      custom.value = "";
+      custom.textContent = "Custom";
+      setSelect.appendChild(custom);
+      if (!name) return;
+      fetch("/calculadora/sets?pokemon=" + encodeURIComponent(name))
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          sets = data;
+          data.forEach(function (set, idx) {
+            var opt = document.createElement("option");
+            opt.value = idx;
+            opt.textContent = set.label;
+            setSelect.appendChild(opt);
+          });
+        })
+        .catch(function () { sets = []; });
+    }
+
+    nameInput.addEventListener("change", loadSets);
+    setSelect.addEventListener("change", function () {
+      if (setSelect.value !== "") applySet(parseInt(setSelect.value, 10));
+    });
+
+    if (nameInput.value.trim()) loadSets();
+  }
+
+  for (var i = 1; i <= 6; i++) setupRow(i);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,1171 @@
+{% extends "base.html" %}
+{% block title %}Calculator - Pokémon Champions{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Damage Calculator <span class="badge bg-danger fs-6">Champions</span></h1>
+  <small class="text-muted">EPs 0–32 · IVs always 31</small>
+</div>
+
+
+{% if my_teams %}
+<!-- ═══ My Team selector ═══ -->
+<div class="card card-body mb-3 py-2">
+  <div class="d-flex align-items-center gap-3 flex-wrap">
+    <label class="small fw-semibold text-muted mb-0 text-nowrap">My Team:</label>
+    <select id="my-team-select" class="form-select form-select-sm" style="max-width:220px">
+      <option value="">— select a team —</option>
+      {% for t in my_teams %}
+      <option value="{{ t.id }}">{{ t.name }}</option>
+      {% endfor %}
+    </select>
+    <div id="team-members-bar" class="d-flex flex-wrap gap-2"></div>
+  </div>
+</div>
+{% endif %}
+
+<!-- ═══ Main panel: Attacker | Conditions | Defender ═══ -->
+<div class="row g-2 mb-3">
+
+  <!-- ─── ATTACKER ─── -->
+  <div class="col-lg-5" id="atk-panel">
+    <div class="card h-100">
+      <div class="card-header fw-semibold py-2">Attacker</div>
+      <div class="card-body">
+
+        <!-- Sprite + name -->
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <img id="atk-sprite" src="" width="52" height="52" alt="" style="display:none; object-fit:contain">
+          <div class="flex-grow-1">
+            <input type="text" id="atk-name" class="form-control form-control-sm"
+                   autocomplete="off" placeholder="Attacker Pokémon…"
+                   value="{{ args.get('atk','') }}">
+          </div>
+        </div>
+
+        <!-- Pre-mega toggle (shown only for mega Pokémon) -->
+        <div id="atk-premega-wrap" class="d-none mb-1">
+          <div class="form-check form-check-inline mb-0">
+            <input class="form-check-input" type="checkbox" id="atk-premega">
+            <label class="form-check-label small text-warning" for="atk-premega">Pre-mega stats</label>
+          </div>
+        </div>
+
+        <!-- Types -->
+        <div id="atk-types" class="mb-2 d-flex gap-1 flex-wrap" style="min-height:22px"></div>
+
+        <!-- Ability -->
+        <select id="atk-ability" class="form-select form-select-sm mb-2"
+                data-init="{{ args.get('atk_ability', '') }}">
+          <option value="">— ability —</option>
+        </select>
+
+        <!-- Competitive set -->
+        <select id="atk-set" class="form-select form-select-sm mb-2">
+          <option value="">— competitive set —</option>
+        </select>
+
+        <!-- Item -->
+        <input type="text" id="atk-item" class="form-control form-control-sm mb-2"
+               autocomplete="off" placeholder="Item…"
+               value="{{ args.get('atk_item', '') }}">
+
+        <!-- EP spread + per-stat stages -->
+        <div class="mb-2">
+          <div class="row g-1">
+            {% for key, label in stat_spread_labels %}
+            <div class="col-6 text-center">
+              <div class="small text-muted mb-0">{{ label }}</div>
+              <input type="range" id="atk-pe-{{ key }}" class="form-range"
+                     min="0" max="32" value="{{ args.get('atk_pe_' + key, 0)|int }}"
+                     style="width:100%; padding:0">
+              <div class="fw-bold small lh-1 mb-1" id="atk-pe-{{ key }}-val">{{ args.get('atk_pe_' + key, 0)|int }}</div>
+              {% if key != 'hp' %}
+              <input type="number" id="atk-stage-{{ key }}" class="form-control form-control-sm text-center px-0"
+                     min="-6" max="6" value="{{ args.get('atk_stage_' + key, '0')|int }}"
+                     title="{{ label }} stage" placeholder="0">
+              {% endif %}
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <!-- Nature -->
+        {% set _nat_fx = {
+          'lonely':'+Atk/-Def','brave':'+Atk/-Spe','adamant':'+Atk/-SpA','naughty':'+Atk/-SpD',
+          'bold':'+Def/-Atk','relaxed':'+Def/-Spe','impish':'+Def/-SpA','lax':'+Def/-SpD',
+          'timid':'+Spe/-Atk','hasty':'+Spe/-Def','jolly':'+Spe/-SpA','naive':'+Spe/-SpD',
+          'modest':'+SpA/-Atk','mild':'+SpA/-Def','quiet':'+SpA/-Spe','rash':'+SpA/-SpD',
+          'calm':'+SpD/-Atk','gentle':'+SpD/-Def','sassy':'+SpD/-Spe','careful':'+SpD/-SpA'
+        } %}
+        <div class="mb-2">
+          <select id="atk-nature" class="form-select form-select-sm">
+            {% for n in natures %}
+            <option value="{{ n }}" {% if args.get('atk_nature','hardy')==n %}selected{% endif %}>{{ n|capitalize }}{% if _nat_fx[n] is defined %} ({{ _nat_fx[n] }}){% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <!-- Burned + stats -->
+        <div class="d-flex align-items-center gap-3 mb-1">
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" id="burn-atk"
+                   {% if args.get('burn_atk')=='1' %}checked{% endif %}>
+            <label class="form-check-label small" for="burn-atk">Burned</label>
+          </div>
+        </div>
+        <div id="atk-stats" class="d-flex gap-2 justify-content-between text-center mb-3 px-1"></div>
+
+        <!-- Moves -->
+        <div class="small fw-semibold text-muted mb-1">Moves</div>
+        <div class="d-flex flex-column gap-1">
+          {% for i in range(1,5) %}
+          <input type="text" id="atk-move{{ i }}" class="form-control form-control-sm atk-move"
+                 autocomplete="off"
+                 placeholder="Move {{ i }}"
+                 value="{{ args.get('atk_move'~i, '') }}">
+          {% endfor %}
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── CONDITIONS ─── -->
+  <div class="col-lg-2">
+    <div class="card h-100">
+      <div class="card-header fw-semibold py-2 text-center">Conditions</div>
+      <div class="card-body d-flex flex-column gap-1 px-2">
+
+        <!-- Weather buttons -->
+        <div class="small text-muted mb-0">Weather</div>
+        <div class="btn-group w-100" role="group">
+          {% for val, icon in [('','—'),('sun','☀️'),('rain','🌧️'),('sand','🌪️'),('snow','❄️')] %}
+          <input type="radio" class="btn-check" name="weather" id="weather-{{ val or 'none' }}" value="{{ val }}"
+                 {% if args.get('weather','') == val %}checked{% endif %} autocomplete="off">
+          <label class="btn btn-sm btn-outline-secondary px-0" for="weather-{{ val or 'none' }}" title="{{ val or 'None' }}" style="font-size:.9rem">{{ icon }}</label>
+          {% endfor %}
+        </div>
+
+        <!-- Terrain buttons -->
+        <div class="small text-muted mb-0 mt-1">Terrain</div>
+        <div class="btn-group w-100" role="group">
+          {% for val, icon in [('','—'),('electric','⚡'),('grassy','🌿'),('psychic','🔮'),('misty','🌫️')] %}
+          <input type="radio" class="btn-check" name="terrain" id="terrain-{{ val or 'none' }}" value="{{ val }}"
+                 {% if args.get('terrain','') == val %}checked{% endif %} autocomplete="off">
+          <label class="btn btn-sm btn-outline-secondary px-0" for="terrain-{{ val or 'none' }}" title="{{ val or 'None' }}" style="font-size:.9rem">{{ icon }}</label>
+          {% endfor %}
+        </div>
+
+        <hr class="my-1">
+
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="spread"
+                 {% if args.get('spread')=='1' %}checked{% endif %}>
+          <label class="form-check-label small" for="spread">Doubles ×0.75</label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="crit"
+                 {% if args.get('crit')=='1' %}checked{% endif %}>
+          <label class="form-check-label small" for="crit">Critical hit</label>
+        </div>
+
+        <hr class="my-1">
+
+        <!-- Conditions: [ATK ☐] [Name] [☐ DEF] -->
+        {% macro cond_row(label, key) %}
+        {% set dash_key = key.replace('_', '-') %}
+        <div class="d-flex align-items-center gap-1">
+          <input class="form-check-input flex-shrink-0" type="checkbox" id="atk-{{ dash_key }}"
+                 title="Attacker side" {% if args.get('atk_' + key)=='1' %}checked{% endif %}>
+          <span class="small flex-grow-1 text-center" style="font-size:.75rem">{{ label }}</span>
+          <input class="form-check-input flex-shrink-0" type="checkbox" id="def-{{ dash_key }}"
+                 title="Defender side" {% if args.get('def_' + key)=='1' %}checked{% endif %}>
+        </div>
+        {% endmacro %}
+
+        {{ cond_row("Tailwind", "tailwind") }}
+        {{ cond_row("Helping Hand", "helping_hand") }}
+        {{ cond_row("Reflect", "reflect") }}
+        {{ cond_row("Light Screen", "light_screen") }}
+        {{ cond_row("Aurora Veil", "aurora_veil") }}
+        {{ cond_row("Friend Guard", "friend_guard") }}
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── DEFENDER ─── -->
+  <div class="col-lg-5" id="def-panel">
+    <div class="card h-100">
+      <div class="card-header fw-semibold py-2">Defender</div>
+      <div class="card-body">
+
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <img id="def-sprite" src="" width="52" height="52" alt="" style="display:none; object-fit:contain">
+          <div class="flex-grow-1">
+            <input type="text" id="def-name" class="form-control form-control-sm"
+                   autocomplete="off" placeholder="Defender Pokémon…"
+                   value="{{ args.get('def','') }}">
+          </div>
+        </div>
+
+        <!-- Pre-mega toggle -->
+        <div id="def-premega-wrap" class="d-none mb-1">
+          <div class="form-check form-check-inline mb-0">
+            <input class="form-check-input" type="checkbox" id="def-premega">
+            <label class="form-check-label small text-warning" for="def-premega">Pre-mega stats</label>
+          </div>
+        </div>
+
+        <div id="def-types" class="mb-2 d-flex gap-1 flex-wrap" style="min-height:22px"></div>
+
+        <!-- Ability -->
+        <select id="def-ability" class="form-select form-select-sm mb-2"
+                data-init="{{ args.get('def_ability', '') }}">
+          <option value="">— ability —</option>
+        </select>
+
+        <!-- Quadruplet selector (Ability · Item · Nature · PEs) — ordered by usage % -->
+        <select id="def-triplet" class="form-select form-select-sm mb-2">
+          <option value="">— ability · item · nature · PEs (usage %) —</option>
+        </select>
+
+        <!-- Item -->
+        <input type="text" id="def-item" class="form-control form-control-sm mb-1"
+               autocomplete="off" placeholder="Item…"
+               value="{{ args.get('def_item', '') }}">
+        <div id="def-item-hints" class="d-flex gap-1 flex-wrap mb-1" style="min-height:0"></div>
+
+        <!-- EP spread + per-stat stages -->
+        <div class="mb-2">
+          <div class="row g-1">
+            {% for key, label in stat_spread_labels %}
+            <div class="col-6 text-center">
+              <div class="small text-muted mb-0">{{ label }}</div>
+              <input type="range" id="def-pe-{{ key }}" class="form-range"
+                     min="0" max="32" value="{{ args.get('def_pe_' + key, 0)|int }}"
+                     style="width:100%; padding:0">
+              <div class="fw-bold small lh-1 mb-1" id="def-pe-{{ key }}-val">{{ args.get('def_pe_' + key, 0)|int }}</div>
+              {% if key != 'hp' %}
+              <input type="number" id="def-stage-{{ key }}" class="form-control form-control-sm text-center px-0"
+                     min="-6" max="6" value="{{ args.get('def_stage_' + key, '0')|int }}"
+                     title="{{ label }} stage" placeholder="0">
+              {% endif %}
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <!-- Nature -->
+        {% set _nat_fx = {
+          'lonely':'+Atk/-Def','brave':'+Atk/-Spe','adamant':'+Atk/-SpA','naughty':'+Atk/-SpD',
+          'bold':'+Def/-Atk','relaxed':'+Def/-Spe','impish':'+Def/-SpA','lax':'+Def/-SpD',
+          'timid':'+Spe/-Atk','hasty':'+Spe/-Def','jolly':'+Spe/-SpA','naive':'+Spe/-SpD',
+          'modest':'+SpA/-Atk','mild':'+SpA/-Def','quiet':'+SpA/-Spe','rash':'+SpA/-SpD',
+          'calm':'+SpD/-Atk','gentle':'+SpD/-Def','sassy':'+SpD/-Spe','careful':'+SpD/-SpA'
+        } %}
+        <div class="mb-2">
+          <select id="def-nature" class="form-select form-select-sm">
+            {% for n in natures %}
+            <option value="{{ n }}" {% if args.get('def_nature','hardy')==n %}selected{% endif %}>{{ n|capitalize }}{% if _nat_fx[n] is defined %} ({{ _nat_fx[n] }}){% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <!-- Burned + stats -->
+        <div class="d-flex align-items-center gap-3 mb-1">
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" id="burn-def"
+                   {% if args.get('burn_def')=='1' %}checked{% endif %}>
+            <label class="form-check-label small" for="burn-def">Burned</label>
+          </div>
+        </div>
+        <div id="def-stats" class="d-flex gap-2 justify-content-between text-center mb-3 px-1"></div>
+
+        <div class="small fw-semibold text-muted mb-1">Moves <span id="def-moves-label" class="text-muted" style="font-size:.75rem;font-weight:normal"></span></div>
+        <div class="d-flex flex-column gap-1" id="def-moves-wrap">
+          {% for i in range(1, 11) %}
+          <div class="d-flex align-items-center gap-1" id="def-move{{ i }}-row"
+               {% if i > 4 and not args.get('def_move'~i) %}style="display:none"{% endif %}>
+            <input type="text" id="def-move{{ i }}" class="form-control form-control-sm def-move flex-grow-1"
+                   autocomplete="off"
+                   placeholder="Move {{ i }}"
+                   value="{{ args.get('def_move'~i, '') }}">
+            <span id="def-move{{ i }}-pct" class="badge bg-secondary" style="display:none;font-size:.62rem;min-width:3.2rem;text-align:center"></span>
+          </div>
+          {% endfor %}
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+</div><!-- /row main panel -->
+
+<!-- ═══ Results ═══ -->
+<div class="row g-2 mb-2" id="results-section">
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header py-2">
+        <span id="atk-res-title" class="fw-semibold">Attacker's moves</span>
+        <span class="text-muted small"> → defender</span>
+      </div>
+      <div class="card-body" id="atk-results">
+        <p class="text-muted small mb-0">Enter both Pokémon and their moves to see the calculation.</p>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header py-2">
+        <span id="def-res-title" class="fw-semibold">Defender's moves</span>
+        <span class="text-muted small"> → attacker</span>
+      </div>
+      <div class="card-body" id="def-results">
+        <p class="text-muted small mb-0">Enter both Pokémon and their moves to see the calculation.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="d-flex justify-content-end mb-4">
+  <button id="save-calc-btn" type="button" class="btn btn-sm btn-primary" disabled>
+    Save calculation
+  </button>
+</div>
+
+<!-- ═══ Saved Calculations ═══ -->
+<div id="saved-calcs-section">
+  {% if saved_calcs %}
+  <h2 class="h5 mb-2">Saved calculations</h2>
+  {% endif %}
+  <div class="row g-2 row-cols-xl-4 row-cols-lg-3 row-cols-md-2 row-cols-1" id="saved-calcs-list">
+    {% for calc in saved_calcs %}
+    {% include "_saved_calc_card.html" %}
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var STAT_KEYS   = ["hp","atk","def","spa","spd","spe"];
+  var STAT_LABELS = {hp:"HP", atk:"Atk", def:"Def", spa:"SpA", spd:"SpD", spe:"Spe"};
+  var TYPE_COLOR  = {
+    normal:"#A8A878",fighting:"#C03028",flying:"#A890F0",poison:"#A040A0",
+    ground:"#E0C068",rock:"#B8A038",bug:"#A8B820",ghost:"#705898",
+    steel:"#B8B8D0",fire:"#F08030",water:"#6890F0",grass:"#78C850",
+    electric:"#F8D030",psychic:"#F85888",ice:"#98D8D8",dragon:"#7038F8",
+    dark:"#705848",fairy:"#EE99AC"
+  };
+  function KO_BADGE(n) {
+    if (n === 1) return "bg-danger";
+    if (n === 2) return "bg-warning text-dark";
+    if (n === 3) return "bg-info text-dark";
+    return "bg-secondary";
+  }
+
+  AC.load("pokemon");
+  AC.load("move");
+  AC.load("item");
+
+  /* ── competitive sets + abilities ── */
+  var atkApplyMember = null; // exposed by setupSets("atk")
+
+  function setupSets(prefix) {
+    var nameEl    = document.getElementById(prefix+"-name");
+    var setEl     = document.getElementById(prefix+"-set");
+    var natureEl  = document.getElementById(prefix+"-nature");
+    var abilityEl = document.getElementById(prefix+"-ability");
+    var itemEl    = document.getElementById(prefix+"-item");
+    var setsCache = [];
+    var initAbility = abilityEl.dataset.init || "";
+
+    function applySet(idx) {
+      var s = setsCache[idx]; if (!s) return;
+      natureEl.value = s.nature;
+      STAT_KEYS.forEach(function(k){
+        var val = s.evs[k] || 0;
+        var el = document.getElementById(prefix+"-pe-"+k);
+        var lbl = document.getElementById(prefix+"-pe-"+k+"-val");
+        if (el) el.value = val;
+        if (lbl) lbl.textContent = val;
+      });
+      s.moves.forEach(function(mv, i){
+        var el = document.getElementById(prefix+"-move"+(i+1));
+        if (el) el.value = mv;
+      });
+      if (s.ability) abilityEl.value = s.ability;
+      if (itemEl) itemEl.value = s.item || "";
+      recalc();
+    }
+
+    function loadAbilities(afterLoad) {
+      var name = nameEl.value.trim();
+      abilityEl.innerHTML = "<option value=''>— ability —</option>";
+      if (!name) { if (afterLoad) afterLoad(); return; }
+      fetch("/calculadora/abilities?pokemon=" + encodeURIComponent(name))
+        .then(function(r){ return r.json(); })
+        .then(function(abilities){
+          abilities.forEach(function(ab){
+            var o = document.createElement("option");
+            o.value = ab; o.textContent = ab; abilityEl.appendChild(o);
+          });
+          if (afterLoad) afterLoad();
+        });
+    }
+
+    function loadSets(preserveAbility) {
+      var name = nameEl.value.trim();
+      setEl.innerHTML = "<option value=''>— competitive set —</option>";
+      setsCache = [];
+      if (!name) return;
+      fetch("/calculadora/sets?pokemon=" + encodeURIComponent(name))
+        .then(function(r){ return r.json(); })
+        .then(function(data){
+          setsCache = data;
+          data.forEach(function(s, i){
+            var o = document.createElement("option");
+            o.value = i; o.textContent = s.label; setEl.appendChild(o);
+          });
+          if (!preserveAbility && data.length > 0) {
+            if (data[0].ability) abilityEl.value = data[0].ability;
+          }
+        });
+    }
+
+    function syncPreMegaWrap() {
+      var isMega = /\-mega/i.test(nameEl.value);
+      var wrap = document.getElementById(prefix+"-premega-wrap");
+      var cb   = document.getElementById(prefix+"-premega");
+      if (wrap) wrap.classList.toggle("d-none", !isMega);
+      if (cb && !isMega) cb.checked = false;
+    }
+    nameEl.addEventListener("input", syncPreMegaWrap);
+    nameEl.addEventListener("change", function(){
+      syncPreMegaWrap();
+      loadAbilities(function(){ loadSets(false); recalc(); });
+    });
+    abilityEl.addEventListener("change", recalc);
+    setEl.addEventListener("change", function(){
+      if (setEl.value !== "") applySet(parseInt(setEl.value, 10));
+    });
+
+    // Initial load (if Pokémon already set from URL)
+    if (nameEl.value.trim()) {
+      var isMegaInit = /\-mega/i.test(nameEl.value);
+      var wrapInit = document.getElementById(prefix+"-premega-wrap");
+      if (wrapInit && isMegaInit) wrapInit.classList.remove("d-none");
+      loadAbilities(function(){
+        if (initAbility) abilityEl.value = initAbility;
+        loadSets(!!initAbility);
+        recalc();
+      });
+    }
+
+    // Expose team-member loader for the attacker panel
+    if (prefix === "atk") {
+      atkApplyMember = function(member) {
+        nameEl.value = member.name;
+        syncPreMegaWrap();
+        if (member.nature) natureEl.value = member.nature;
+        STAT_KEYS.forEach(function(k){
+          var val = (member.evs && member.evs[k] != null) ? member.evs[k] : 0;
+          var el = document.getElementById(prefix+"-pe-"+k);
+          var lbl = document.getElementById(prefix+"-pe-"+k+"-val");
+          if (el) el.value = val;
+          if (lbl) lbl.textContent = val;
+        });
+        (member.moves || []).forEach(function(mv, i){
+          var el = document.getElementById(prefix+"-move"+(i+1));
+          if (el) el.value = mv || "";
+        });
+        for (var i = (member.moves || []).length; i < 4; i++) {
+          var el = document.getElementById(prefix+"-move"+(i+1));
+          if (el) el.value = "";
+        }
+        loadAbilities(function(){
+          if (member.ability) abilityEl.value = member.ability;
+          if (itemEl) itemEl.value = member.item || "";
+          loadSets(true); // populate set dropdown but don't override the member's values
+          recalc();
+        });
+      };
+    }
+  }
+  setupSets("atk");
+
+  /* ── DEFENDER: quadruplets (ability·item·nature·PEs) + auto-fill moves by usage ── */
+  var _defMoveUsage = {};  // {move_slug: pct} — populated by autoFillMoves, used in renderAll
+
+  function setupDef() {
+    var nameEl    = document.getElementById("def-name");
+    var tripletEl = document.getElementById("def-triplet");
+    var natureEl  = document.getElementById("def-nature");
+    var abilityEl = document.getElementById("def-ability");
+    var itemEl    = document.getElementById("def-item");
+    var initAbility = abilityEl.dataset.init || "";
+    var tripletsCache = [];
+
+    // Store original nature option labels (with stat effects) before any % decoration
+    var _natBaseLabel = {};
+    natureEl.querySelectorAll("option").forEach(function(o) {
+      _natBaseLabel[o.value] = o.textContent;
+    });
+
+    function applyTriplet(idx) {
+      var t = tripletsCache[idx]; if (!t) return;
+      if (t.ability && abilityEl) abilityEl.value = t.ability;
+      natureEl.value = t.nature;
+      STAT_KEYS.forEach(function(k) {
+        var val = (t.evs && t.evs[k] != null) ? t.evs[k] : 0;
+        var el  = document.getElementById("def-pe-"+k);
+        var lbl = document.getElementById("def-pe-"+k+"-val");
+        if (el)  el.value = val;
+        if (lbl) lbl.textContent = val;
+      });
+      if (itemEl) itemEl.value = t.item || "";
+      recalc();
+    }
+
+    function loadTriplets() {
+      var name = nameEl.value.trim();
+      tripletEl.innerHTML = "<option value=''>— ability · item · nature · PEs (usage %) —</option>";
+      tripletsCache = [];
+      if (!name) return;
+      fetch("/calculadora/triplets?pokemon=" + encodeURIComponent(name))
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          tripletsCache = data;
+          data.forEach(function(t, i) {
+            var o = document.createElement("option");
+            o.value = i; o.textContent = t.label; tripletEl.appendChild(o);
+          });
+        });
+    }
+
+    function loadFieldUsage() {
+      var name = nameEl.value.trim();
+      if (!name) {
+        // Reset nature options to base labels
+        natureEl.querySelectorAll("option").forEach(function(o) {
+          if (_natBaseLabel[o.value]) o.textContent = _natBaseLabel[o.value];
+        });
+        var hintsEl = document.getElementById("def-item-hints");
+        if (hintsEl) hintsEl.innerHTML = "";
+        return;
+      }
+      fetch("/calculadora/field_usage?pokemon=" + encodeURIComponent(name))
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          // --- nature dropdown ---
+          var natPct = {};
+          (data.nature || []).forEach(function(n) { natPct[n.name] = n.pct; });
+          natureEl.querySelectorAll("option").forEach(function(o) {
+            var base = _natBaseLabel[o.value] || o.value;
+            var pct  = natPct[o.value];
+            o.textContent = pct != null ? base + " — " + pct + "%" : base;
+          });
+          // --- ability dropdown ---
+          var abPct = {};
+          (data.ability || []).forEach(function(a) { abPct[a.name] = a.pct; });
+          abilityEl.querySelectorAll("option").forEach(function(o) {
+            if (!o.value) return;  // skip placeholder
+            var base = o.value;
+            var pct  = abPct[base];
+            o.textContent = pct != null ? base + " (" + pct + "%)" : base;
+          });
+          // --- item hints below item input ---
+          var hintsEl = document.getElementById("def-item-hints");
+          if (hintsEl) {
+            hintsEl.innerHTML = "";
+            (data.item || []).slice(0, 6).forEach(function(it) {
+              var span = document.createElement("span");
+              span.className = "badge bg-secondary";
+              span.style.cssText = "cursor:pointer;font-size:.62rem";
+              span.title = "Click to apply";
+              span.textContent = it.name + " " + it.pct + "%";
+              span.addEventListener("click", function() {
+                itemEl.value = it.name;
+                recalc();
+              });
+              hintsEl.appendChild(span);
+            });
+          }
+        });
+    }
+
+    function updateMovePctBadges(usageMap) {
+      for (var i = 1; i <= 10; i++) {
+        var el  = document.getElementById("def-move"+i);
+        var bdg = document.getElementById("def-move"+i+"-pct");
+        if (!el || !bdg) continue;
+        var slug = el.value.trim().toLowerCase().replace(/\s+/g, "-");
+        var pct  = slug ? usageMap[slug] : null;
+        if (pct != null) {
+          bdg.textContent = pct + "%";
+          bdg.style.display = "";
+        } else {
+          bdg.textContent = "";
+          bdg.style.display = "none";
+        }
+      }
+    }
+
+    function autoFillMoves(force) {
+      var name = nameEl.value.trim();
+      var lbl  = document.getElementById("def-moves-label");
+      if (!name) return;
+      var hasManual = false;
+      if (!force) {
+        for (var j=1; j<=10; j++) {
+          var e = document.getElementById("def-move"+j);
+          if (e && e.value.trim()) { hasManual = true; break; }
+        }
+      }
+      if (hasManual && !force) return;
+      fetch("/calculadora/move_usage?pokemon=" + encodeURIComponent(name))
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          // Build usage dict (used by renderAll for output panel)
+          _defMoveUsage = {};
+          data.forEach(function(m) { _defMoveUsage[m.move] = m.pct; });
+
+          var top = data.filter(function(m) { return m.pct > 25; }).slice(0, 10);
+          if (!top.length) {
+            updateMovePctBadges(_defMoveUsage);
+            return;
+          }
+          if (lbl) lbl.textContent = "auto-filled >25%";
+          for (var i = 1; i <= 10; i++) {
+            var el  = document.getElementById("def-move"+i);
+            var row = document.getElementById("def-move"+i+"-row");
+            if (!el) continue;
+            if (i <= top.length) {
+              el.value = top[i-1].move;
+              if (row) row.style.display = "";
+            } else {
+              el.value = "";
+              if (row) row.style.display = i <= 4 ? "" : "none";
+            }
+          }
+          updateMovePctBadges(_defMoveUsage);
+          recalc();
+        });
+    }
+
+    function loadAbilities(afterLoad) {
+      var name = nameEl.value.trim();
+      abilityEl.innerHTML = "<option value=''>— ability —</option>";
+      if (!name) { if (afterLoad) afterLoad(); return; }
+      fetch("/calculadora/abilities?pokemon=" + encodeURIComponent(name))
+        .then(function(r) { return r.json(); })
+        .then(function(abilities) {
+          abilities.forEach(function(ab) {
+            var o = document.createElement("option");
+            o.value = ab; o.textContent = ab; abilityEl.appendChild(o);
+          });
+          if (afterLoad) afterLoad();
+        });
+    }
+
+    function syncPreMegaWrap() {
+      var isMega = /\-mega/i.test(nameEl.value);
+      var wrap = document.getElementById("def-premega-wrap");
+      var cb   = document.getElementById("def-premega");
+      if (wrap) wrap.classList.toggle("d-none", !isMega);
+      if (cb && !isMega) cb.checked = false;
+    }
+
+    nameEl.addEventListener("input", syncPreMegaWrap);
+    nameEl.addEventListener("change", function() {
+      syncPreMegaWrap();
+      var lbl = document.getElementById("def-moves-label");
+      if (lbl) lbl.textContent = "";
+      _defMoveUsage = {};
+      loadAbilities(function() {
+        loadTriplets();
+        loadFieldUsage();
+        autoFillMoves(true);
+        recalc();
+      });
+    });
+    abilityEl.addEventListener("change", recalc);
+    tripletEl.addEventListener("change", function() {
+      if (tripletEl.value !== "") applyTriplet(parseInt(tripletEl.value, 10));
+    });
+
+    // When a def-move input changes manually, update its badge
+    for (var _mi = 1; _mi <= 10; _mi++) {
+      (function(i) {
+        var el = document.getElementById("def-move"+i);
+        if (el) el.addEventListener("change", function() { updateMovePctBadges(_defMoveUsage); });
+      })(_mi);
+    }
+
+    // Initial load (URL params)
+    if (nameEl.value.trim()) {
+      var isMegaInit = /\-mega/i.test(nameEl.value);
+      var wrapInit = document.getElementById("def-premega-wrap");
+      if (wrapInit && isMegaInit) wrapInit.classList.remove("d-none");
+      loadAbilities(function() {
+        if (initAbility) abilityEl.value = initAbility;
+        loadTriplets();
+        loadFieldUsage();
+        // Populate _defMoveUsage from move_usage without overwriting existing moves
+        fetch("/calculadora/move_usage?pokemon=" + encodeURIComponent(nameEl.value.trim()))
+          .then(function(r) { return r.json(); })
+          .then(function(data) {
+            _defMoveUsage = {};
+            data.forEach(function(m) { _defMoveUsage[m.move] = m.pct; });
+            updateMovePctBadges(_defMoveUsage);
+          });
+        recalc();
+      });
+    }
+  }
+  setupDef();
+
+  AC.init(document.getElementById("atk-name"), "pokemon");
+  AC.init(document.getElementById("def-name"), "pokemon");
+  for (var i = 1; i <= 4; i++) AC.init(document.getElementById("atk-move"+i), "move");
+  for (var i = 1; i <= 10; i++) {
+    var _mv = document.getElementById("def-move"+i);
+    if (_mv) AC.init(_mv, "move");
+  }
+  AC.init(document.getElementById("atk-item"), "item");
+  AC.init(document.getElementById("def-item"), "item");
+
+  /* ── debounced recalc ── */
+  var timer = null;
+  function recalc() {
+    clearTimeout(timer);
+    timer = setTimeout(doCalc, 180);
+  }
+
+  function buildParams() {
+    var p = new URLSearchParams();
+    p.set("atk_nature", document.getElementById("atk-nature").value);
+    p.set("def_nature", document.getElementById("def-nature").value);
+    STAT_KEYS.forEach(function(k){
+      var as = document.getElementById("atk-stage-"+k);
+      var ds = document.getElementById("def-stage-"+k);
+      p.set("atk_stage_"+k, as ? (as.value || 0) : 0);
+      p.set("def_stage_"+k, ds ? (ds.value || 0) : 0);
+    });
+    p.set("atk_ability", document.getElementById("atk-ability").value.trim());
+    p.set("def_ability", document.getElementById("def-ability").value.trim());
+    p.set("atk_item", document.getElementById("atk-item").value.trim());
+    p.set("def_item", document.getElementById("def-item").value.trim());
+    p.set("weather", (document.querySelector('[name="weather"]:checked') || {value:""}).value);
+    p.set("terrain", (document.querySelector('[name="terrain"]:checked') || {value:""}).value);
+    if (document.getElementById("spread").checked)   p.set("spread","1");
+    if (document.getElementById("crit").checked)     p.set("crit","1");
+    if (document.getElementById("burn-atk").checked) p.set("burn_atk","1");
+    if (document.getElementById("burn-def").checked) p.set("burn_def","1");
+    ["tailwind","helping_hand","reflect","light_screen","aurora_veil","friend_guard"].forEach(function(k) {
+      var dash = k.replace(/_/g,"-");
+      if (document.getElementById("atk-"+dash) && document.getElementById("atk-"+dash).checked) p.set("atk_"+k,"1");
+      if (document.getElementById("def-"+dash) && document.getElementById("def-"+dash).checked) p.set("def_"+k,"1");
+    });
+    // Pre-mega: send base-form name for stat lookup when toggled
+    var atkName = document.getElementById("atk-name").value.trim();
+    var defName = document.getElementById("def-name").value.trim();
+    var atkPre = document.getElementById("atk-premega");
+    var defPre = document.getElementById("def-premega");
+    if (atkPre && atkPre.checked) atkName = atkName.replace(/-mega.*/i, "");
+    if (defPre && defPre.checked) defName = defName.replace(/-mega.*/i, "");
+    p.set("atk", atkName);
+    p.set("def", defName);
+    STAT_KEYS.forEach(function(k){
+      p.set("atk_pe_"+k, document.getElementById("atk-pe-"+k).value || 0);
+      p.set("def_pe_"+k, document.getElementById("def-pe-"+k).value || 0);
+    });
+    for (var i=1; i<=4; i++) {
+      p.set("atk_move"+i, document.getElementById("atk-move"+i).value.trim());
+    }
+    for (var i=1; i<=10; i++) {
+      var _row = document.getElementById("def-move"+i+"-row");
+      var _dm  = document.getElementById("def-move"+i);
+      if (_row && _row.style.display !== "none" && _dm) {
+        p.set("def_move"+i, _dm.value.trim());
+      }
+    }
+    return p;
+  }
+
+  function doCalc() {
+    var params = buildParams();
+    if (!params.get("atk") || !params.get("def")) return;
+    history.replaceState(null,"","/calculadora?" + params.toString());
+    fetch("/calculadora/calc?" + params.toString())
+      .then(function(r){ return r.json(); })
+      .then(renderAll)
+      .catch(function(){});
+  }
+
+  /* ── render ── */
+  function renderStats(el, info) {
+    if (!info) { el.innerHTML = ""; return; }
+    var boost = info.weather_boost || {};
+    el.innerHTML = STAT_KEYS.map(function(k){
+      var base = info.stats[k];
+      var mult = boost[k] || 1;
+      var eff  = mult > 1 ? Math.floor(base * mult) : base;
+      var boosted = mult > 1;
+      return '<div><div class="small text-muted">' + STAT_LABELS[k] + '</div>'
+           + '<div class="' + (boosted ? 'fw-bold text-success' : 'fw-bold') + '">'
+           + eff + (boosted ? '<span class="small"> ↑</span>' : '') + '</div></div>';
+    }).join("");
+  }
+
+  function renderSprite(spriteEl, url) {
+    if (url) { spriteEl.src = url; spriteEl.style.display = ""; }
+    else       spriteEl.style.display = "none";
+  }
+
+  function renderTypes(el, types) {
+    if (!types || !types.length) { el.innerHTML = ""; return; }
+    el.innerHTML = types.map(function(t){
+      var c = TYPE_COLOR[t] || "#888";
+      return '<span class="badge text-capitalize" style="background:'+c+'">'+t+'</span>';
+    }).join(" ");
+  }
+
+  function effLabel(eff) {
+    if (eff === 0)     return '<span class="badge bg-dark">No effect</span>';
+    if (eff >= 4)      return '<span class="badge bg-danger">×'+eff+'</span>';
+    if (eff >= 2)      return '<span class="badge bg-warning text-dark">Super effective</span>';
+    if (eff < 1)       return '<span class="badge bg-secondary">Not very effective</span>';
+    return "";
+  }
+
+  function renderMoveRow(r, usagePct) {
+    if (!r) return "";
+    var typeColor = TYPE_COLOR[r.type] || "#888";
+    var typeBadge = r.type
+      ? '<span class="badge text-capitalize me-1" style="background:'+typeColor+'">'+r.type+'</span>'
+      : "";
+    var usageBadge = (usagePct != null && usagePct > 0)
+      ? '<span class="badge bg-secondary ms-1" style="font-size:.6rem">'+usagePct+'%</span>'
+      : "";
+    if (r.skip) {
+      return '<div class="d-flex align-items-center gap-2 py-1 border-bottom">'
+           + typeBadge
+           + '<span class="small text-muted flex-grow-1">'
+           + r.name.replace(/-/g," ").replace(/\b\w/g,function(c){return c.toUpperCase();})
+           + usageBadge
+           + '</span>'
+           + '<span class="small text-muted">Status / no damage</span>'
+           + '</div>';
+    }
+    if (r.immune) {
+      return '<div class="d-flex align-items-center gap-2 py-1 border-bottom">'
+           + typeBadge
+           + '<span class="small fw-semibold flex-grow-1">'
+           + r.label + usageBadge + '</span>'
+           + '<span class="badge bg-dark">Immune</span>'
+           + '</div>';
+    }
+    var ko = r.ko_label
+      ? '<span class="badge '+KO_BADGE(r.ko_n)+' ms-1">'+r.ko_label+'</span>'
+      : "";
+    var stab = r.stab ? '<span class="badge bg-success ms-1" style="font-size:.65rem">STAB</span>' : "";
+    var barMin = Math.min(Math.round(r.pct_min), 100);
+    var barMax = Math.min(Math.round(r.pct_max), 100);
+    var barOver = barMax - barMin;
+    var isDanger = r.pct_max >= 100;
+    var barClass = isDanger ? "bg-danger" : (r.pct_max >= 50 ? "bg-warning" : "bg-info");
+    return [
+      '<div class="py-2 border-bottom">',
+        '<div class="d-flex justify-content-between align-items-center mb-1">',
+          '<div class="d-flex align-items-center flex-wrap gap-1">',
+            typeBadge,
+            '<span class="fw-semibold small">'
+              + r.label + '</span>',
+            usageBadge,
+            stab,
+          '</div>',
+          '<div class="d-flex align-items-center gap-1">',
+            effLabel(r.type_eff),
+            ko,
+            '<span class="fw-bold ms-1">',
+              r.pct_min+'–'+r.pct_max+'%',
+            '</span>',
+          '</div>',
+        '</div>',
+        '<div class="progress mb-1" style="height:6px;background:var(--bs-tertiary-bg)">',
+          '<div class="progress-bar '+barClass+'" style="width:'+barMin+'%;opacity:.45"></div>',
+          '<div class="progress-bar '+barClass+'" style="width:'+barOver+'%"></div>',
+        '</div>',
+        '<div class="small text-muted">'+r.dmg_min+'–'+r.dmg_max+' / '+r.hp+' HP</div>',
+      '</div>'
+    ].join("");
+  }
+
+  function renderResults(containerEl, titleEl, pokeName, moves, usageMap) {
+    if (pokeName) titleEl.textContent = pokeName.replace(/-/g," ").replace(/\b\w/g,function(c){return c.toUpperCase();});
+    var rows = (moves || []).map(function(r) {
+      var pct = (usageMap && r && r.name) ? usageMap[r.name] : undefined;
+      return renderMoveRow(r, pct);
+    }).join("");
+    containerEl.innerHTML = rows || '<p class="text-muted small mb-0">No damaging moves.</p>';
+  }
+
+  var lastCalcData = null;
+
+  function renderAll(data) {
+    lastCalcData = data;
+    renderSprite(document.getElementById("atk-sprite"), data.atk && data.atk.sprite);
+    renderSprite(document.getElementById("def-sprite"), data.def && data.def.sprite);
+    renderTypes(document.getElementById("atk-types"), data.atk && data.atk.types);
+    renderTypes(document.getElementById("def-types"), data.def && data.def.types);
+    renderStats(document.getElementById("atk-stats"), data.atk);
+    renderStats(document.getElementById("def-stats"), data.def);
+    renderResults(
+      document.getElementById("atk-results"),
+      document.getElementById("atk-res-title"),
+      data.atk && data.atk.name,
+      data.atk_moves
+    );
+    renderResults(
+      document.getElementById("def-results"),
+      document.getElementById("def-res-title"),
+      data.def && data.def.name,
+      data.def_moves,
+      _defMoveUsage
+    );
+    var saveBtn = document.getElementById("save-calc-btn");
+    if (saveBtn) saveBtn.disabled = !(data.atk && data.def);
+  }
+
+  /* ── listen for changes ── */
+  var watched = [
+    "atk-name","def-name",
+    "atk-nature","def-nature",
+    "spread","crit","burn-atk","burn-def","atk-premega","def-premega"
+  ];
+  ["tailwind","helping-hand","reflect","light-screen","aurora-veil","friend-guard"].forEach(function(k){
+    watched.push("atk-"+k, "def-"+k);
+  });
+  STAT_KEYS.forEach(function(k){
+    watched.push("atk-pe-"+k, "def-pe-"+k, "atk-stage-"+k, "def-stage-"+k);
+  });
+
+  // PE slider live value display
+  STAT_KEYS.forEach(function(k) {
+    ["atk","def"].forEach(function(p) {
+      var sl  = document.getElementById(p+"-pe-"+k);
+      var lbl = document.getElementById(p+"-pe-"+k+"-val");
+      if (sl && lbl) sl.addEventListener("input", function(){ lbl.textContent = sl.value; });
+    });
+  });
+  watched.push("atk-item", "def-item");
+  for (var i=1; i<=4; i++) watched.push("atk-move"+i);
+  for (var i=1; i<=10; i++) watched.push("def-move"+i);
+  watched.forEach(function(id){
+    var el = document.getElementById(id);
+    if (el) el.addEventListener("input", recalc), el.addEventListener("change", recalc);
+  });
+  // Weather & terrain radio buttons
+  document.querySelectorAll('[name="weather"],[name="terrain"]').forEach(function(r){
+    r.addEventListener("change", recalc);
+  });
+
+  /* ── initial load: setupSets triggers recalc() after loading abilities ── */
+
+  /* ── My Team attacker selector ── */
+  var MY_TEAMS = {{ my_teams | tojson }};
+  var teamSelect = document.getElementById("my-team-select");
+  var membersBar = document.getElementById("team-members-bar");
+
+  function renderTeamBar(teamId) {
+    if (!membersBar) return;
+    membersBar.innerHTML = "";
+    if (!teamId) return;
+    var team = MY_TEAMS.find(function(t){ return t.id == teamId; });
+    if (!team) return;
+    team.members.forEach(function(m) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 py-1";
+      btn.title = m.name;
+      if (m.sprite_url) {
+        var img = document.createElement("img");
+        img.src = m.sprite_url;
+        img.width = 28; img.height = 28;
+        img.alt = "";
+        btn.appendChild(img);
+      }
+      var label = document.createElement("span");
+      label.className = "text-capitalize small";
+      label.textContent = m.name.replace(/-/g, " ");
+      btn.appendChild(label);
+      btn.addEventListener("click", function() {
+        if (atkApplyMember) atkApplyMember(m);
+        // Highlight selected
+        membersBar.querySelectorAll("button").forEach(function(b){ b.classList.remove("btn-secondary","text-white"); b.classList.add("btn-outline-secondary"); });
+        btn.classList.remove("btn-outline-secondary");
+        btn.classList.add("btn-secondary","text-white");
+      });
+      membersBar.appendChild(btn);
+    });
+  }
+
+  if (teamSelect) {
+    teamSelect.addEventListener("change", function() {
+      renderTeamBar(teamSelect.value);
+    });
+  }
+
+  /* ── Save / Delete / Note for calculations ── */
+
+  var KO_CLASS = KO_BADGE;
+
+  function typeBadgeHtml(type) {
+    if (!type) return "";
+    return '<span class="type-badge type-'+type+' text-capitalize flex-shrink-0" style="font-size:.6rem;padding:.15em .4em;white-space:nowrap">'+type+'</span>';
+  }
+
+  function savedMoveRows(moves, label) {
+    if (!moves || !moves.length) return "";
+    var header = '<div class="small text-muted fw-semibold mb-1 text-capitalize">'+label+'</div>';
+    var rows = moves.map(function(r) {
+      if (r.skip) return "";
+      if (r.immune) {
+        return '<div class="d-flex align-items-center gap-2 py-1 border-bottom">'
+          + typeBadgeHtml(r.type)
+          + '<span class="small fw-semibold flex-grow-1">'+r.label+'</span>'
+          + '<span class="badge bg-dark">Immune</span></div>';
+      }
+      var ko = r.ko_label
+        ? '<span class="badge '+KO_CLASS(r.ko_n)+' ms-1">'+r.ko_label+'</span>'
+        : "";
+      return '<div class="d-flex align-items-center gap-2 py-1 border-bottom">'
+        + typeBadgeHtml(r.type)
+        + '<span class="small fw-semibold flex-grow-1">'+r.label+'</span>'
+        + '<span class="small fw-bold">'+r.pct_min+'–'+r.pct_max+'%</span>'
+        + ko + '</div>';
+    }).join("");
+    return rows ? header + rows : "";
+  }
+
+  function buildSavedCard(id, atkName, defName, results, notes) {
+    var prettyAtk = atkName.replace(/-/g," ").replace(/\b\w/g,function(c){return c.toUpperCase();});
+    var prettyDef = defName.replace(/-/g," ").replace(/\b\w/g,function(c){return c.toUpperCase();});
+    var today = new Date().toISOString().slice(0,10);
+    var atk2def = savedMoveRows(results.atk_moves, prettyAtk+" → "+prettyDef);
+    var def2atk = savedMoveRows(results.def_moves, prettyDef+" → "+prettyAtk);
+    var col = document.createElement("div");
+    col.className = "col-xl-3 col-lg-4 col-md-6";
+    var inner = document.createElement("div");
+    inner.className = "card saved-calc-card h-100";
+    inner.id = "saved-calc-"+id;
+    inner.innerHTML = [
+      '<div class="card-header d-flex align-items-center justify-content-between py-1 px-2">',
+        '<span class="fw-semibold small">'+prettyAtk+' <span class="text-muted fw-normal">→</span> '+prettyDef+'</span>',
+        '<div class="d-flex align-items-center gap-1">',
+          '<span class="text-muted" style="font-size:.7rem">'+today+'</span>',
+          '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 delete-calc-btn" data-id="'+id+'" title="Delete" style="font-size:.75rem;line-height:1.2">&times;</button>',
+        '</div>',
+      '</div>',
+      '<div class="card-body py-1 px-2" style="font-size:.78rem">',
+        atk2def,
+        def2atk ? '<div class="mt-1">'+def2atk+'</div>' : '',
+        '<div class="mt-1 save-note-form" data-id="'+id+'">',
+          '<textarea class="form-control form-control-sm mb-1 calc-note-text" rows="2" style="font-size:.75rem" placeholder="Notes…">'+(notes||'')+'</textarea>',
+          '<div class="d-flex align-items-center gap-1">',
+            '<button type="button" class="btn btn-sm btn-outline-secondary py-0 save-note-btn" style="font-size:.72rem">Save note</button>',
+            '<span class="text-muted note-saved-msg d-none" style="font-size:.72rem">Saved ✓</span>',
+          '</div>',
+        '</div>',
+      '</div>'
+    ].join("");
+    col.appendChild(inner);
+    return col;
+  }
+
+  function bindCardEvents(card) {
+    var delBtn = card.querySelector(".delete-calc-btn");
+    if (delBtn) {
+      delBtn.addEventListener("click", function() {
+        var id = delBtn.dataset.id;
+        fetch("/calculadora/delete/"+id, {method:"POST"})
+          .then(function(r){ return r.json(); })
+          .then(function(d){
+            if (d.ok) {
+              (card.closest(".col-lg-4") || card).remove();
+              if (!document.querySelector(".saved-calc-card")) {
+                var h = document.querySelector("#saved-calcs-section h2");
+                if (h) h.remove();
+              }
+            }
+          });
+      });
+    }
+    var noteForm = card.querySelector(".save-note-form");
+    if (noteForm) {
+      noteForm.querySelector(".save-note-btn").addEventListener("click", function() {
+        var id = noteForm.dataset.id;
+        var notes = noteForm.querySelector(".calc-note-text").value;
+        var msg = noteForm.querySelector(".note-saved-msg");
+        fetch("/calculadora/note/"+id, {
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({notes:notes})
+        }).then(function(r){ return r.json(); })
+          .then(function(d){
+            if (d.ok && msg) { msg.classList.remove("d-none"); setTimeout(function(){msg.classList.add("d-none");}, 2000); }
+          });
+      });
+    }
+  }
+
+  // Bind events to server-rendered cards
+  document.querySelectorAll(".saved-calc-card").forEach(bindCardEvents);
+
+  // Save button
+  var saveBtn = document.getElementById("save-calc-btn");
+  if (saveBtn) {
+    saveBtn.addEventListener("click", function() {
+      if (!lastCalcData || !lastCalcData.atk || !lastCalcData.def) return;
+      var payload = {
+        atk_name: lastCalcData.atk.name,
+        def_name: lastCalcData.def.name,
+        results: {
+          atk_moves: (lastCalcData.atk_moves || []).map(function(r) {
+            return {label:r.label, type:r.type, pct_min:r.pct_min, pct_max:r.pct_max,
+                    ko_label:r.ko_label||null, ko_n:r.ko_n||null, skip:r.skip||false, immune:r.immune||false};
+          }),
+          def_moves: (lastCalcData.def_moves || []).map(function(r) {
+            return {label:r.label, type:r.type, pct_min:r.pct_min, pct_max:r.pct_max,
+                    ko_label:r.ko_label||null, ko_n:r.ko_n||null, skip:r.skip||false, immune:r.immune||false};
+          })
+        }
+      };
+      fetch("/calculadora/save", {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(payload)
+      }).then(function(r){ return r.json(); })
+        .then(function(d){
+          if (!d.ok) return;
+          var section = document.getElementById("saved-calcs-section");
+          var list = document.getElementById("saved-calcs-list");
+          if (!section.querySelector("h2")) {
+            var h = document.createElement("h2");
+            h.className = "h5 mb-3";
+            h.textContent = "Saved calculations";
+            section.insertBefore(h, list);
+          }
+          var card = buildSavedCard(d.id, payload.atk_name, payload.def_name, payload.results, "");
+          list.insertBefore(card, list.firstChild);
+          bindCardEvents(card);
+        });
+    });
+  }
+})();
+</script>
+{% endblock %}

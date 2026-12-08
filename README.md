@@ -1,0 +1,250 @@
+# Proyecto Pokémon — Wiki en SQLite
+
+Una "wiki" personal de Pokémon (pokémon, movimientos, habilidades y tipos) construida
+descargando datos de [PokeAPI](https://pokeapi.co/) y guardándolos en una base de
+datos SQLite local (`pokedex.db`), con una pequeña interfaz de consola para explorarla.
+
+## Estructura
+
+```
+.
+├── requirements.txt
+├── pokedex.db              # generado por populate.py
+├── cache/                  # respuestas JSON/HTML crudas de las fuentes (generado)
+├── scripts/
+│   ├── update_all.py       # orquesta TODO el refresco de datos, en orden, con chequeo de salud
+│   ├── prune_roster.py     # recorta `pokemon` al roster real de Champions
+│   └── prune_items.py      # recorta `items` a los relevantes en combate
+└── src/
+    ├── api_client.py       # cliente HTTP con caché en disco (toggleable por llamada)
+    ├── db.py                 # esquema y conexión SQLite
+    ├── roster.py             # reglas compartidas: roster de referencia + resolver nombre→id
+    ├── champions_roster_seed.json  # lista a mano de pokémon confirmados legales en Champions
+    ├── populate.py           # ETL: PokeAPI → tipos, habilidades, movimientos, especies, pokémon
+    ├── populate_items.py     # ETL: PokeAPI → objetos
+    ├── populate_vgc.py       # ETL: pkmn/smogon → estadísticas de uso "championsvgc2026"
+    ├── populate_champions.py # ETL: metavgc.com → equipos de torneo reales
+    ├── populate_replicas.py  # ETL: victoryroad.pro → equipos con código de réplica
+    ├── populate_regulations.py # ETL: victoryroad.pro → resumen de cada regulación
+    ├── damage_calc.py        # fórmula de daño Gen 9 usada por la calculadora web
+    ├── cli.py                 # wiki por línea de comandos
+    ├── web.py                 # wiki con interfaz web (Flask)
+    ├── templates/              # plantillas HTML (Jinja2)
+    └── static/style.css       # estilos de la interfaz web
+```
+
+## Instalación
+
+```bash
+python -m venv venv
+venv\Scripts\activate        # Windows
+pip install -r requirements.txt
+```
+
+## Poblar la base de datos
+
+Descarga toda la Pokédex (pokémon, movimientos, habilidades, tipos y especies) desde
+PokeAPI. La primera vez tarda varios minutos; las respuestas se cachean en `cache/`,
+así que si se interrumpe se puede volver a ejecutar y no se repiten descargas ya hechas.
+
+```bash
+python -m src.populate
+```
+
+Para hacer una prueba rápida con pocos elementos por categoría:
+
+```bash
+python -m src.populate --limit 20
+```
+
+## Fuentes de datos y cómo actualizarlas
+
+Toda la información competitiva (sets, equipos, objetos) viene de webs
+externas que cambian con el tiempo: aparecen torneos nuevos, una regulación
+añade pokémon, un sitio rediseña su HTML... Para que "actualizar con lo
+último" sea un comando y no una excavación arqueológica, **todo el refresco
+se hace con un único script**:
+
+```bash
+python scripts/update_all.py
+```
+
+Esto ejecuta, en orden, los 5 ETL de abajo y termina con `prune_roster.py` +
+`prune_items.py` (recortan `pokemon`/`items` a lo relevante para Champions) y
+una comprobación de salud que avisa si algo huele mal (p. ej. una fuente que
+de repente devuelve 0 resultados — la señal de que cambió de estructura y el
+scraper dejó de encontrar nada, sin dar ningún error). Para no repetir la
+descarga completa de PokeAPI (~1350 pokémon) si solo interesa refrescar sets:
+
+```bash
+python scripts/update_all.py --skip-full-pokemon
+```
+
+### Lista de fuentes
+
+| Fuente | Qué aporta | Script | Fragilidad conocida |
+|---|---|---|---|
+| [PokeAPI](https://pokeapi.co/) | Pokémon, movimientos, habilidades, tipos, especies | `populate.py` | Formas recién añadidas a veces no traen sprite todavía (hay fallback a home/official-artwork, ver `populate.py`) |
+| PokeAPI | Objetos | `populate_items.py` | El catálogo supera los 2000 objetos; si vuelve a crecer, subir el `limit` de la URL |
+| [pkmn/smogon](https://github.com/pkmn/smogon) (dataset `data/sets/championsvgc2026.json`) | Estadísticas de uso reales (sets, no equipos) | `populate_vgc.py` | El nombre del archivo cambia cada temporada (`championsvgc2027`,...) — si el refresco deja de encontrar sets nuevos, comprobar si pkmn/smogon publicó un archivo con otro nombre y actualizar `FORMAT` |
+| [metavgc.com](https://metavgc.com/) | Equipos de torneo reales con set completo (objeto/habilidad/EVs/movimientos) | `populate_champions.py` | Ya cambió una vez su esquema de URLs de equipo (quitó el sufijo `-place-1st`) rompiendo el scraper en silencio (0 equipos, sin error). Las colecciones destacadas (`COLLECTIONS`) rotan con el tiempo — si bajan los equipos encontrados, visitar la home y actualizar la lista de slugs |
+| [victoryroad.pro](https://victoryroad.pro/champions-replica/) | Equipos con **código de réplica** para importar directamente en el juego, archivados por regulación | `populate_replicas.py` | `PAGES` tiene `/champions-replica/` (regulación vigente), `-m-a/` y `-m-b/` (archivo); cuando la vigente termine, victoryroad archivará una nueva (`-m-c/`, `-m-d/`...) — añadirla a `PAGES` para no perder esos equipos como pasó una vez con M-A. La página `-m-a/` muestra el código como una imagen (no extraíble sin OCR) y sin paste — esos equipos se guardan igualmente con `team_code=NULL` (plantilla y resultado sí se conservan; ver `team["code"] or None` en `_parse_page`) |
+| [victoryroad.pro](https://victoryroad.pro/champions-regulations/) | Resumen de cada regulación: fechas, Pokémon/Megas/objetos añadidos, torneos que la usaron | `populate_regulations.py` | Las listas de Pokémon añadidos son capturas de pantalla (no extraíbles); solo se guarda el **conteo**. Las Megas y objetos nuevos sí salen como texto, pero los objetos vienen pegados sin separador — se reconstruyen comparando contra `items.display_name` (longest-match), así que esta fuente debe correr **después** de `populate_items.py`. No documenta nerfs/cambios de equilibrio — fuente pendiente de encontrar |
+
+Fuentes investigadas y descartadas (no hacía falta integrarlas, ver sesión
+de diseño): Bulbagarden (bloqueado por protección anti-bot), Pikalytics y
+ChampDex (no dan equipos con código propio, solo estadísticas o un buscador
+de códigos ajenos), Pokémon Zone y Limitless (sin revisar a fondo).
+
+### Por qué `pokemon` e `items` necesitan "poda" después de cada refresco
+
+`populate.py` y `populate_items.py` descargan el catálogo **completo** de
+PokeAPI (~1350 pokémon, ~2200 objetos de todos los juegos), no solo lo que
+existe en Pokémon Champions — no hay ninguna API fiable que diga "esto es
+Champions-legal" (se probó con pokebase.app y con el catálogo de
+metavgc.com; ambos acabaron bloqueados o sin paginación accesible). Por eso:
+
+- `scripts/prune_roster.py` conserva un pokémon si tiene algún set/equipo
+  real guardado (de cualquier fuente) **o** está en
+  `src/champions_roster_seed.json` — una lista a mano de pokémon confirmados
+  legales aunque todavía no hayan aparecido en ningún set. **Si una
+  regulación nueva añade especies, añádelas a ese JSON** (si ya tienen algún
+  set real tras el refresco no hace falta tocar nada, el script las detecta
+  solo).
+- `scripts/prune_items.py` sigue el mismo principio pero sin lista a mano:
+  conserva un objeto si aparece en algún set real o si su categoría de
+  PokeAPI es relevante en combate (`BATTLE_CATEGORIES` en ese script).
+
+Ambas podas, y el cómo convertir "Charizard Mega Y" o "basculegion-male" al
+id correcto de `pokedex.db`, viven centralizadas en `src/roster.py` — si una
+fuente nueva nombra un pokémon de forma rara, el remap se añade ahí UNA vez
+y lo heredan las tres fuentes de sets.
+
+## Usar la wiki
+
+### Menú interactivo (recomendado)
+
+La forma más sencilla de usar la wiki es el menú interactivo: elige una opción
+y escribe el nombre que buscas, sin recordar comandos ni flags.
+
+```bash
+python -m src.cli menu
+# o simplemente, sin argumentos:
+python -m src.cli
+```
+
+En Windows también puedes hacer doble clic en `pokedex.bat` (en la raíz del
+proyecto) para abrir el menú directamente.
+
+### Comandos directos
+
+```bash
+# Ficha completa de un pokémon (tipos, stats, habilidades, movimientos, evoluciones)
+python -m src.cli pokemon pikachu
+
+# Detalles de un movimiento
+python -m src.cli move thunderbolt
+
+# Detalles de una habilidad y qué pokémon la tienen
+python -m src.cli ability levitate
+
+# Tabla de efectividad de un tipo (fortalezas/debilidades)
+python -m src.cli type dragon
+
+# Buscar pokémon por filtros combinables
+python -m src.cli search --type fire --min-speed 90
+python -m src.cli search --legendary --generation generation-i
+```
+
+## Interfaz web
+
+Una versión con botones, filtros y enlaces entre páginas (pokémon, movimientos,
+habilidades y tipos), pensada para navegar con el ratón en el navegador.
+
+```bash
+python -m src.web
+```
+
+Abre http://127.0.0.1:5000 en tu navegador. Incluye:
+
+- Buscador (arriba a la derecha) por pokémon, movimiento, habilidad o tipo.
+- Ficha de pokémon con sprite, tipos, stats con barras coloreadas, habilidades,
+  evolución y la tabla completa de movimientos aprendibles (con tipo, método,
+  potencia/precisión/PP/prioridad y descripción), filtrable por nombre.
+- Sets competitivos de VGC (si el pokémon tiene alguno): objeto, habilidad,
+  naturaleza, reparto de EVs/IVs, tipo de Teracristal y movimientos recomendados,
+  todos enlazados a sus páginas correspondientes.
+- "Equipos" (`/equipos`, enlace en la barra superior): lista de los equipos de
+  Pokémon Champions recopilados de metavgc.com, cada uno con sus 6 pokémon.
+  Cada equipo tiene una página de detalle con el set completo de cada
+  miembro y enlaces a la página original en metavgc.com y a su paste de
+  Pokémon Showdown. Desde la ficha de un pokémon, cada set de Champions
+  enlaza al equipo (o equipos) de torneo donde se usó.
+- Páginas de movimiento (con lista alfabética y filtrable de pokémon que lo
+  aprenden), habilidad y tipo, todas enlazadas entre sí.
+- Búsqueda avanzada (`/search`) con los mismos filtros que `cli search`, pero
+  con un formulario.
+- "Calculadora" (`/calculadora`, enlace en la barra superior): calculadora de
+  daño de Pokémon Champions inspirada en
+  [NCP-VGC-Damage-Calculator](https://github.com/nerd-of-now/NCP-VGC-Damage-Calculator).
+  Dados un pokémon atacante y uno defensor (nivel, reparto completo de
+  EVs/IVs en las 6 estadísticas, naturaleza y cambios de estadística) y un
+  movimiento (golpe crítico, movimiento en combate doble, atacante quemado,
+  clima), calcula con la fórmula de la generación 9 (`src/damage_calc.py`)
+  las estadísticas resultantes, el multiplicador STAB, la efectividad de
+  tipo, el rango de daño (con la tirada aleatoria 85-100%), el porcentaje de
+  los PS del defensor y los golpes necesarios para KO. No tiene en cuenta
+  objetos, habilidades, terrenos ni Teracristalización (no existe en Pokémon
+  Champions); las Mega Evoluciones son pokémon con sus propias estadísticas y
+  tipos (escribe su nombre, p. ej. `charizard-mega-y`).
+
+  Al escribir el nombre de un pokémon, un desplegable "Set competitivo" se
+  rellena con sus sets guardados en `competitive_sets` (agrupados por
+  popularidad para Pokémon Champions, igual que en su ficha), y al elegir uno
+  se cargan automáticamente su naturaleza y reparto de EVs/IVs; para el
+  atacante, además, aparece un selector con sus 4 movimientos para comparar
+  el daño de cada uno con un clic. El campo de cada pokémon sugiere (con
+  autocompletado) los nombres de los pokémon que tienen al menos un set
+  competitivo guardado.
+- Botón de "Pokémon aleatorio".
+
+Para detener el servidor, pulsa `Ctrl+C` en la terminal donde se ejecuta.
+
+## Esquema de la base de datos
+
+- `types`, `type_effectiveness` — los 18 tipos y su tabla de efectividad
+- `abilities` — habilidades con su efecto (en inglés)
+- `moves` — movimientos: tipo, poder, precisión, pp, categoría, efecto
+- `items` — objetos (recortado a los relevantes en combate por `prune_items.py`)
+- `pokemon_species` — datos a nivel especie: generación, descripción Pokédex,
+  legendario/mítico, evoluciones
+- `pokemon` — formas individuales: estadísticas base, sprite, altura, peso
+  (recortado al roster de Champions por `prune_roster.py`)
+- `pokemon_types`, `pokemon_abilities`, `pokemon_moves` — relaciones N:M
+- `competitive_sets` — sets competitivos por pokémon (objeto, habilidad,
+  naturaleza, EVs/IVs, Teracristal y movimientos), con tres formatos:
+  `champions` (equipos reales de metavgc.com, `populate_champions.py`),
+  `championsvgc2026` (estadísticas de uso de pkmn/smogon, `populate_vgc.py`)
+  y `replica` (equipos de Victory Road sin detalle de set,
+  `populate_replicas.py`); más `user` para los sets guardados a mano desde la
+  calculadora
+- `teams` — equipos de torneo completos (título, URL de origen, enlace al
+  paste, `team_code` —código de réplica para importar en el juego, solo en
+  equipos de Victory Road—, y `placement`/`tournament` como columnas propias
+  —**no** derivar el puesto con una regexp sobre `title`: el título mete la
+  fecha en medio y algo como "November 1st" rompe cualquier búsqueda de "1st"
+  de puesto—), poblada por `populate_champions.py` y `populate_replicas.py`;
+  cada fila de `competitive_sets` con `team_id` referencia su equipo de
+  origen. La página `/history` (Meta History) usa `placement IN ('1st',
+  'Champion')` para listar ganadores de torneo
+- `regulations` — resumen de cada regulación (fechas, Pokémon añadidos,
+  Megas y objetos nuevos como listas JSON, torneos), poblada por
+  `populate_regulations.py`; se muestra en `/history` junto a los ganadores
+
+## Próximos pasos posibles
+
+- Encontrar una fuente para nerfs/cambios de equilibrio por regulación
+  (`populate_regulations.py` solo documenta qué se añadió).
+
+- Generar páginas Markdown estáticas a partir de la base de datos.
+- Añadir cadenas de evolución completas (`/evolution-chain`).

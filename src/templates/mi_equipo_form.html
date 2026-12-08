@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+
+{% block title %}{% if team %}Edit Team{% else %}New Team{% endif %} - Pokémon Champions{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-2">{% if team %}Edit «{{ team.name }}»{% else %}New Team{% endif %}</h1>
+<p class="text-muted mb-4">
+  Create a team of up to 6 Pokémon with their item, ability, nature, EPs
+  (Effort Points, 0-32 per stat; IVs are always 31) and moves. Type a Pokémon
+  and choose one of its saved competitive sets to fill the rest with one click.
+  Empty slots are ignored when saving.
+</p>
+
+{% if errors %}
+<div class="alert alert-danger">
+  <ul class="mb-0">
+    {% for e in errors %}<li>{{ e }}</li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<form method="post">
+  <div class="card card-body mb-3">
+    <label class="form-label">Team name</label>
+    <input type="text" name="name" class="form-control" value="{{ prefill.name }}" placeholder="e.g. My Champions Team" required>
+  </div>
+
+  <div class="row g-3">
+    {% for i in slots %}
+    {% set slot = prefill.slots[i - 1] %}
+    <div class="col-lg-6">
+      <div class="card card-body h-100">
+        <h2 class="h6">Slot {{ i }}</h2>
+        <div class="row g-2">
+          <div class="col-8">
+            <label class="form-label">Pokémon</label>
+            <input type="text" name="p{{ i }}_name" id="p{{ i }}_name" class="form-control" autocomplete="off" value="{{ slot.pokemon_name }}" placeholder="e.g. amoonguss">
+          </div>
+          <div class="col-4">
+            <label class="form-label">Level</label>
+            <input type="number" name="p{{ i }}_level" class="form-control" min="1" max="100" value="{{ slot.level }}">
+          </div>
+          <div class="col-12">
+            <label class="form-label">Competitive set</label>
+            <select id="p{{ i }}_set" class="form-select">
+              <option value="">Custom</option>
+            </select>
+          </div>
+          <div class="col-6">
+            <label class="form-label">Item</label>
+            <input type="text" name="p{{ i }}_item" id="p{{ i }}_item" class="form-control" value="{{ slot.item }}" placeholder="e.g. choice-scarf">
+          </div>
+          <div class="col-6">
+            <label class="form-label">Ability</label>
+            <input type="text" name="p{{ i }}_ability" id="p{{ i }}_ability" class="form-control" autocomplete="off" value="{{ slot.ability }}">
+          </div>
+          <div class="col-12">
+            <label class="form-label mb-1">EPs</label>
+            <div class="row g-1">
+              {% for key, label in stat_spread_labels %}
+              <div class="col">
+                <label class="form-label small text-muted mb-0">{{ label }}</label>
+                <input type="number" name="p{{ i }}_pe_{{ key }}" id="p{{ i }}_pe_{{ key }}" class="form-control form-control-sm" min="0" max="32" value="{{ slot.evs[key] }}">
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="col-6">
+            <label class="form-label">Nature</label>
+            <select name="p{{ i }}_nature" id="p{{ i }}_nature" class="form-select">
+              {% for n in natures %}
+              <option value="{{ n }}" {% if slot.nature == n %}selected{% endif %}>{{ n|capitalize }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label mb-1">Moves</label>
+            <div class="row g-1">
+              {% for j in range(1, 5) %}
+              <div class="col-6">
+                <input type="text" name="p{{ i }}_move{{ j }}" id="p{{ i }}_move{{ j }}" class="form-control form-control-sm" autocomplete="off" value="{{ slot.moves[j - 1] }}">
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="mt-3">
+    <button type="submit" class="btn btn-primary">Save</button>
+    {% if team %}
+    <a href="{{ url_for('mi_equipo_detail', team_id=team.id) }}" class="btn btn-outline-secondary">Cancel</a>
+    {% else %}
+    <a href="{{ url_for('mis_equipos') }}" class="btn btn-outline-secondary">Cancel</a>
+    {% endif %}
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var STAT_KEYS = ["hp", "atk", "def", "spa", "spd", "spe"];
+
+  for (var k = 1; k <= 6; k++) {
+    AC.init(document.getElementById('p' + k + '_name'),    'pokemon');
+    AC.init(document.getElementById('p' + k + '_ability'), 'ability');
+    for (var m = 1; m <= 4; m++) {
+      AC.init(document.getElementById('p' + k + '_move' + m), 'move');
+    }
+  }
+  AC.load('pokemon');
+  AC.load('ability');
+  AC.load('move');
+
+  function setupSlot(i) {
+    var prefix = "p" + i;
+    var nameInput = document.getElementById(prefix + "_name");
+    var setSelect = document.getElementById(prefix + "_set");
+    var natureSelect = document.getElementById(prefix + "_nature");
+    var itemInput = document.getElementById(prefix + "_item");
+    var sets = [];
+
+    function applySet(idx) {
+      var set = sets[idx];
+      if (!set) return;
+      natureSelect.value = set.nature;
+      STAT_KEYS.forEach(function (key) {
+        document.getElementById(prefix + "_pe_" + key).value = set.evs[key];
+      });
+      if (set.item_options && set.item_options.length) {
+        itemInput.value = set.item_options[0];
+      }
+      set.moves.forEach(function (move, idx2) {
+        var moveInput = document.getElementById(prefix + "_move" + (idx2 + 1));
+        if (moveInput) moveInput.value = move;
+      });
+    }
+
+    function loadSets() {
+      var name = nameInput.value.trim();
+      setSelect.innerHTML = "";
+      var custom = document.createElement("option");
+      custom.value = "";
+      custom.textContent = "Custom";
+      setSelect.appendChild(custom);
+      if (!name) return;
+      fetch("/calculadora/sets?pokemon=" + encodeURIComponent(name))
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          sets = data;
+          data.forEach(function (set, idx) {
+            var opt = document.createElement("option");
+            opt.value = idx;
+            opt.textContent = set.label;
+            setSelect.appendChild(opt);
+          });
+        })
+        .catch(function () { sets = []; });
+    }
+
+    nameInput.addEventListener("change", loadSets);
+    setSelect.addEventListener("change", function () {
+      if (setSelect.value !== "") applySet(parseInt(setSelect.value, 10));
+    });
+
+    if (nameInput.value.trim()) loadSets();
+  }
+
+  for (var i = 1; i <= 6; i++) setupSlot(i);
+})();
+</script>
+{% endblock %}

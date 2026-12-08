@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Items - Pokémon Champions{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-1">Items</h1>
+<p class="text-muted mb-3">{{ total }} items</p>
+
+<form method="get" class="mb-4 d-flex gap-2">
+  <input type="text" name="q" class="form-control" placeholder="Search item…" value="{{ q }}">
+  <button type="submit" class="btn btn-danger px-3">Search</button>
+  {% if q %}
+  <a href="{{ url_for('objetos') }}" class="btn btn-outline-secondary">Clear</a>
+  {% endif %}
+</form>
+
+{% if items %}
+<div class="row row-cols-2 row-cols-sm-3 row-cols-md-4 row-cols-lg-5 g-3 mb-4">
+  {% for item in items %}
+  <div class="col">
+    <div class="card h-100 shadow-sm">
+      <div class="card-body p-2 d-flex flex-column align-items-center text-center">
+        <div style="height:48px;display:flex;align-items:center;justify-content:center;margin-bottom:6px">
+          {% if item.sprite_url %}
+          <img src="{{ item.sprite_url }}" alt="{{ item.display_name or item.name }}"
+               width="40" height="40" loading="lazy" style="object-fit:contain;image-rendering:pixelated">
+          {% else %}
+          <div style="width:40px;height:40px;background:#f0f0f0;border-radius:4px"></div>
+          {% endif %}
+        </div>
+        <div class="fw-semibold small mb-1 lh-sm">
+          {{ item.display_name or item.name | replace('-',' ') | title }}
+        </div>
+        {% if item.short_effect %}
+        <p class="text-muted mb-0" style="font-size:.72rem;line-height:1.3">
+          {{ item.short_effect | truncate(100) }}
+        </p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% if total_pages > 1 %}
+<nav>
+  <ul class="pagination pagination-sm justify-content-center flex-wrap">
+    {% if page > 1 %}
+    <li class="page-item"><a class="page-link" href="{{ url_for('objetos', q=q, page=page-1) }}">‹</a></li>
+    {% endif %}
+    {% for p in range([1, page-3]|max, [total_pages+1, page+4]|min) %}
+    <li class="page-item {{ 'active' if p==page }}">
+      <a class="page-link" href="{{ url_for('objetos', q=q, page=p) }}">{{ p }}</a>
+    </li>
+    {% endfor %}
+    {% if page < total_pages %}
+    <li class="page-item"><a class="page-link" href="{{ url_for('objetos', q=q, page=page+1) }}">›</a></li>
+    {% endif %}
+  </ul>
+  <p class="text-center text-muted small">Page {{ page }} of {{ total_pages }}</p>
+</nav>
+{% endif %}
+
+{% else %}
+<p class="text-muted">No items found.</p>
+{% endif %}
+{% endblock %}

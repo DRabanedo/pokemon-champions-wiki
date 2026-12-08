@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block title %}{{ move.name|capitalize }} - Pokémon Champions{% endblock %}
+
+{% block content %}
+<div class="card mb-4">
+  <div class="card-body">
+    <h1 class="text-capitalize">{{ move.name }}</h1>
+    <div class="d-flex gap-2 mb-3 align-items-center">
+      {% if type_name %}
+        <a href="{{ url_for('type_detail', name=type_name) }}" class="type-badge type-{{ type_name }} text-capitalize">{{ type_name }}</a>
+      {% endif %}
+      {% if move.damage_class %}<span class="badge bg-secondary text-capitalize">{{ move.damage_class }}</span>{% endif %}
+    </div>
+    <div class="row text-center mb-3">
+      <div class="col">
+        <div class="fs-4 fw-bold">{{ move.power if move.power is not none else "-" }}</div>
+        <div class="text-muted small">Power</div>
+      </div>
+      <div class="col">
+        <div class="fs-4 fw-bold">{{ move.accuracy if move.accuracy is not none else "-" }}</div>
+        <div class="text-muted small">Accuracy</div>
+      </div>
+      <div class="col">
+        <div class="fs-4 fw-bold">{{ move.pp }}</div>
+        <div class="text-muted small">PP</div>
+      </div>
+      <div class="col">
+        <div class="fs-4 fw-bold">{{ move.priority }}</div>
+        <div class="text-muted small">Priority</div>
+      </div>
+    </div>
+    {% set desc = move.short_effect or move.effect %}
+    {% if desc %}<p>{{ desc }}</p>{% endif %}
+    <div class="text-muted text-capitalize">Generation: {{ move.generation }}</div>
+  </div>
+</div>
+
+<h5>Pokémon that can learn it ({{ learners|length }})</h5>
+<input type="search" id="learner-filter" class="form-control mb-2" placeholder="Search Pokémon...">
+<div class="list-group" id="learners-list" style="max-height: 420px; overflow-y: auto;">
+  {% for p in learners %}
+    <a href="{{ url_for('pokemon_detail', name=p.name) }}" class="list-group-item list-group-item-action d-flex align-items-center gap-2 text-capitalize learner-item">
+      {% if p.sprite_url %}
+        <img src="{{ p.sprite_url }}" alt="" width="32" height="32" style="image-rendering: pixelated;">
+      {% endif %}
+      {{ p.name|replace("-", " ") }}
+    </a>
+  {% endfor %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var input = document.getElementById('learner-filter');
+    var items = document.querySelectorAll('#learners-list .learner-item');
+    input.addEventListener('input', function () {
+      var q = input.value.trim().toLowerCase();
+      items.forEach(function (item) {
+        var name = item.textContent.trim().toLowerCase();
+        item.style.display = name.includes(q) ? '' : 'none';
+      });
+    });
+  })();
+</script>
+{% endblock %}

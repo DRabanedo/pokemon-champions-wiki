@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Recorta la tabla `pokemon` al roster real de Pokémon Champions.
+
+`populate.py` (sin --limit) inserta los ~1350 pokémon de PokeAPI, no solo los
+disponibles en Champions (el juego solo usa formas plenamente evolucionadas
+y un subconjunto de legendarios/especies concretas). Este script borra
+cualquier pokémon que:
+  - no esté en SEED_ROSTER (la lista de referencia mantenida a mano en
+    src/champions_roster_seed.json de pokémon confirmados como legales), y
+  - no tenga ningún set competitivo (de ninguna fuente: champions,
+    championsvgc2026, replica o user) — un pokémon con uso real se conserva
+    aunque todavía no esté en SEED_ROSTER, así no hace falta tocar la
+    lista a mano cada vez que aparece uno nuevo en los datos, y
+  - no esté en KEEP_EXCEPTIONS (pokémon Champions reales que por lo que sea
+    no han aparecido todavía en ningún set ni en la lista de referencia).
+
+Pensado para ejecutarse SIEMPRE después de `populate.py` y de los scripts
+`populate_vgc.py` / `populate_champions.py` / `populate_replicas.py` (en ese
+orden), nunca antes: si se ejecuta antes de repoblar los sets, borraría del
+roster cualquier pokémon nuevo que solo tenga datos (no esté aún en
+SEED_ROSTER) por falta de esos datos.
+
+Uso: python scripts/prune_roster.py [--dry-run]
+"""
+
+import sqlite3
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from src.roster import KEEP_EXCEPTIONS, SEED_ROSTER  # noqa: E402
+
+DB_PATH = Path(__file__).parent.parent / "pokedex.db"
+
+
+def main():
+    dry_run = "--dry-run" in sys.argv
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+
+    with_sets = {
+        r["pokemon_id"]
+        for r in conn.execute("SELECT DISTINCT pokemon_id FROM competitive_sets").fetchall()
+    }
+    all_pokemon = conn.execute("SELECT id, name FROM pokemon").fetchall()
+
+    def _keep(row):
+        return row["id"] in with_sets or row["name"] in SEED_ROSTER or row["name"] in KEEP_EXCEPTIONS
+
+    to_delete = [row["id"] for row in all_pokemon if not _keep(row)]
+
+    print(f"Total pokémon antes: {len(all_pokemon)}")
+    print(f"En la lista de referencia, con datos reales o excepción (se conservan): {len(all_pokemon) - len(to_delete)}")
+    print(f"Ni en la lista de referencia ni con datos (se borran): {len(to_delete)}")
+
+    if dry_run:
+        print("\n=== DRY RUN — sin cambios ===")
+        return
+
+    if to_delete:
+        placeholders = ",".join("?" * len(to_delete))
+        conn.execute(f"DELETE FROM pokemon_types WHERE pokemon_id IN ({placeholders})", to_delete)
+        conn.execute(f"DELETE FROM pokemon_abilities WHERE pokemon_id IN ({placeholders})", to_delete)
+        conn.execute(f"DELETE FROM pokemon_moves WHERE pokemon_id IN ({placeholders})", to_delete)
+        conn.execute(f"DELETE FROM pokemon WHERE id IN ({placeholders})", to_delete)
+        conn.commit()
+
+    total_after = conn.execute("SELECT COUNT(*) FROM pokemon").fetchone()[0]
+    invalid = conn.execute(
+        "SELECT COUNT(*) FROM competitive_sets cs WHERE NOT EXISTS "
+        "(SELECT 1 FROM pokemon p WHERE p.id = cs.pokemon_id)"
+    ).fetchone()[0]
+    print(f"\nTotal pokémon después: {total_after}")
+    print(f"competitive_sets con FK inválida: {invalid}")
+    if invalid:
+        print("  ¡Atención! Hay sets huérfanos — probablemente un pokemon_id duplicado")
+        print("  (p.ej. basculegion-male vs basculegion) necesita un remap antes de podar.")
+
+    conn.close()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+
+{% block title %}Advanced search - Pokémon Champions{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-4">Advanced Pokémon search</h1>
+
+<form method="get" class="card card-body mb-4">
+  <div class="row g-3">
+    <div class="col-md-3">
+      <label class="form-label">Type</label>
+      <select name="type" class="form-select">
+        <option value="">(any)</option>
+        {% for t in types %}
+          <option value="{{ t.name }}" {% if args.get("type") == t.name %}selected{% endif %}>{{ t.name|capitalize }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label">Generation</label>
+      <select name="generation" class="form-select">
+        <option value="">(any)</option>
+        {% for gen in generations %}
+          <option value="{{ gen.generation }}" {% if args.get("generation") == gen.generation %}selected{% endif %}>{{ gen.generation }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label">Result limit</label>
+      <input type="number" name="limit" class="form-control" min="1" max="500" value="{{ args.get('limit', 50) }}">
+    </div>
+    <div class="col-md-3 d-flex align-items-end gap-3">
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" name="legendary" value="1" id="legendary" {% if args.get("legendary") == "1" %}checked{% endif %}>
+        <label class="form-check-label" for="legendary">Legendary</label>
+      </div>
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" name="mythical" value="1" id="mythical" {% if args.get("mythical") == "1" %}checked{% endif %}>
+        <label class="form-check-label" for="mythical">Mythical</label>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mt-1">
+    {% for field, label in [("min_hp", "Min HP"), ("min_attack", "Min Attack"), ("min_defense", "Min Defense"), ("min_special_attack", "Min Sp. Atk"), ("min_special_defense", "Min Sp. Def"), ("min_speed", "Min Speed")] %}
+      <div class="col-md-2">
+        <label class="form-label">{{ label }}</label>
+        <input type="number" name="{{ field }}" class="form-control" min="0" value="{{ args.get(field, '') }}">
+      </div>
+    {% endfor %}
+  </div>
+
+  <div class="mt-3">
+    <button type="submit" class="btn btn-primary">Search</button>
+    <a href="{{ url_for('search') }}" class="btn btn-outline-secondary">Clear</a>
+  </div>
+</form>
+
+{% if has_filters %}
+  <h5>Results ({{ results|length }})</h5>
+  {% if results %}
+  <div class="table-responsive">
+    <table class="table table-sm table-striped align-middle">
+      <thead>
+        <tr>
+          <th>#</th><th>Name</th><th>HP</th><th>Atk</th><th>Def</th><th>SpA</th><th>SpD</th><th>Spe</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in results %}
+        <tr>
+          <td>{{ r.id }}</td>
+          <td><a href="{{ url_for('pokemon_detail', name=r.name) }}" class="text-capitalize">{{ r.name }}</a></td>
+          <td>{{ r.hp }}</td>
+          <td>{{ r.attack }}</td>
+          <td>{{ r.defense }}</td>
+          <td>{{ r.special_attack }}</td>
+          <td>{{ r.special_defense }}</td>
+          <td>{{ r.speed }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="text-muted">No Pokémon found with those filters.</p>
+  {% endif %}
+{% endif %}
+{% endblock %}

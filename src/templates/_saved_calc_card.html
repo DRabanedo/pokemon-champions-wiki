@@ -1,0 +1,60 @@
+<div class="col-xl-3 col-lg-4 col-md-6">
+<div class="card saved-calc-card h-100" id="saved-calc-{{ calc.id }}">
+  <div class="card-header d-flex align-items-center justify-content-between py-1 px-2">
+    <span class="fw-semibold small text-capitalize">
+      {{ calc.atk_name.replace('-', ' ') }}
+      <span class="text-muted fw-normal">→</span>
+      {{ calc.def_name.replace('-', ' ') }}
+    </span>
+    <div class="d-flex align-items-center gap-1 ms-1 flex-shrink-0">
+      <span class="text-muted" style="font-size:.68rem">{{ calc.created_at[:10] }}</span>
+      <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 delete-calc-btn"
+              data-id="{{ calc.id }}" title="Delete" style="font-size:.7rem;line-height:1.3">&times;</button>
+    </div>
+  </div>
+  <div class="card-body py-1 px-2" style="font-size:.78rem">
+
+    {% macro move_row(move) %}
+    {% if not move.get('skip') and not move.get('immune') %}
+    <div class="d-flex align-items-center gap-1 py-0 border-bottom">
+      {% if move.type %}<span class="type-badge type-{{ move.type }} text-capitalize flex-shrink-0" style="font-size:.6rem;padding:.15em .4em;white-space:nowrap">{{ move.type }}</span>{% endif %}
+      <span class="fw-semibold flex-grow-1 text-truncate">{{ move.label }}</span>
+      <span class="fw-bold text-nowrap ms-1">{{ move.pct_min }}–{{ move.pct_max }}%</span>
+      {% if move.ko_label %}<span class="badge flex-shrink-0 ms-1 {% if move.ko_label == 'OHKO' %}bg-danger{% elif move.ko_label == '2HKO' %}bg-warning text-dark{% else %}bg-info text-dark{% endif %}" style="font-size:.6rem">{{ move.ko_label }}</span>{% endif %}
+    </div>
+    {% elif move.get('immune') %}
+    <div class="d-flex align-items-center gap-1 py-0 border-bottom">
+      {% if move.type %}<span class="type-badge type-{{ move.type }} text-capitalize flex-shrink-0" style="font-size:.6rem;padding:.15em .4em">{{ move.type }}</span>{% endif %}
+      <span class="fw-semibold flex-grow-1 text-truncate">{{ move.label }}</span>
+      <span class="badge bg-dark flex-shrink-0 ms-1" style="font-size:.6rem">Immune</span>
+    </div>
+    {% endif %}
+    {% endmacro %}
+
+    {% if calc.results.atk_moves %}
+    <div class="text-muted fw-semibold mb-0" style="font-size:.68rem">
+      {{ calc.atk_name.replace('-',' ')|title }} → {{ calc.def_name.replace('-',' ')|title }}
+    </div>
+    {% for move in calc.results.atk_moves %}{{ move_row(move) }}{% endfor %}
+    {% endif %}
+
+    {% if calc.results.def_moves %}
+    <div class="text-muted fw-semibold mt-1 mb-0" style="font-size:.68rem">
+      {{ calc.def_name.replace('-',' ')|title }} → {{ calc.atk_name.replace('-',' ')|title }}
+    </div>
+    {% for move in calc.results.def_moves %}{{ move_row(move) }}{% endfor %}
+    {% endif %}
+
+    <div class="mt-1 save-note-form" data-id="{{ calc.id }}">
+      <textarea class="form-control form-control-sm mb-1 calc-note-text" rows="2"
+                style="font-size:.72rem"
+                placeholder="Notes…">{{ calc.notes }}</textarea>
+      <div class="d-flex align-items-center gap-1">
+        <button type="button" class="btn btn-sm btn-outline-secondary py-0 save-note-btn" style="font-size:.7rem">Save note</button>
+        <span class="text-muted note-saved-msg d-none" style="font-size:.7rem">Saved ✓</span>
+      </div>
+    </div>
+
+  </div>
+</div>
+</div>

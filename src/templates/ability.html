@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block title %}{{ ability.name|capitalize }} - Pokémon Champions{% endblock %}
+
+{% block content %}
+<div class="card mb-4">
+  <div class="card-body">
+    <h1 class="text-capitalize">{{ ability.name }}</h1>
+    <div class="text-muted text-capitalize mb-3">Generation: {{ ability.generation }}</div>
+    {% if ability.effect %}<p style="white-space: pre-line;">{{ ability.effect }}</p>{% endif %}
+  </div>
+</div>
+
+<h5>Pokémon with this ability ({{ pokemons|length }})</h5>
+<div class="table-responsive border rounded" style="max-height: 420px; overflow-y: auto;">
+  <table class="table table-sm table-striped mb-0">
+    <thead><tr><th>Pokémon</th><th>Hidden</th></tr></thead>
+    <tbody>
+      {% for p in pokemons %}
+      <tr>
+        <td><a href="{{ url_for('pokemon_detail', name=p.name) }}" class="text-capitalize">{{ p.name }}</a></td>
+        <td>{{ "Yes" if p.is_hidden else "No" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

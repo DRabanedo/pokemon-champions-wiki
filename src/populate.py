@@ -1,0 +1,326 @@
+"""ETL: descarga datos de PokeAPI y los inserta en pokedex.db.
+
+Orden de pasos (importa porque los movimientos necesitan los tipos,
+y los pokémon necesitan tipos, habilidades, movimientos y especies):
+
+1. Tipos (+ tabla de efectividad)
+2. Habilidades
+3. Movimientos
+4. Especies de pokémon
+5. Pokémon (formas individuales)
+"""
+
+import argparse
+import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+from tqdm import tqdm
+
+from . import api_client, db
+from .api_client import BASE_URL, id_from_url
+
+STAT_NAME_TO_COLUMN = {
+    "hp": "hp",
+    "attack": "attack",
+    "defense": "defense",
+    "special-attack": "special_attack",
+    "special-defense": "special_defense",
+    "speed": "speed",
+}
+
+
+def fetch_all(urls, workers, desc):
+    """Descarga cada URL (en paralelo). Devuelve (detalles_ok, urls_fallidas).
+
+    Un fallo puntual de PokeAPI en un recurso no debe abortar todo el ETL:
+    se omite, se reporta, y una ejecución posterior lo recogerá gracias a la caché.
+    """
+    results = []
+    failed = []
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        future_to_url = {executor.submit(api_client.get_json, url): url for url in urls}
+        for future in tqdm(as_completed(future_to_url), total=len(urls), desc=desc):
+            url = future_to_url[future]
+            try:
+                results.append(future.result())
+            except Exception as exc:
+                failed.append((url, exc))
+    if failed:
+        print(f"\n  [!] {len(failed)} elemento(s) no se pudieron descargar (vuelve a ejecutar el script para reintentarlos):")
+        for url, exc in failed:
+            print(f"      {url}: {exc}")
+    return results, failed
+
+
+def _english_effect(effect_entries):
+    for entry in effect_entries:
+        if entry["language"]["name"] == "en":
+            return entry.get("effect"), entry.get("short_effect")
+    return None, None
+
+
+def _apply_effect_chance(text, chance):
+    if text and chance is not None:
+        return text.replace("$effect_chance", str(chance))
+    return text
+
+
+def _english_flavor_text(entries):
+    for entry in entries:
+        if entry["language"]["name"] == "en":
+            return entry["flavor_text"].replace("\n", " ").replace("\f", " ")
+    return None
+
+
+def populate_types(conn, workers):
+    # Los listados (a diferencia del detalle de cada recurso) se piden
+    # siempre en fresco: son la única forma de detectar recursos nuevos
+    # (tipos, habilidades, movimientos, especies, pokémon) en una recarga.
+    list_data = api_client.get_json(f"{BASE_URL}/type?limit=100", use_cache=False)
+    urls = [r["url"] for r in list_data["results"]]
+    details, failed = fetch_all(urls, workers, "Tipos")
+    details = [d for d in details if d["id"] < 10000]
+
+    type_rows = [(d["id"], d["name"]) for d in details]
+    conn.executemany("INSERT OR REPLACE INTO types (id, name) VALUES (?, ?)", type_rows)
+
+    effectiveness_rows = []
+    for detail in details:
+        for relation_key, multiplier in (
+            ("double_damage_to", 2.0),
+            ("half_damage_to", 0.5),
+            ("no_damage_to", 0.0),
+        ):
+            for target in detail["damage_relations"][relation_key]:
+                effectiveness_rows.append((detail["id"], id_from_url(target["url"]), multiplier))
+
+    # Antes de reinsertar: si una relación de tipo ya no aplica (PokeAPI la
+    # quitó/cambió desde la última vez), "INSERT OR REPLACE" no la borraría
+    # por sí solo — solo sobreescribe filas que coinciden en (ataque,
+    # defensa), nunca limpia las que sobran.
+    type_ids = [d["id"] for d in details]
+    if type_ids:
+        placeholders = ",".join("?" * len(type_ids))
+        conn.execute(f"DELETE FROM type_effectiveness WHERE attacking_type_id IN ({placeholders})", type_ids)
+
+    conn.executemany(
+        "INSERT OR REPLACE INTO type_effectiveness (attacking_type_id, defending_type_id, multiplier) VALUES (?, ?, ?)",
+        effectiveness_rows,
+    )
+    conn.commit()
+    return {name: id_ for id_, name in type_rows}, len(failed)
+
+
+def populate_abilities(conn, workers, limit):
+    list_data = api_client.get_json(f"{BASE_URL}/ability?limit=10000", use_cache=False)
+    results = list_data["results"][:limit] if limit else list_data["results"]
+    urls = [r["url"] for r in results]
+    details, failed = fetch_all(urls, workers, "Habilidades")
+
+    rows = []
+    for d in details:
+        effect, short_effect = _english_effect(d.get("effect_entries", []))
+        rows.append((d["id"], d["name"], effect, short_effect, d["generation"]["name"]))
+
+    conn.executemany(
+        "INSERT OR REPLACE INTO abilities (id, name, effect, short_effect, generation) VALUES (?, ?, ?, ?, ?)",
+        rows,
+    )
+    conn.commit()
+    return len(failed)
+
+
+def populate_moves(conn, workers, limit, type_name_to_id):
+    list_data = api_client.get_json(f"{BASE_URL}/move?limit=10000", use_cache=False)
+    results = list_data["results"][:limit] if limit else list_data["results"]
+    urls = [r["url"] for r in results]
+    details, failed = fetch_all(urls, workers, "Movimientos")
+
+    rows = []
+    for d in details:
+        effect, short_effect = _english_effect(d.get("effect_entries", []))
+        chance = d.get("effect_chance")
+        effect = _apply_effect_chance(effect, chance)
+        short_effect = _apply_effect_chance(short_effect, chance)
+        damage_class = d["damage_class"]["name"] if d.get("damage_class") else None
+        rows.append((
+            d["id"],
+            d["name"],
+            type_name_to_id.get(d["type"]["name"]),
+            d.get("power"),
+            d.get("pp"),
+            d.get("accuracy"),
+            d.get("priority"),
+            damage_class,
+            effect,
+            short_effect,
+            d["generation"]["name"],
+        ))
+
+    conn.executemany(
+        """INSERT OR REPLACE INTO moves
+           (id, name, type_id, power, pp, accuracy, priority, damage_class, effect, short_effect, generation)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        rows,
+    )
+    conn.commit()
+    return len(failed)
+
+
+def populate_species(conn, workers, limit):
+    list_data = api_client.get_json(f"{BASE_URL}/pokemon-species?limit=10000", use_cache=False)
+    results = list_data["results"][:limit] if limit else list_data["results"]
+    urls = [r["url"] for r in results]
+    details, failed = fetch_all(urls, workers, "Especies")
+
+    rows = []
+    for d in details:
+        evolves_from = d.get("evolves_from_species")
+        evolves_from_id = id_from_url(evolves_from["url"]) if evolves_from else None
+        rows.append((
+            d["id"],
+            d["name"],
+            d["generation"]["name"],
+            d.get("capture_rate"),
+            d.get("base_happiness"),
+            int(d.get("is_legendary", False)),
+            int(d.get("is_mythical", False)),
+            evolves_from_id,
+            _english_flavor_text(d.get("flavor_text_entries", [])),
+            d["color"]["name"] if d.get("color") else None,
+            d["habitat"]["name"] if d.get("habitat") else None,
+        ))
+
+    conn.executemany(
+        """INSERT OR REPLACE INTO pokemon_species
+           (id, name, generation, capture_rate, base_happiness, is_legendary, is_mythical,
+            evolves_from_species_id, flavor_text, color, habitat)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        rows,
+    )
+    conn.commit()
+    return len(failed)
+
+
+def populate_pokemon(conn, workers, limit, type_name_to_id):
+    list_data = api_client.get_json(f"{BASE_URL}/pokemon?limit=10000", use_cache=False)
+    results = list_data["results"][:limit] if limit else list_data["results"]
+    urls = [r["url"] for r in results]
+    details, failed = fetch_all(urls, workers, "Pokémon")
+
+    pokemon_rows = []
+    type_rows = []
+    ability_rows = []
+    move_rows = []
+
+    for d in details:
+        stats = {STAT_NAME_TO_COLUMN[s["stat"]["name"]]: s["base_stat"] for s in d["stats"]}
+        sprites = d.get("sprites") or {}
+        other_sprites = sprites.get("other") or {}
+        # Formas muy nuevas a veces no tienen el sprite clásico (front_default)
+        # todavía aunque ya tengan el resto de datos; home/official-artwork
+        # existen casi siempre antes.
+        sprite_url = (
+            sprites.get("front_default")
+            or (other_sprites.get("home") or {}).get("front_default")
+            or (other_sprites.get("official-artwork") or {}).get("front_default")
+        )
+        pokemon_rows.append((
+            d["id"],
+            d["name"],
+            id_from_url(d["species"]["url"]),
+            d["height"],
+            d["weight"],
+            d.get("base_experience"),
+            stats.get("hp"),
+            stats.get("attack"),
+            stats.get("defense"),
+            stats.get("special_attack"),
+            stats.get("special_defense"),
+            stats.get("speed"),
+            sprite_url,
+            int(d.get("is_default", False)),
+        ))
+
+        for t in d["types"]:
+            type_rows.append((d["id"], type_name_to_id.get(t["type"]["name"]), t["slot"]))
+
+        for a in d["abilities"]:
+            ability_rows.append((d["id"], id_from_url(a["ability"]["url"]), int(a["is_hidden"]), a["slot"]))
+
+        move_levels = {}
+        for m in d["moves"]:
+            move_id = id_from_url(m["move"]["url"])
+            for vgd in m["version_group_details"]:
+                key = (move_id, vgd["move_learn_method"]["name"])
+                level = vgd["level_learned_at"]
+                if key not in move_levels or level > move_levels[key]:
+                    move_levels[key] = level
+        for (move_id, method), level in move_levels.items():
+            move_rows.append((d["id"], move_id, method, level))
+
+    # Antes de reinsertar: "INSERT OR REPLACE" en estas tablas solo sobreescribe
+    # filas que coinciden en su clave (pokemon_id + type_id/ability_id/move_id),
+    # nunca borra las que ya no deberían estar. Sin este borrado previo, un
+    # tipo/habilidad/movimiento que un pokémon tuviera en una descarga antigua
+    # (por un error de PokeAPI, un id reciclado al añadir formas nuevas, o un
+    # bug ya corregido en esta misma base) se queda pegado para siempre, y con
+    # cada recarga el pokémon va acumulando más habilidades/movimientos de los
+    # que realmente tiene — exactamente el bug que mezclaba cosas como
+    # "Illusion" en Basculegion o "Ball Fetch" en Charizard.
+    pokemon_ids = [d["id"] for d in details]
+    if pokemon_ids:
+        placeholders = ",".join("?" * len(pokemon_ids))
+        conn.execute(f"DELETE FROM pokemon_types WHERE pokemon_id IN ({placeholders})", pokemon_ids)
+        conn.execute(f"DELETE FROM pokemon_abilities WHERE pokemon_id IN ({placeholders})", pokemon_ids)
+        conn.execute(f"DELETE FROM pokemon_moves WHERE pokemon_id IN ({placeholders})", pokemon_ids)
+
+    conn.executemany(
+        """INSERT OR REPLACE INTO pokemon
+           (id, name, species_id, height, weight, base_experience, hp, attack, defense,
+            special_attack, special_defense, speed, sprite_url, is_default)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        pokemon_rows,
+    )
+    conn.executemany(
+        "INSERT OR REPLACE INTO pokemon_types (pokemon_id, type_id, slot) VALUES (?, ?, ?)",
+        type_rows,
+    )
+    conn.executemany(
+        "INSERT OR REPLACE INTO pokemon_abilities (pokemon_id, ability_id, is_hidden, slot) VALUES (?, ?, ?, ?)",
+        ability_rows,
+    )
+    conn.executemany(
+        "INSERT OR REPLACE INTO pokemon_moves (pokemon_id, move_id, learn_method, level_learned_at) VALUES (?, ?, ?, ?)",
+        move_rows,
+    )
+    conn.commit()
+    return len(failed)
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+
+    parser = argparse.ArgumentParser(description="Pobla pokedex.db con datos de PokeAPI")
+    parser.add_argument("--workers", type=int, default=10, help="Peticiones HTTP concurrentes")
+    parser.add_argument("--limit", type=int, default=None, help="Limitar elementos por categoría (para pruebas)")
+    args = parser.parse_args()
+
+    conn = db.get_connection()
+    db.create_schema(conn)
+
+    type_name_to_id, failed = populate_types(conn, args.workers)
+    failed += populate_abilities(conn, args.workers, args.limit)
+    failed += populate_moves(conn, args.workers, args.limit, type_name_to_id)
+    failed += populate_species(conn, args.workers, args.limit)
+    failed += populate_pokemon(conn, args.workers, args.limit, type_name_to_id)
+
+    conn.close()
+    print("\n¡Listo! Base de datos creada en pokedex.db")
+    if failed:
+        print(f"({failed} elemento(s) no se pudieron descargar. Vuelve a ejecutar el script para reintentarlos.)")
+
+
+if __name__ == "__main__":
+    main()

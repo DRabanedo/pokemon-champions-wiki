@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block title %}Search "{{ q }}" - Pokémon Champions{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-4">Results for "{{ q }}"</h1>
+
+{% if matches %}
+  <p class="text-muted">Multiple matches, choose one:</p>
+  <div class="d-flex flex-wrap gap-2">
+    {% for m in matches %}
+      <a href="{{ url_for(endpoint, name=m.name) }}" class="btn btn-outline-secondary text-capitalize">{{ m.name }}</a>
+    {% endfor %}
+  </div>
+{% else %}
+  <p class="text-muted">No {{ categoria }} results found for "{{ q }}".</p>
+  <a href="{{ url_for('index') }}" class="btn btn-primary">Back to home</a>
+{% endif %}
+{% endblock %}

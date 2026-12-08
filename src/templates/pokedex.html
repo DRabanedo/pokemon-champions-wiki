@@ -1,0 +1,344 @@
+{% extends "base.html" %}
+{% block title %}Pokédex - Pokémon Champions{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Pokédex
+    <span class="badge bg-secondary fw-normal ms-1" id="visible-count">{{ pokemon|length }}</span>
+  </h1>
+  <div class="d-flex align-items-center gap-2">
+    <label class="small text-muted mb-0 text-nowrap">Sort by</label>
+    <select id="sort-select" class="form-select form-select-sm" style="width:auto">
+      <option value="usage">Usage %</option>
+      <option value="name">Name</option>
+      <option value="id">Pokédex #</option>
+      <option value="bst">BST</option>
+      <option value="hp">HP</option>
+      <option value="atk">Attack</option>
+      <option value="def">Defense</option>
+      <option value="spa">Sp. Atk</option>
+      <option value="spd">Sp. Def</option>
+      <option value="spe">Speed</option>
+    </select>
+    <a href="{{ url_for('database') }}" class="btn btn-sm btn-outline-secondary">&larr; Database</a>
+  </div>
+</div>
+
+<!-- Search -->
+<input type="search" id="poke-filter" class="form-control mb-3"
+       placeholder="Filter by name…" autocomplete="off">
+
+{% set TYPE_COLOR = {
+  'normal':'#A8A878','fighting':'#C03028','flying':'#A890F0','poison':'#A040A0',
+  'ground':'#E0C068','rock':'#B8A038','bug':'#A8B820','ghost':'#705898',
+  'steel':'#B8B8D0','fire':'#F08030','water':'#6890F0','grass':'#78C850',
+  'electric':'#F8D030','psychic':'#F85888','ice':'#98D8D8','dragon':'#7038F8',
+  'dark':'#705848','fairy':'#EE99AC','shadow':'#604060','stellar':'#40B8B8'
+} %}
+
+<!-- Type filter -->
+<div class="d-flex flex-wrap gap-1 mb-2 align-items-center">
+  <span class="small text-muted me-1" style="width:4.2rem">Tipo:</span>
+  <button class="btn btn-sm filter-btn type-btn active" data-type=""
+          style="font-size:.72rem;padding:2px 8px">All</button>
+  {% for t in all_types %}
+  <button class="btn btn-sm filter-btn type-btn" data-type="{{ t }}"
+          style="font-size:.72rem;padding:2px 8px;background:{{ TYPE_COLOR.get(t,'#888') }};color:#fff;border:none;opacity:.5">
+    {{ t|capitalize }}
+  </button>
+  {% endfor %}
+</div>
+
+<!-- Resistance filter -->
+<div class="d-flex flex-wrap gap-1 mb-3 align-items-center">
+  <span class="small text-muted me-1" style="width:4.2rem">Resiste:</span>
+  <button class="btn btn-sm filter-btn res-btn active" data-rtype=""
+          style="font-size:.72rem;padding:2px 8px">All</button>
+  {% for t in all_types %}
+  <button class="btn btn-sm filter-btn res-btn" data-rtype="{{ t }}"
+          style="font-size:.72rem;padding:2px 8px;background:{{ TYPE_COLOR.get(t,'#888') }};color:#fff;border:none;opacity:.5">
+    {{ t|capitalize }}
+  </button>
+  {% endfor %}
+</div>
+
+<!-- Move learn filter -->
+<div class="card card-body py-2 mb-2">
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <span class="small text-muted text-nowrap">Aprende:</span>
+    {% for i in range(1, 5) %}
+    <input type="text" id="move-filter-{{ i }}" class="form-control form-control-sm move-filter-input"
+           autocomplete="off" placeholder="Movimiento {{ i }}…" style="max-width:160px">
+    {% endfor %}
+    <button id="reset-moves" class="btn btn-sm btn-outline-secondary" style="font-size:.75rem">Reset</button>
+  </div>
+</div>
+
+<!-- Stat filters -->
+<div class="card card-body py-2 mb-3">
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <span class="small text-muted text-nowrap">Min stats:</span>
+    {% for key, label in [('hp','HP'),('atk','Atk'),('def','Def'),('spa','SpA'),('spd','SpD'),('spe','Spe')] %}
+    <div class="d-flex align-items-center gap-1">
+      <label class="small text-muted mb-0 text-nowrap" for="min-{{ key }}">{{ label }} ≥</label>
+      <input type="number" id="min-{{ key }}" class="form-control form-control-sm stat-filter text-center"
+             min="0" max="255" value="0" style="width:56px">
+    </div>
+    {% endfor %}
+    <button id="reset-stats" class="btn btn-sm btn-outline-secondary ms-1" style="font-size:.75rem">Reset</button>
+  </div>
+</div>
+
+<!-- Grid -->
+<div class="row row-cols-2 row-cols-sm-3 row-cols-md-4 row-cols-lg-5 row-cols-xl-6 g-2" id="poke-grid">
+  {% for p in pokemon %}
+  <div class="col poke-card"
+       data-name="{{ p.name }}"
+       data-id="{{ p.id }}"
+       data-types="{{ p.types or '' }}"
+       data-usage="{{ p.usage_pct }}"
+       data-bst="{{ p.bst }}"
+       data-hp="{{ p.hp or 0 }}"
+       data-atk="{{ p.attack or 0 }}"
+       data-def="{{ p.defense or 0 }}"
+       data-spa="{{ p.special_attack or 0 }}"
+       data-spd="{{ p.special_defense or 0 }}"
+       data-spe="{{ p.speed or 0 }}">
+    <a href="{{ url_for('pokemon_detail', name=p.name) }}" class="text-decoration-none">
+      <div class="card h-100 text-center p-2 position-relative">
+
+        {% if p.usage_pct > 0 %}
+        <span class="position-absolute top-0 end-0 badge m-1
+          {% if p.usage_pct >= 20 %}bg-danger{% elif p.usage_pct >= 5 %}bg-warning text-dark{% else %}bg-secondary{% endif %}"
+          style="font-size:.6rem">{{ p.usage_pct }}%</span>
+        {% endif %}
+
+        {% if p.sprite_url %}
+        <img src="{{ p.sprite_url }}" alt="{{ p.name }}" width="64" height="64"
+             class="mx-auto" style="image-rendering:pixelated;">
+        {% else %}
+        <div style="width:64px;height:64px" class="mx-auto"></div>
+        {% endif %}
+
+        <div class="small fw-semibold text-capitalize mt-1 lh-sm" style="font-size:.75rem">
+          {{ p.name | replace('-', ' ') }}
+        </div>
+
+        {% if p.types %}
+        <div class="d-flex gap-1 justify-content-center flex-wrap mt-1">
+          {% for type_name in p.types.split('/') %}
+          <span class="type-badge type-{{ type_name }} text-capitalize" style="font-size:.55rem;padding:1px 4px">{{ type_name }}</span>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+      </div>
+    </a>
+  </div>
+  {% endfor %}
+</div>
+
+<p id="no-results" class="text-muted mt-3" style="display:none;">No Pokémon match the current filters.</p>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Move-learn inverted index: move_id -> [pokemon_id, ...]
+var MOVE_POKE   = {{ move_poke   | tojson }};
+// Move slug -> move_id
+var MOVE_ID_MAP = {{ move_id_map | tojson }};
+</script>
+<script>
+(function () {
+  // ── Type effectiveness chart (Gen 9) ─────────────────────────────────────
+  // EFF[attackingType][defendingType] = multiplier
+  // Omitted entries = 1x (neutral)
+  var EFF = {
+    normal:   {rock:.5, steel:.5, ghost:0},
+    fire:     {fire:.5, water:.5, rock:.5, dragon:.5, grass:2, ice:2, bug:2, steel:2},
+    water:    {water:.5, grass:.5, dragon:.5, fire:2, ground:2, rock:2},
+    electric: {electric:.5, grass:.5, dragon:.5, ground:0, water:2, flying:2},
+    grass:    {fire:.5, grass:.5, poison:.5, flying:.5, bug:.5, dragon:.5, steel:.5, water:2, ground:2, rock:2},
+    ice:      {fire:.5, water:.5, ice:.5, steel:.5, grass:2, ground:2, flying:2, dragon:2},
+    fighting: {poison:.5, bug:.5, psychic:.5, flying:.5, fairy:.5, ghost:0, normal:2, ice:2, rock:2, dark:2, steel:2},
+    poison:   {poison:.5, ground:.5, rock:.5, ghost:.5, steel:0, grass:2, fairy:2},
+    ground:   {grass:.5, bug:.5, flying:0, fire:2, electric:2, poison:2, rock:2, steel:2},
+    flying:   {electric:.5, rock:.5, steel:.5, grass:2, fighting:2, bug:2},
+    psychic:  {psychic:.5, steel:.5, dark:0, fighting:2, poison:2},
+    bug:      {fire:.5, fighting:.5, flying:.5, ghost:.5, steel:.5, fairy:.5, grass:2, psychic:2, dark:2},
+    rock:     {fighting:.5, ground:.5, steel:.5, fire:2, ice:2, flying:2, bug:2},
+    ghost:    {normal:0, fighting:0, dark:.5, ghost:2, psychic:2},
+    dragon:   {steel:.5, fairy:0, dragon:2},
+    dark:     {fighting:.5, dark:.5, fairy:.5, ghost:2, psychic:2},
+    steel:    {fire:.5, water:.5, electric:.5, steel:.5, ice:2, rock:2, fairy:2},
+    fairy:    {fire:.5, poison:.5, steel:.5, fighting:2, dragon:2, dark:2}
+  };
+
+  function typeEff(attackType, defTypes) {
+    if (!attackType || !EFF[attackType]) return 1;
+    return defTypes.reduce(function(mul, dt) {
+      var e = EFF[attackType][dt];
+      return mul * (e != null ? e : 1);
+    }, 1);
+  }
+
+  // ── DOM references ────────────────────────────────────────────────────────
+  var grid       = document.getElementById('poke-grid');
+  var sortEl     = document.getElementById('sort-select');
+  var searchEl   = document.getElementById('poke-filter');
+  var noResults  = document.getElementById('no-results');
+  var countBadge = document.getElementById('visible-count');
+  var allCards   = Array.from(document.querySelectorAll('.poke-card'));
+  var STAT_KEYS  = ['hp','atk','def','spa','spd','spe'];
+
+  // Pre-build pokemon_id -> card map for O(1) move-filter lookups
+  var idToCard = {};
+  allCards.forEach(function(card) { idToCard[card.dataset.id] = card; });
+
+  var activeType      = '';
+  var activeResist    = '';
+
+  // ── Move filter setup ─────────────────────────────────────────────────────
+  AC.load('move');
+  var MOVE_INPUTS = [1,2,3,4].map(function(i) {
+    return document.getElementById('move-filter-' + i);
+  }).filter(Boolean);
+
+  MOVE_INPUTS.forEach(function(el) {
+    AC.init(el, 'move');
+    el.addEventListener('input',  run);
+    el.addEventListener('change', run);
+  });
+
+  document.getElementById('reset-moves').addEventListener('click', function() {
+    MOVE_INPUTS.forEach(function(el) { el.value = ''; });
+    run();
+  });
+
+  function activeMoveSet() {
+    // Returns null if no moves filled; otherwise the Set of pokemon IDs that
+    // learn ALL filled moves (intersection of per-move sets).
+    var slugs = MOVE_INPUTS
+      .map(function(el) { return el.value.trim().toLowerCase().replace(/\s+/g, '-'); })
+      .filter(Boolean);
+    if (!slugs.length) return null;
+
+    var sets = slugs.map(function(slug) {
+      var mid = MOVE_ID_MAP[slug];
+      var ids = mid != null ? MOVE_POKE[mid] : null;
+      return ids ? new Set(ids.map(String)) : new Set();
+    });
+
+    // Intersection
+    return sets.reduce(function(a, b) {
+      return new Set(Array.from(a).filter(function(x) { return b.has(x); }));
+    });
+  }
+
+  // ── Type filter ───────────────────────────────────────────────────────────
+  document.querySelectorAll('.type-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('.type-btn').forEach(function(b) {
+        b.classList.remove('active');
+        if (b.dataset.type) b.style.opacity = '.5';
+        else b.style.opacity = '';
+      });
+      btn.classList.add('active');
+      if (btn.dataset.type) btn.style.opacity = '1';
+      activeType = btn.dataset.type;
+      run();
+    });
+  });
+
+  // ── Resistance filter ─────────────────────────────────────────────────────
+  document.querySelectorAll('.res-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('.res-btn').forEach(function(b) {
+        b.classList.remove('active');
+        if (b.dataset.rtype) b.style.opacity = '.5';
+        else b.style.opacity = '';
+      });
+      btn.classList.add('active');
+      if (btn.dataset.rtype) btn.style.opacity = '1';
+      activeResist = btn.dataset.rtype;
+      run();
+    });
+  });
+
+  // ── Stat filters ──────────────────────────────────────────────────────────
+  document.querySelectorAll('.stat-filter').forEach(function(el) {
+    el.addEventListener('input', run);
+  });
+  document.getElementById('reset-stats').addEventListener('click', function() {
+    document.querySelectorAll('.stat-filter').forEach(function(el) { el.value = 0; });
+    run();
+  });
+
+  // ── Search + sort ─────────────────────────────────────────────────────────
+  searchEl.addEventListener('input', run);
+  sortEl.addEventListener('change', run);
+
+  // ── Main filter + sort ────────────────────────────────────────────────────
+  function run() {
+    var q    = searchEl.value.trim().toLowerCase().replace(/\s+/g, '-');
+    var sort = sortEl.value;
+
+    var minStat = {};
+    STAT_KEYS.forEach(function(k) {
+      var el = document.getElementById('min-' + k);
+      minStat[k] = el ? (parseInt(el.value) || 0) : 0;
+    });
+
+    var learnSet = activeMoveSet();   // Set<pokemon_id_str> | null
+
+    var visible = [];
+
+    allCards.forEach(function(card) {
+      var name  = card.dataset.name;
+      var types = card.dataset.types ? card.dataset.types.split('/') : [];
+
+      // name
+      if (q && !name.includes(q)) { card.style.display = 'none'; return; }
+
+      // type (Pokémon OF this type)
+      if (activeType && !types.includes(activeType)) { card.style.display = 'none'; return; }
+
+      // resistance (Pokémon that RESIST this attacking type, i.e. eff < 1)
+      if (activeResist) {
+        var eff = typeEff(activeResist, types);
+        if (eff >= 1) { card.style.display = 'none'; return; }
+      }
+
+      // moves: must learn ALL filled moves
+      if (learnSet && !learnSet.has(card.dataset.id)) {
+        card.style.display = 'none'; return;
+      }
+
+      // stats
+      for (var i = 0; i < STAT_KEYS.length; i++) {
+        var k = STAT_KEYS[i];
+        if (minStat[k] > 0 && parseInt(card.dataset[k]) < minStat[k]) {
+          card.style.display = 'none'; return;
+        }
+      }
+
+      card.style.display = '';
+      visible.push(card);
+    });
+
+    // sort
+    visible.sort(function(a, b) {
+      if (sort === 'name') return a.dataset.name.localeCompare(b.dataset.name);
+      if (sort === 'id')   return parseInt(a.dataset.id) - parseInt(b.dataset.id);
+      return parseFloat(b.dataset[sort] || 0) - parseFloat(a.dataset[sort] || 0);
+    });
+
+    visible.forEach(function(card) { grid.appendChild(card); });
+    noResults.style.display = visible.length === 0 ? '' : 'none';
+    countBadge.textContent  = visible.length;
+  }
+
+  run();
+})();
+</script>
+{% endblock %}

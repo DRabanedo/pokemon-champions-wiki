@@ -1,0 +1,117 @@
+body {
+  font-family: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+h1, h2, h3, h4, h5, h6,
+.navbar-brand {
+  font-weight: 800;
+}
+
+.card {
+  border: none;
+  box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.06);
+}
+
+[data-bs-theme="dark"] .card {
+  box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.4);
+}
+
+.pokemon-sprite {
+  width: 120px;
+  height: 120px;
+  image-rendering: pixelated;
+}
+
+.stat-bar {
+  height: 10px;
+  background-color: #e9ecef;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+[data-bs-theme="dark"] .stat-bar {
+  background-color: #343a40;
+}
+
+.stat-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+#moves-table thead.sticky-top th {
+  background-color: var(--bs-tertiary-bg);
+  box-shadow: inset 0 -1px var(--bs-border-color);
+}
+
+/* ── Custom autocomplete dropdown ── */
+.ac-dropdown {
+  position: fixed;
+  z-index: 9999;
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  background: var(--bs-body-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.18);
+  max-height: 240px;
+  overflow-y: auto;
+  min-width: 160px;
+  scrollbar-width: thin;
+}
+.ac-dropdown li {
+  padding: 5px 14px;
+  cursor: pointer;
+  font-size: .84rem;
+  border-radius: 6px;
+  margin: 1px 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background .1s;
+}
+.ac-dropdown li:hover,
+.ac-dropdown li.ac-active {
+  background: rgba(var(--bs-danger-rgb), .1);
+  color: var(--bs-danger);
+}
+.ac-dropdown li strong {
+  font-weight: 700;
+}
+
+.type-badge {
+  display: inline-block;
+  padding: 0.25rem 0.65rem;
+  border-radius: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #fff;
+  text-decoration: none;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+}
+
+.type-badge:hover {
+  opacity: 0.85;
+  color: #fff;
+}
+
+.type-normal   { background-color: #A8A878; }
+.type-fire     { background-color: #F08030; }
+.type-water    { background-color: #6890F0; }
+.type-electric { background-color: #F8D030; color: #3a3000; text-shadow: none; }
+.type-grass    { background-color: #78C850; }
+.type-ice      { background-color: #98D8D8; color: #1a3a3a; text-shadow: none; }
+.type-fighting { background-color: #C03028; }
+.type-poison   { background-color: #A040A0; }
+.type-ground   { background-color: #E0C068; color: #4a3a00; text-shadow: none; }
+.type-flying   { background-color: #A890F0; }
+.type-psychic  { background-color: #F85888; }
+.type-bug      { background-color: #A8B820; }
+.type-rock     { background-color: #B8A038; }
+.type-ghost    { background-color: #705898; }
+.type-dragon   { background-color: #7038F8; }
+.type-dark     { background-color: #705848; }
+.type-steel    { background-color: #B8B8D0; color: #2a2a3a; text-shadow: none; }
+.type-fairy    { background-color: #EE99AC; color: #5a2a35; text-shadow: none; }
+.type-stellar  { background-color: #40B5A5; }

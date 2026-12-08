@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Moves - Pokémon Champions{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-2">
+  <h1 class="h3 mb-0">Moves <span class="text-muted small fw-normal">{{ moves|length }} moves</span></h1>
+  <a href="{{ url_for('database') }}" class="btn btn-sm btn-outline-secondary">&larr; Database</a>
+</div>
+
+<input type="search" id="move-filter" class="form-control mb-3" placeholder="Filter by name…" autocomplete="off">
+
+<div class="table-responsive">
+  <table class="table table-sm table-striped align-middle" id="moves-table">
+    <thead class="sticky-top">
+      <tr>
+        <th>Move</th>
+        <th>Type</th>
+        <th>Class</th>
+        <th class="text-center">Power</th>
+        <th class="text-center">Acc</th>
+        <th class="text-center">PP</th>
+        <th>Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for m in moves %}
+      <tr>
+        <td><a href="{{ url_for('move_detail', name=m.name) }}" class="text-capitalize">{{ m.name | replace('-', ' ') }}</a></td>
+        <td>
+          {% if m.type_name %}
+          <span class="type-badge type-{{ m.type_name }} text-capitalize">{{ m.type_name }}</span>
+          {% else %}<span class="text-muted">—</span>{% endif %}
+        </td>
+        <td class="text-capitalize text-muted small">{{ m.damage_class or '—' }}</td>
+        <td class="text-center">{{ m.power if m.power is not none else '—' }}</td>
+        <td class="text-center">{{ m.accuracy if m.accuracy is not none else '—' }}</td>
+        <td class="text-center">{{ m.pp if m.pp is not none else '—' }}</td>
+        <td class="text-muted small">{{ (m.short_effect or m.effect or '') | truncate(120) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<p id="no-results" class="text-muted" style="display:none;">No moves found.</p>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var input = document.getElementById('move-filter');
+  var rows = document.querySelectorAll('#moves-table tbody tr');
+  var noResults = document.getElementById('no-results');
+  input.addEventListener('input', function () {
+    var q = input.value.trim().toLowerCase().replace(/\s+/g, '-');
+    var visible = 0;
+    rows.forEach(function (row) {
+      var name = row.cells[0].textContent.toLowerCase().replace(/\s+/g, '-');
+      var show = !q || name.includes(q);
+      row.style.display = show ? '' : 'none';
+      if (show) visible++;
+    });
+    noResults.style.display = visible === 0 ? '' : 'none';
+  });
+})();
+</script>
+{% endblock %}

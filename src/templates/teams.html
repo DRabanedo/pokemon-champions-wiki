@@ -1,0 +1,286 @@
+{% extends "base.html" %}
+
+{% block title %}Meta Teams - Pokémon Champions{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-3">Meta Teams</h1>
+
+{% if not filtered %}
+{# ── Search & filters ── #}
+<div class="card mb-4">
+  <div class="card-body">
+    <p class="text-muted small mb-3">
+      Select up to 6 Pokémon to find teams that include all of them.
+    </p>
+    <div class="mb-3" style="max-width:360px;">
+      <input type="text" id="search-input" class="form-control form-control-sm"
+             placeholder="Search player or tournament..." autocomplete="off" value="{{ search or '' }}">
+    </div>
+    <div id="poke-slots" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;" class="mb-3">
+      {% for i in range(6) %}
+      <div class="poke-slot d-flex align-items-center gap-1" data-slot="{{ i }}">
+        <div class="poke-sprite-wrap" style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;">
+          <img class="poke-sprite" src="" alt="" width="40" height="40" style="display:none;image-rendering:pixelated;">
+        </div>
+        <div class="position-relative">
+          <input type="text" class="form-control form-control-sm poke-input" placeholder="Pokémon {{ i+1 }}"
+                 style="width:140px;" autocomplete="off" value="{{ pokemon_filter[i] if i < pokemon_filter|length else '' }}">
+          <button type="button" class="poke-clear btn-close btn-sm position-absolute top-50 end-0 translate-middle-y me-1"
+                  style="display:{{ 'block' if i < pokemon_filter|length else 'none' }};font-size:.6rem;" aria-label="Clear"></button>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    {# ── Regulation & source filters ── #}
+    <div class="d-flex flex-wrap gap-4 mb-3">
+      <div>
+        <div class="small text-muted fw-semibold mb-1">Regulation</div>
+        <div class="d-flex gap-3">
+          <div class="form-check">
+            <input class="form-check-input filter-check" type="checkbox" id="reg-ma" value="M-A"
+                   data-group="reg" {{ 'checked' if reg_filter == 'M-A' }}>
+            <label class="form-check-label" for="reg-ma">M-A</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input filter-check" type="checkbox" id="reg-mb" value="M-B"
+                   data-group="reg" {{ 'checked' if reg_filter == 'M-B' }}>
+            <label class="form-check-label" for="reg-mb">M-B</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input filter-check" type="checkbox" id="reg-mc" value="M-C"
+                   data-group="reg" {{ 'checked' if reg_filter == 'M-C' }}>
+            <label class="form-check-label" for="reg-mc">M-C</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input filter-check" type="checkbox" id="reg-md" value="M-D"
+                   data-group="reg" {{ 'checked' if reg_filter == 'M-D' }}>
+            <label class="form-check-label" for="reg-md">M-D</label>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="small text-muted fw-semibold mb-1">Source</div>
+        <div class="d-flex gap-3">
+          <div class="form-check">
+            <input class="form-check-input filter-check" type="checkbox" id="src-meta" value="metavgc"
+                   data-group="src" {{ 'checked' if src_filter == 'metavgc' }}>
+            <label class="form-check-label" for="src-meta">metavgc</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input filter-check" type="checkbox" id="src-vr" value="victoryroad"
+                   data-group="src" {{ 'checked' if src_filter == 'victoryroad' }}>
+            <label class="form-check-label" for="src-vr">Victory Road</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input filter-check" type="checkbox" id="src-comm" value="Community"
+                   data-group="src" {{ 'checked' if src_filter == 'Community' }}>
+            <label class="form-check-label" for="src-comm">Community</label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="d-flex gap-2 align-items-center">
+      <button id="search-btn" class="btn btn-danger btn-sm px-4">Search</button>
+      <a href="{{ url_for('teams_list') }}" class="btn btn-outline-secondary btn-sm">Clear all</a>
+      <span class="text-muted small">{{ total_teams }} team{{ 's' if total_teams != 1 }}</span>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if filtered %}
+<p class="text-muted">
+  Tournament teams using the set shown on the Pokémon's page.
+  <a href="{{ url_for('teams_list') }}">View all teams</a>.
+</p>
+{% endif %}
+
+{% if not teams %}
+<p class="text-muted">No teams found.</p>
+{% endif %}
+
+<div class="row">
+  {% for team in teams %}
+  <div class="col-md-6 col-lg-4 mb-3">
+    <div class="card h-100">
+      <div class="card-header" style="min-height:72px;">
+        <div class="fw-semibold small mb-1" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3;">{{ team.title }}</div>
+        <div class="d-flex gap-1 flex-wrap">
+          {% if team.regulation %}
+          <span class="badge bg-danger">{{ team.regulation }}</span>
+          {% endif %}
+          <span class="badge {{ 'bg-primary' if team.source == 'metavgc' else ('bg-info text-dark' if team.source == 'victoryroad' else 'bg-secondary') }}">{{ team.source }}</span>
+        </div>
+        {% if team.team_code %}
+        <div class="small mt-1">
+          <span class="text-muted">Code:</span>
+          <code>{{ team.team_code }}</code>
+        </div>
+        {% endif %}
+      </div>
+      <div class="card-body">
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;" class="mb-3">
+          {% for m in team.members %}
+            <a href="{{ url_for('pokemon_detail', name=m.name) }}" class="text-center text-decoration-none" title="{{ m.name|replace('-',' ')|capitalize }}">
+              {% if m.sprite_url %}<img src="{{ m.sprite_url }}" alt="{{ m.name }}" width="48" height="48" style="image-rendering:pixelated;">{% endif %}
+              <div class="text-capitalize" style="font-size:.6rem;line-height:1.2;">{{ m.name|replace("-", " ") }}</div>
+            </a>
+          {% endfor %}
+        </div>
+        <a href="{{ url_for('team_detail', team_id=team.id) }}" class="btn btn-sm btn-outline-secondary">View full team</a>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% if total_pages > 1 %}
+{% set args = request.args.to_dict() %}
+<nav class="d-flex justify-content-center align-items-center gap-3 mt-2 mb-5">
+  {% if page > 1 %}
+    {% set _ = args.update({'page': page - 1}) %}
+    <a href="{{ url_for('teams_list', **args) }}" class="btn btn-sm btn-outline-secondary">&laquo; Prev</a>
+  {% else %}
+    <span class="btn btn-sm btn-outline-secondary disabled">&laquo; Prev</span>
+  {% endif %}
+  <span class="text-muted small">Page {{ page }} of {{ total_pages }}</span>
+  {% if page < total_pages %}
+    {% set _ = args.update({'page': page + 1}) %}
+    <a href="{{ url_for('teams_list', **args) }}" class="btn btn-sm btn-outline-secondary">Next &raquo;</a>
+  {% else %}
+    <span class="btn btn-sm btn-outline-secondary disabled">Next &raquo;</span>
+  {% endif %}
+</nav>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  /* ── Sprite fetch cache ── */
+  var _spriteCache = {};
+  function _loadSprite(slug, cb) {
+    if (_spriteCache[slug] !== undefined) { cb(_spriteCache[slug]); return; }
+    fetch("/api/names/pokemon")
+      .then(function(r){ return r.json(); })
+      .then(function(){ /* just ensuring ac cache is warm */ });
+    fetch("/pokemon/" + slug, {method:"HEAD"})
+      .catch(function(){ return null; });
+    // Fetch sprite via a lightweight endpoint
+    fetch("/api/sprite/" + encodeURIComponent(slug))
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){ _spriteCache[slug] = d ? d.sprite_url : null; cb(_spriteCache[slug]); })
+      .catch(function(){ _spriteCache[slug] = null; cb(null); });
+  }
+
+  /* ── Slot wiring ── */
+  var slots = document.querySelectorAll(".poke-slot");
+  slots.forEach(function(slot) {
+    var input   = slot.querySelector(".poke-input");
+    var clearBtn = slot.querySelector(".poke-clear");
+    var img     = slot.querySelector(".poke-sprite");
+
+    function updateSprite(val) {
+      if (!val) { img.style.display = "none"; img.src = ""; return; }
+      _loadSprite(val, function(url) {
+        if (url) { img.src = url; img.style.display = ""; }
+        else     { img.style.display = "none"; }
+      });
+    }
+
+    // On load: if pre-filled, show sprite and clear button
+    if (input.value.trim()) {
+      clearBtn.style.display = "block";
+      updateSprite(input.value.trim());
+    }
+
+    input.addEventListener("change", function() {
+      var v = input.value.trim();
+      clearBtn.style.display = v ? "block" : "none";
+      updateSprite(v);
+    });
+    input.addEventListener("input", function() {
+      if (!input.value.trim()) {
+        clearBtn.style.display = "none";
+        img.style.display = "none";
+      }
+    });
+    clearBtn.addEventListener("click", function() {
+      input.value = "";
+      clearBtn.style.display = "none";
+      img.style.display = "none";
+    });
+
+    AC.init(input, 'pokemon');
+  });
+
+  /* ── Search button ── */
+  var searchBtn = document.getElementById("search-btn");
+
+  function buildUrl() {
+    var params = new URLSearchParams();
+    var slugs = [];
+    slots.forEach(function(slot) {
+      var v = slot.querySelector(".poke-input").value.trim();
+      if (v) slugs.push(v);
+    });
+    if (slugs.length) params.set("p", slugs.join(","));
+
+    var searchInput = document.getElementById("search-input");
+    var q = searchInput ? searchInput.value.trim() : "";
+    if (q) params.set("q", q);
+
+    // Regulation filter (radio-like: only one active at a time)
+    var regChecked = document.querySelector(".filter-check[data-group='reg']:checked");
+    if (regChecked) params.set("reg", regChecked.value);
+
+    // Source filter (radio-like)
+    var srcChecked = document.querySelector(".filter-check[data-group='src']:checked");
+    if (srcChecked) params.set("src", srcChecked.value);
+
+    var qs = params.toString();
+    return "{{ url_for('teams_list') }}" + (qs ? "?" + qs : "");
+  }
+
+  if (searchBtn) {
+    searchBtn.addEventListener("click", function() {
+      window.location.href = buildUrl();
+    });
+  }
+
+  /* ── Checkboxes act as radio buttons (only one per group) ── */
+  document.querySelectorAll(".filter-check").forEach(function(cb) {
+    cb.addEventListener("change", function() {
+      if (cb.checked) {
+        document.querySelectorAll(".filter-check[data-group='" + cb.dataset.group + "']").forEach(function(other) {
+          if (other !== cb) other.checked = false;
+        });
+      }
+    });
+  });
+
+  /* ── Enter on any input triggers search ── */
+  slots.forEach(function(slot) {
+    slot.querySelector(".poke-input").addEventListener("keydown", function(e) {
+      if (e.key === "Enter") {
+        var dd = document.querySelector(".ac-dropdown");
+        if (!dd || dd.style.display === "none") {
+          if (searchBtn) searchBtn.click();
+        }
+      }
+    });
+  });
+
+  var searchInputEl = document.getElementById("search-input");
+  if (searchInputEl) {
+    searchInputEl.addEventListener("keydown", function(e) {
+      if (e.key === "Enter" && searchBtn) searchBtn.click();
+    });
+  }
+
+  AC.load("pokemon");
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block title %}My Teams - Pokémon Champions{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-2">
+  <h1 class="h3 mb-0">My Teams</h1>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('mi_equipo_importar') }}" class="btn btn-outline-primary">Import paste</a>
+    <a href="{{ url_for('mi_equipo_nuevo') }}" class="btn btn-primary">New team</a>
+  </div>
+</div>
+<p class="text-muted mb-4">
+  Save your own teams (up to 6 Pokémon with item, ability, nature, EPs (Effort Points)
+  and moves) to view them, check their speed order and type coverage.
+</p>
+
+{% if not teams %}
+<p class="text-muted">You haven't saved any custom team yet.</p>
+{% endif %}
+
+<div class="row g-3 mb-5">
+  {% for team in teams %}
+  <div class="col-md-6">
+    <div class="card h-100">
+      <div class="card-body">
+        <h2 class="h5">{{ team.name }}</h2>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;" class="mb-2">
+          {% for member in team.members %}
+          <div class="text-center">
+            {% if member.sprite_url %}<img src="{{ member.sprite_url }}" width="48" height="48" alt="{{ member.name }}" title="{{ member.name }}" style="image-rendering:pixelated;">{% endif %}
+            <div class="text-capitalize" style="font-size:.6rem;line-height:1.2;">{{ member.name|replace("-"," ") }}</div>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="text-muted small mb-3">Created: {{ team.created_at }}</div>
+        <div class="d-flex gap-2">
+          <a href="{{ url_for('mi_equipo_detail', team_id=team.id) }}" class="btn btn-sm btn-primary">View</a>
+          <a href="{{ url_for('mi_equipo_editar', team_id=team.id) }}" class="btn btn-sm btn-outline-secondary">Edit</a>
+          <form method="post" action="{{ url_for('mi_equipo_eliminar', team_id=team.id) }}" onsubmit="return confirm('Delete this team?');">
+            <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="card card-body mb-5">
+  <h2 class="h5 mb-3">My Notes</h2>
+  <form method="post" action="{{ url_for('mis_equipos_notas') }}">
+    <textarea name="notes" class="form-control mb-2" rows="6" placeholder="Write here anything you want: combos that work, tough matchups, ideas to improve the team…">{{ notes }}</textarea>
+    <button type="submit" class="btn btn-sm btn-primary">Save notes</button>
+  </form>
+</div>
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+  <h2 class="h4 mb-0">Tournament Teams</h2>
+</div>
+<p class="text-muted mb-3">
+  Select a real team to view its full analysis: competitive sets,
+  speed order and type coverage.
+</p>
+
+<div class="row g-3">
+  {% for team in tournament_teams %}
+  <div class="col-md-6 col-lg-4">
+    <div class="card h-100">
+      <div class="card-header" style="min-height:72px;">
+        <div class="fw-semibold small mb-1" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3;">{{ team.title }}</div>
+        <div class="d-flex gap-1 flex-wrap">
+          <span class="badge bg-danger">{{ team.format_label }}</span>
+          <span class="badge {{ 'bg-primary' if team.source == 'metavgc' else 'bg-secondary' }}">{{ team.source }}</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;" class="mb-3">
+          {% for m in team.members %}
+          <div class="text-center">
+            {% if m.sprite_url %}<img src="{{ m.sprite_url }}" alt="{{ m.name }}" width="48" height="48" title="{{ m.name|capitalize }}" style="image-rendering:pixelated;">{% endif %}
+            <div class="text-capitalize" style="font-size:.6rem;line-height:1.2;">{{ m.name|replace("-"," ") }}</div>
+          </div>
+          {% endfor %}
+        </div>
+        <a href="{{ url_for('team_detail', team_id=team.id) }}" class="btn btn-sm btn-primary">Analyze</a>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

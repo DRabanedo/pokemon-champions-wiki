@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+
+{% block title %}{{ pokemon.name|capitalize }} - Pokémon Champions{% endblock %}
+
+{% block content %}
+<div class="card mb-4">
+  <div class="card-body d-flex flex-wrap align-items-center gap-4">
+    {% if pokemon.sprite_url %}
+      <img src="{{ pokemon.sprite_url }}" alt="{{ pokemon.name }}" class="pokemon-sprite">
+    {% endif %}
+    <div>
+      <div class="text-muted">#{{ "%04d"|format(pokemon.id) }}</div>
+      <h1 class="text-capitalize">{{ pokemon.name }}</h1>
+      <div class="d-flex gap-2 mb-2">
+        {% for t in types %}
+          <a href="{{ url_for('type_detail', name=t.name) }}" class="type-badge type-{{ t.name }} text-capitalize">{{ t.name }}</a>
+        {% endfor %}
+        {% if species and species.is_legendary %}<span class="badge bg-warning text-dark">Legendary</span>{% endif %}
+        {% if species and species.is_mythical %}<span class="badge bg-info text-dark">Mythical</span>{% endif %}
+      </div>
+      {% if pokemon.height and pokemon.weight %}<div>Height: {{ pokemon.height / 10 }} m &middot; Weight: {{ pokemon.weight / 10 }} kg</div>{% endif %}
+      {% if species %}<div class="text-muted text-capitalize">Generation: {{ species.generation }}</div>{% endif %}
+    </div>
+  </div>
+  {% if species and species.flavor_text %}
+    <div class="card-footer text-muted">{{ species.flavor_text }}</div>
+  {% endif %}
+</div>
+
+
+<div class="row">
+  <div class="col-md-5 mb-4">
+    <h5>Base stats</h5>
+    {% for label, value, pct, color in stats %}
+      <div class="mb-2">
+        <div class="d-flex justify-content-between"><span>{{ label }}</span><span class="fw-semibold">{{ value }}</span></div>
+        <div class="stat-bar"><div class="stat-bar-fill" style="width: {{ pct }}%; background-color: {{ color }};"></div></div>
+      </div>
+    {% endfor %}
+  </div>
+  <div class="col-md-7 mb-4">
+    <h5>Abilities</h5>
+    <table class="table table-sm align-middle">
+      <thead><tr><th>Name</th><th>Hidden</th><th>Effect</th></tr></thead>
+      <tbody>
+        {% for a in abilities %}
+        <tr>
+          <td><a href="{{ url_for('ability_detail', name=a.name) }}" class="text-capitalize">{{ a.name }}</a></td>
+          <td>{{ "Yes" if a.is_hidden else "No" }}</td>
+          <td class="text-muted small">{{ a.short_effect or "" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<h5>Moves ({{ moves|length }})</h5>
+<input type="search" id="move-filter" class="form-control mb-2" placeholder="Filter moves by name...">
+<div class="table-responsive mb-4" style="max-height: 480px; overflow-y: auto;">
+  <table class="table table-sm table-striped align-middle mb-0" id="moves-table">
+    <thead class="sticky-top">
+      <tr>
+        <th class="text-center" title="Usage in competitive sets">Use%</th>
+        <th>Move</th>
+        <th>Type</th>
+        <th class="text-center">Power</th>
+        <th class="text-center">Accuracy</th>
+        <th class="text-center">PP</th>
+        <th class="text-center">Priority</th>
+        <th>Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for m in moves %}
+      <tr>
+        <td class="text-center fw-semibold small">
+          {% if m.usage_pct > 0 %}
+            <span class="badge {% if m.usage_pct >= 50 %}bg-danger{% elif m.usage_pct >= 25 %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+              {{ m.usage_pct }}%
+            </span>
+          {% else %}
+            <span class="text-muted">—</span>
+          {% endif %}
+        </td>
+        <td><a href="{{ url_for('move_detail', name=m.name) }}" class="text-capitalize">{{ m.name|replace("-", " ") }}</a></td>
+        <td>{% if m.type_name %}<span class="type-badge type-{{ m.type_name }} text-capitalize">{{ m.type_name }}</span>{% endif %}</td>
+        <td class="text-center">{{ m.power if m.power is not none else "-" }}</td>
+        <td class="text-center">{{ m.accuracy if m.accuracy is not none else "-" }}</td>
+        <td class="text-center">{{ m.pp if m.pp is not none else "-" }}</td>
+        <td class="text-center">
+          {% if m.priority is not none %}
+            {% if m.priority > 0 %}
+              <span class="badge bg-success">+{{ m.priority }}</span>
+            {% elif m.priority < 0 %}
+              <span class="badge bg-secondary">{{ m.priority }}</span>
+            {% else %}
+              0
+            {% endif %}
+          {% else %}—{% endif %}
+        </td>
+        <td class="text-muted small">{{ m.description }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if competitive_sets %}
+<div class="mb-4">
+  <h5>Competitive sets</h5>
+  <div class="row">
+    {% for s in competitive_sets %}
+    <div class="col-lg-6 mb-3">
+      <div class="card h-100">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span class="fw-bold">{{ s.set_name }}</span>
+          <span class="badge bg-danger">{{ s.format_label }}</span>
+        </div>
+        <div class="card-body">
+          {% include "_competitive_set.html" %}
+          {% if s.team_ids %}
+          <div class="mt-2">
+            {% if s.team_ids|length == 1 %}
+              <a href="{{ url_for('team_detail', team_id=s.team_ids[0]) }}" class="btn btn-sm btn-outline-secondary">View full team</a>
+            {% else %}
+              <a href="{{ url_for('teams_list', ids=s.team_ids|join(',')) }}" class="btn btn-sm btn-outline-secondary">View teams ({{ s.team_ids|length }})</a>
+            {% endif %}
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var input = document.getElementById('move-filter');
+    var rows = document.querySelectorAll('#moves-table tbody tr');
+    input.addEventListener('input', function () {
+      var q = input.value.trim().toLowerCase();
+      rows.forEach(function (row) {
+        var name = row.cells[0].textContent.toLowerCase();
+        row.style.display = name.includes(q) ? '' : 'none';
+      });
+    });
+  })();
+</script>
+{% endblock %}

@@ -1,0 +1,51 @@
+{# Reusable body for a competitive set card. Expects a variable `s` with
+   item_options, abilities, variants, teratypes and moves (see _build_set in web.py). #}
+<div class="row g-3">
+  <div class="col-sm-6">
+    <table class="table table-sm table-borderless mb-2">
+      <tbody>
+        {% if s.item_options %}
+        <tr><th class="text-muted text-nowrap pe-2">Item</th><td>{{ s.item_options|join(" / ") }}</td></tr>
+        {% endif %}
+        {% if s.abilities %}
+        <tr>
+          <th class="text-muted text-nowrap pe-2">Ability</th>
+          <td>
+            {% for a in s.abilities %}<a href="{{ url_for('ability_detail', name=a.slug) }}" class="text-capitalize">{{ a.name }}</a>{% if not loop.last %} / {% endif %}{% endfor %}
+          </td>
+        </tr>
+        {% endif %}
+        {% for v in s.variants %}
+        <tr>
+          <th class="text-muted text-nowrap pe-2">{{ "Nature" if v.nature else "EVs / IVs" }}</th>
+          <td>
+            {%- if v.nature -%}{{ v.nature }}{%- endif -%}
+            {%- if v.evs %}{{ " — EVs: " if v.nature else "EVs: " }}{{ v.evs }}{% endif -%}
+            {%- if v.ivs %}{{ " — IVs: " if (v.nature or v.evs) else "IVs: " }}{{ v.ivs }}{% endif -%}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if s.teratypes %}
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <span class="text-muted small">Tera type:</span>
+      {% for t in s.teratypes %}
+        <a href="{{ url_for('type_detail', name=t|lower) }}" class="type-badge type-{{ t|lower }}">{{ t }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="col-sm-6">
+    <div class="text-muted small mb-1">Moves</div>
+    <ul class="list-unstyled mb-0">
+      {% for options in s.moves %}
+      <li>
+        {% for opt in options %}
+          <a href="{{ url_for('move_detail', name=opt.slug) }}" class="text-capitalize">{{ opt.name }}</a>{% if not loop.last %} <span class="text-muted small">or</span> {% endif %}
+        {% endfor %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block title %}{{ type.name|capitalize }} - Pokémon Champions{% endblock %}
+
+{% block content %}
+<h1 class="text-capitalize mb-3">
+  <span class="type-badge type-{{ type.name }}">{{ type.name }}</span>
+</h1>
+
+<div class="row mb-4">
+  <div class="col-md-6 mb-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <h5 class="card-title">As attacker</h5>
+        <p><strong>Deals ×2 damage to:</strong>
+          {% if attacking["x2"] %}
+            {% for t in attacking["x2"] %}<a href="{{ url_for('type_detail', name=t.name) }}" class="type-badge type-{{ t.name }} text-capitalize">{{ t.name }}</a>{% endfor %}
+          {% else %}<span class="text-muted">none</span>{% endif %}
+        </p>
+        <p><strong>Deals ×0.5 damage to:</strong>
+          {% if attacking["x0.5"] %}
+            {% for t in attacking["x0.5"] %}<a href="{{ url_for('type_detail', name=t.name) }}" class="type-badge type-{{ t.name }} text-capitalize">{{ t.name }}</a>{% endfor %}
+          {% else %}<span class="text-muted">none</span>{% endif %}
+        </p>
+        <p class="mb-0"><strong>No effect on:</strong>
+          {% if attacking["x0"] %}
+            {% for t in attacking["x0"] %}<a href="{{ url_for('type_detail', name=t.name) }}" class="type-badge type-{{ t.name }} text-capitalize">{{ t.name }}</a>{% endfor %}
+          {% else %}<span class="text-muted">none</span>{% endif %}
+        </p>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6 mb-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <h5 class="card-title">As defender</h5>
+        <p><strong>Takes ×2 damage from:</strong>
+          {% if defending["x2"] %}
+            {% for t in defending["x2"] %}<a href="{{ url_for('type_detail', name=t.name) }}" class="type-badge type-{{ t.name }} text-capitalize">{{ t.name }}</a>{% endfor %}
+          {% else %}<span class="text-muted">none</span>{% endif %}
+        </p>
+        <p><strong>Takes ×0.5 damage from:</strong>
+          {% if defending["x0.5"] %}
+            {% for t in defending["x0.5"] %}<a href="{{ url_for('type_detail', name=t.name) }}" class="type-badge type-{{ t.name }} text-capitalize">{{ t.name }}</a>{% endfor %}
+          {% else %}<span class="text-muted">none</span>{% endif %}
+        </p>
+        <p class="mb-0"><strong>Immune to:</strong>
+          {% if defending["x0"] %}
+            {% for t in defending["x0"] %}<a href="{{ url_for('type_detail', name=t.name) }}" class="type-badge type-{{ t.name }} text-capitalize">{{ t.name }}</a>{% endfor %}
+          {% else %}<span class="text-muted">none</span>{% endif %}
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h5>{{ type.name|capitalize }}-type Pokémon ({{ pokemons|length }})</h5>
+<div class="d-flex flex-wrap gap-2 p-2 border rounded" style="max-height: 420px; overflow-y: auto;">
+  {% for p in pokemons %}
+    <a href="{{ url_for('pokemon_detail', name=p.name) }}" class="btn btn-sm btn-outline-secondary text-capitalize">{{ p.name }}</a>
+  {% endfor %}
+</div>
+{% endblock %}
