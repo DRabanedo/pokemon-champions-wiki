@@ -92,6 +92,14 @@ regla — anotadas aquí para no repetir el error:
   tipo "basculegion-male" → "basculegion") vive en un solo sitio. Si una
   fuente nueva nombra algo raro, el remap se añade en `SLUG_REMAPS` ahí, no
   en el script de esa fuente.
+- **Uso de Smogon (`populate_smogon.py`, paso 7 de `update_all`).** Va
+  antes de `prune_roster` a propósito: resuelve nombres contra `pokemon` sin
+  podar y la poda conserva lo que sale en `smogon_usage`. Con
+  `--skip-full-pokemon` la tabla ya está podada y los pokémon podados salen
+  como "sin coincidencia" (esperado). Detalle (objetos, repartos...) solo del
+  mes con más batallas por formato, cutoff 1760; el uso va de todos los meses.
+  Repartos ya en Puntos de Esfuerzo (1 PE = 8 EV, `PE_TO_EV`). Consultas solo
+  vía `src/stats.py`, no SQL suelto en `web.py`.
 - **`scripts/update_all.py` imprime en orden "lógico" aunque los
   sub-scripts (`prune_roster.py`, `prune_items.py`) corran como subproceso**
   — ya tiene `line_buffering=True` puesto para evitar que el log salga

@@ -209,6 +209,49 @@ CREATE TABLE IF NOT EXISTS regulations (
     source_url TEXT
 );
 
+-- Estadísticas mensuales de uso de Smogon (populate_smogon.py). Se reconstruyen
+-- enteras en cada ejecución. Porcentajes ya normalizados (0-100).
+CREATE TABLE IF NOT EXISTS smogon_formats (
+    format TEXT NOT NULL,          -- p.ej. gen9championsvgc2026regmc
+    month TEXT NOT NULL,           -- 'YYYY-MM'
+    cutoff INTEGER NOT NULL,       -- 0 = todos los jugadores, 1760 = ladder alto
+    regulation TEXT,               -- 'M-A'..'M-D' (regulations.code) o NULL
+    best_of INTEGER NOT NULL,      -- 1 o 3 (formatos ...bo3)
+    battles INTEGER,
+    pokemon_count INTEGER,
+    PRIMARY KEY (format, month, cutoff)
+);
+
+CREATE TABLE IF NOT EXISTS smogon_usage (
+    format TEXT NOT NULL,
+    month TEXT NOT NULL,
+    cutoff INTEGER NOT NULL,
+    regulation TEXT,
+    best_of INTEGER NOT NULL,
+    pokemon_id INTEGER NOT NULL,
+    usage_pct REAL NOT NULL,       -- % de equipos que lo llevan
+    raw_count INTEGER,
+    rank INTEGER,
+    PRIMARY KEY (format, month, cutoff, pokemon_id)
+);
+
+CREATE TABLE IF NOT EXISTS smogon_details (
+    format TEXT NOT NULL,
+    month TEXT NOT NULL,
+    cutoff INTEGER NOT NULL,
+    pokemon_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,            -- ability/item/spread/move/teammate/counter/tera
+    name TEXT NOT NULL,            -- slug propio (o id de Smogon si no resolvió); spread: 'Naturaleza:hp/atk/def/spa/spd/spe'
+    ref_id INTEGER,                -- teammate/counter: pokemon.id del otro pokémon
+    pct REAL NOT NULL,             -- % entre los equipos que llevan a pokemon_id
+    extra1 REAL,                   -- counter: puntuación de emparejamiento de Smogon
+    extra2 REAL                    -- counter: % KO/cambio de Smogon
+);
+
+CREATE INDEX IF NOT EXISTS idx_smogon_usage_period ON smogon_usage (regulation, month, best_of, cutoff);
+CREATE INDEX IF NOT EXISTS idx_smogon_usage_pokemon ON smogon_usage (pokemon_id);
+CREATE INDEX IF NOT EXISTS idx_smogon_details_lookup ON smogon_details (pokemon_id, format, month, kind);
+
 CREATE INDEX IF NOT EXISTS idx_pokemon_types_type ON pokemon_types (type_id);
 CREATE INDEX IF NOT EXISTS idx_pokemon_abilities_ability ON pokemon_abilities (ability_id);
 CREATE INDEX IF NOT EXISTS idx_pokemon_moves_move ON pokemon_moves (move_id);
