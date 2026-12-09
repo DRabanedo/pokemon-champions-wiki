@@ -311,6 +311,7 @@ def create_schema(conn: sqlite3.Connection) -> None:
         ("moves", ("name_es", "flavor_es")),
         ("pokemon_species", ("name_es",)),
         ("pokemon", ("name_es",)),
+        ("items", ("flavor_es",)),
     ):
         have = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
         for col in columns:

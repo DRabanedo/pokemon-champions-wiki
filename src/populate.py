@@ -124,6 +124,8 @@ _FORM_SUFFIXES = (
     ("-paldea-combat-breed", "{} de Paldea (Raza Combatiente)"),
     ("-paldea-blaze-breed", "{} de Paldea (Raza Ardiente)"),
     ("-paldea-aqua-breed", "{} de Paldea (Raza Acuática)"),
+    # Formas por sexo (Basculegion no trae nombre español de forma en PokeAPI).
+    ("-female", "{} (Hembra)"), ("-male", "{} (Macho)"),
     ("-alola", "{} de Alola"), ("-galar", "{} de Galar"),
     ("-hisui", "{} de Hisui"), ("-paldea", "{} de Paldea"),
 )

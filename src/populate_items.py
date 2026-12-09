@@ -16,6 +16,17 @@ def _name_for_lang(names, lang):
     return None
 
 
+def _spanish_flavor(entries):
+    """Último texto descriptivo en español (PokeAPI: en objetos el campo es
+    `text`, no `flavor_text`), o None."""
+    found = None
+    for entry in entries or []:
+        if entry["language"]["name"] == "es":
+            text = (entry.get("text") or entry.get("flavor_text") or "")
+            found = " ".join(text.split()) or found
+    return found
+
+
 def _english_effect(entries):
     for e in entries:
         if e["language"]["name"] == "en":
@@ -64,12 +75,13 @@ def populate_items(conn, workers=8):
             d.get("category", {}).get("name"),
             short_effect,
             effect,
+            _spanish_flavor(d.get("flavor_text_entries")),
         ))
 
     conn.executemany(
         """INSERT OR REPLACE INTO items
-           (id, name, display_name, display_name_es, sprite_url, category, short_effect, effect)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+           (id, name, display_name, display_name_es, sprite_url, category, short_effect, effect, flavor_es)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         rows,
     )
     conn.commit()

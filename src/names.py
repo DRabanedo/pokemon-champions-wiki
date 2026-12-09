@@ -117,3 +117,12 @@ def search(table, text, limit=25):
         return []
     found = sorted({slug for nm, slug in get_maps()[kind]["by_norm"].items() if n in nm})
     return found[:limit]
+
+
+def generation_label(slug) -> str:
+    """'generation-iv' -> 'Generation IV' / 'Generación IV' (según idioma)."""
+    text = str(slug or "")
+    if not text.startswith("generation-"):
+        return slug_label(text)
+    numeral = text[len("generation-"):].upper()
+    return f"{'Generación' if current_lang() == 'es' else 'Generation'} {numeral}"

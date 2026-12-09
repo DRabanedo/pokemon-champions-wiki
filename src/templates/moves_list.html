@@ -40,7 +40,7 @@
         <td class="text-center">{{ m.power if m.power is not none else '—' }}</td>
         <td class="text-center">{{ m.accuracy if m.accuracy is not none else '—' }}</td>
         <td class="text-center">{{ m.pp if m.pp is not none else '—' }}</td>
-        <td class="text-muted small">{{ (m.short_effect or m.effect or '') | truncate(100) }}</td>
+        <td class="text-muted small">{{ desc(m, m.changed) | truncate(100) }}</td>
       </tr>
       {% endfor %}
     </tbody>

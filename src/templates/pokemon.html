@@ -19,7 +19,7 @@
         {% if species and species.is_mythical %}<span class="badge bg-info text-dark">{{ _("Mythical") }}</span>{% endif %}
       </div>
       {% if pokemon.height and pokemon.weight %}<div>{{ _("Height: %(height)s m · Weight: %(weight)s kg", height=pokemon.height / 10, weight=pokemon.weight / 10) }}</div>{% endif %}
-      {% if species %}<div class="text-muted text-capitalize">{{ _("Generation: %(generation)s", generation=species.generation) }}</div>{% endif %}
+      {% if species %}<div class="text-muted">{{ genname(species.generation) }}</div>{% endif %}
     </div>
   </div>
   {% if species and species.flavor_text %}
@@ -47,7 +47,7 @@
         <tr>
           <td><a href="{{ url_for('ability_detail', name=a.name) }}" class="text-capitalize">{{ aname(a.name) }}</a></td>
           <td>{{ _("Yes") if a.is_hidden else _("No") }}</td>
-          <td class="text-muted small">{{ a.short_effect or "" }}</td>
+          <td class="text-muted small">{{ desc(a) }}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -207,7 +207,7 @@
             {% endif %}
           {% else %}—{% endif %}
         </td>
-        <td class="text-muted small">{{ m.description }}</td>
+        <td class="text-muted small">{{ desc(m, m.changes) }}</td>
       </tr>
       {% endfor %}
     </tbody>

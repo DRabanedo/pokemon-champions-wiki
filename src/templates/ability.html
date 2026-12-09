@@ -6,7 +6,7 @@
 <div class="card mb-4">
   <div class="card-body">
     <h1 class="text-capitalize">{{ aname(ability.name) }}</h1>
-    <div class="text-muted text-capitalize mb-3">{{ _("Generation: %(generation)s", generation=ability.generation) }}</div>
+    <div class="text-muted mb-3">{{ genname(ability.generation) }}</div>
     {% if lang == 'es' and ability.flavor_es %}
       <p class="mb-1">{{ ability.flavor_es }} <span class="text-muted small">{{ _("(PokeAPI)") }}</span></p>
       {% if ability.effect %}<p class="text-muted small" style="white-space: pre-line;"><strong>{{ _("Champions (English, Showdown):") }}</strong> {{ ability.effect }}</p>{% endif %}

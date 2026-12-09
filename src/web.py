@@ -22,7 +22,29 @@ app.jinja_env.globals.update(
     iname=lambda x, en=None: gamenames.label("item", x, en),
     nname=lambda x, en=None: gamenames.label("nature", x, en),
     gname=gamenames.label,
+    genname=gamenames.generation_label,
 )
+
+
+def _field(row, key):
+    try:
+        return row[key]
+    except (KeyError, IndexError, TypeError):
+        return None
+
+
+@app.template_global("desc")
+def localized_description(row, changed=False):
+    """Descripción corta de un movimiento/habilidad/objeto en el idioma activo.
+
+    En español usa el texto oficial de PokeAPI (`flavor_es`) salvo que el dato
+    tenga cambios en Champions (`changed`): ahí el texto de los juegos estaría
+    mal y se deja el de Showdown (inglés), que sí los refleja."""
+    if i18n.current_lang() == "es" and not changed:
+        es = _field(row, "flavor_es")
+        if es:
+            return es
+    return _field(row, "short_effect") or _field(row, "effect") or _field(row, "description") or ""
 
 # Asegura que las tablas nuevas (p.ej. "Mi equipo") existen sin tener que
 # re-ejecutar populate.py; create_schema usa CREATE TABLE/INDEX IF NOT EXISTS.
@@ -546,13 +568,27 @@ def _build_spread_variants(natures, evs_raw, ivs_raw):
     return variants
 
 
+def _item_label(name):
+    """Nombre de objeto tal como viene de una fuente ('Choice Scarf') -> nombre
+    en el idioma activo (español de PokeAPI si existe)."""
+    return gamenames.label("item", _normalize_item(name), en=name) if name else name
+
+
+def _nature_label(name):
+    return gamenames.label("nature", name.lower(), en=name.capitalize()) if name else name
+
+
+def _ability_label(name):
+    return gamenames.label("ability", _normalize_ability(name), en=name) if name else name
+
+
 def _set_summary_label(item_options, nature_label, evs_text):
     """Resumen legible de un set: objeto, naturaleza y reparto de EVs, p.ej.
-    'Dragoninite — Adamant (2 PS / 32 Atq / 32 Vel)'."""
+    'Dragoninite — Adamant (2 PS / 32 Atq / 32 Vel)', en el idioma activo."""
     parts = []
     if item_options:
-        parts.append(" / ".join(item_options))
-    nature_evs = nature_label or ""
+        parts.append(" / ".join(_item_label(i) for i in item_options))
+    nature_evs = _nature_label(nature_label) if nature_label else ""
     if evs_text:
         nature_evs = f"{nature_evs} ({evs_text})" if nature_evs else f"({evs_text})"
     if nature_evs:
@@ -1015,7 +1051,8 @@ def _triplet_usage_for_pokemon(conn, pokemon_id):
         evs_dict = dict(evs_tuple)
         pct = round(cnt / total * 100, 1)
         spread_text = _format_spread(_normalize_spread(evs_dict, 0), 0)
-        label = f"{ability or '—'} · {item_disp or '—'} · {nature.capitalize()} · {spread_text} ({pct}%)"
+        label = (f"{_ability_label(ability) or '—'} · {_item_label(item_disp) or '—'} · "
+                 f"{_nature_label(nature)} · {spread_text} ({pct}%)")
         result.append({
             "ability": ability,
             "item": _normalize_item(item_disp),
@@ -1131,7 +1168,7 @@ def _set_options_for_pokemon(conn, pokemon_id):
         summary = _set_summary_label(
             parsed["item_options"], parsed["nature"].capitalize(), _format_spread(parsed["evs"], 0)
         )
-        ability_prefix = f"{parsed['ability']} · " if parsed.get("ability") else ""
+        ability_prefix = f"{_ability_label(parsed['ability'])} · " if parsed.get("ability") else ""
         parsed["label"] = f"{ability_prefix}{summary} ({tr(VGC_FORMAT_LABELS['champions'])})"
         champions_options.append(parsed)
 
@@ -2896,7 +2933,7 @@ def pokemon_detail(name):
     ).fetchall()
 
     abilities = conn.execute(
-        """SELECT a.name, a.short_effect, pa.is_hidden FROM pokemon_abilities pa
+        """SELECT a.name, a.short_effect, a.flavor_es, pa.is_hidden FROM pokemon_abilities pa
            JOIN abilities a ON a.id = pa.ability_id
            WHERE pa.pokemon_id = ? ORDER BY pa.slot""",
         (pokemon["id"],),
@@ -2904,7 +2941,7 @@ def pokemon_detail(name):
 
     move_rows = conn.execute(
         """SELECT m.id, m.name, t.name AS type_name, m.power, m.accuracy, m.pp, m.priority,
-                  m.short_effect, m.effect, pm.learn_method, pm.level_learned_at
+                  m.short_effect, m.effect, m.flavor_es, pm.learn_method, pm.level_learned_at
            FROM pokemon_moves pm
            JOIN moves m ON m.id = pm.move_id
            LEFT JOIN types t ON t.id = m.type_id
@@ -2926,6 +2963,7 @@ def pokemon_detail(name):
                 "pp": r["pp"],
                 "priority": r["priority"],
                 "description": r["short_effect"] or r["effect"] or "",
+                "flavor_es": r["flavor_es"],
                 "method_pairs": [],
             }
             move_order.append(r["id"])
@@ -4739,7 +4777,8 @@ def moves_list():
     q = request.args.get("q", "").strip().lower().replace(" ", "-")
     sql = """SELECT m.id, m.name, t.name AS type_name, m.damage_class,
                     m.power, m.accuracy, m.pp, m.priority,
-                    m.short_effect, m.effect
+                    m.short_effect, m.effect, m.flavor_es,
+                    EXISTS(SELECT 1 FROM move_changes mc WHERE mc.move_id = m.id) AS changed
              FROM moves m
              LEFT JOIN types t ON t.id = m.type_id
              WHERE """ + _LEARNABLE_MOVE_SQL

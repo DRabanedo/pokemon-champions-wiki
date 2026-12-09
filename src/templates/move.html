@@ -35,7 +35,7 @@
       <p class="mb-1">{{ move.flavor_es }} <span class="text-muted small">{{ _("(PokeAPI)") }}</span></p>
       {% if desc %}<p class="text-muted small"><strong>{{ _("Champions (English, Showdown):") }}</strong> {{ desc }}</p>{% endif %}
     {% elif desc %}<p>{{ desc }}</p>{% endif %}
-    <div class="text-muted text-capitalize">{{ _("Generation: %(generation)s", generation=move.generation) }}</div>
+    <div class="text-muted">{{ genname(move.generation) }}</div>
   </div>
 </div>
 

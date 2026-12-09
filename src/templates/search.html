@@ -21,7 +21,7 @@
       <select name="generation" class="form-select">
         <option value="">{{ _("(any)") }}</option>
         {% for gen in generations %}
-          <option value="{{ gen.generation }}" {% if args.get("generation") == gen.generation %}selected{% endif %}>{{ gen.generation }}</option>
+          <option value="{{ gen.generation }}" {% if args.get("generation") == gen.generation %}selected{% endif %}>{{ genname(gen.generation) }}</option>
         {% endfor %}
       </select>
     </div>
