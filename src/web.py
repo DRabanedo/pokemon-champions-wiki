@@ -654,16 +654,9 @@ def _set_calc_url(pokemon_slug, fields, side="atk"):
     """Enlace a /calculadora con el set cargado en un lado (atk|def), con los
     parámetros documentados: <side>=<slug>, <side>_item/_ability/_nature,
     <side>_pe_<stat> y <side>_move1..4. Aquí se usa el slug completo (las
-    Megas se calculan como Mega, a diferencia del export a Showdown)."""
-    params = {side: pokemon_slug}
-    for key in ("item", "ability", "nature"):
-        if fields.get(key):
-            params[f"{side}_{key}"] = fields[key]
-    for stat, value in (fields.get("pe") or {}).items():
-        params[f"{side}_pe_{stat}"] = value
-    for i, move in enumerate((fields.get("moves") or [])[:4], 1):
-        params[f"{side}_move{i}"] = move
-    return url_for("calculadora", **params)
+    Megas se calculan como Mega, a diferencia del export a Showdown).
+    Delega en `calc_url` (global de Jinja) para que solo haya un formato."""
+    return calc_url({**fields, "pokemon": pokemon_slug}, side)
 
 
 def _attach_export(built, pokemon_slug, row=None, fields=None):
@@ -4049,7 +4042,8 @@ def mi_equipo_importar():
                             "ability": pm["ability"],
                             "nature": pm["nature"] if pm["nature"] in damage_calc.NATURES else "hardy",
                             "level": pm["level"],
-                            "evs": pm["evs"],
+                            # El paste trae EVs (0-252); my_team_members guarda Puntos de Esfuerzo.
+                            "evs": {k: _ev_to_pe(v) for k, v in pm["evs"].items() if _ev_to_pe(v)},
                             "ivs": pm["ivs"],
                             "moves": pm["moves"],
                         })

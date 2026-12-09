@@ -119,6 +119,11 @@ def _flavor_for_lang(entries, lang="es"):
 _FORM_SUFFIXES = (
     ("-mega-x", "Mega-{} X"), ("-mega-y", "Mega-{} Y"), ("-mega-z", "Mega-{} Z"), ("-mega", "Mega-{}"),
     ("-primal", "{} Primigenio"),
+    # Razas de Tauros de Paldea: PokeAPI no trae nombre español y las tres
+    # caerían en "Tauros de Paldea" (van antes que "-paldea").
+    ("-paldea-combat-breed", "{} de Paldea (Raza Combatiente)"),
+    ("-paldea-blaze-breed", "{} de Paldea (Raza Ardiente)"),
+    ("-paldea-aqua-breed", "{} de Paldea (Raza Acuática)"),
     ("-alola", "{} de Alola"), ("-galar", "{} de Galar"),
     ("-hisui", "{} de Hisui"), ("-paldea", "{} de Paldea"),
 )
@@ -302,6 +307,13 @@ def populate_species(conn, workers, limit):
     return len(failed)
 
 
+def _form_name_es(form):
+    """(nombre completo, solo la forma) en español de un recurso pokemon-form.
+    `names` trae el nombre completo; `form_names` a veces es completo ("Rotom
+    Calor") y a veces solo la forma ("Hembra")."""
+    return _name_for_lang(form.get("names")), _name_for_lang(form.get("form_names"))
+
+
 def _pokemon_name_es(d, species_es, form_es):
     base = species_es.get(id_from_url(d["species"]["url"]))
     if not base:
@@ -309,7 +321,13 @@ def _pokemon_name_es(d, species_es, form_es):
     if d.get("is_default"):
         return base
     form_name = (d.get("forms") or [{}])[0].get("name")
-    return spanish_form_name(d["name"], base, form_es.get(form_name), d["species"]["name"])
+    full, form_only = form_es.get(form_name) or (None, None)
+    # `form_names` solo si ninguna plantilla de sufijo aplica: para regionales
+    # trae "Forma de Alola", y el nombre de juego es "Raichu de Alola".
+    has_template = any(d["name"].endswith(s) or f"{s}-" in d["name"] for s, _ in _FORM_SUFFIXES)
+    if not full and form_only and not has_template:
+        full = form_only if base.lower() in form_only.lower() else f"{base} ({form_only})"
+    return spanish_form_name(d["name"], base, full, d["species"]["name"])
 
 
 def populate_pokemon(conn, workers, limit, type_name_to_id):
@@ -330,7 +348,7 @@ def populate_pokemon(conn, workers, limit, type_name_to_id):
     species_es = {r[0]: r[1] for r in conn.execute("SELECT id, name_es FROM pokemon_species")}
     form_urls = [d["forms"][0]["url"] for d in details if not d.get("is_default") and d.get("forms")]
     form_details, _form_failed = fetch_all(form_urls, workers, "Formas") if form_urls else ([], [])
-    form_es = {f["name"]: _name_for_lang(f.get("names")) for f in form_details}
+    form_es = {f["name"]: _form_name_es(f) for f in form_details}
 
     for d in details:
         stats = {STAT_NAME_TO_COLUMN[s["stat"]["name"]]: s["base_stat"] for s in d["stats"]}

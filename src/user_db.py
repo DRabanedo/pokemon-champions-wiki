@@ -200,11 +200,35 @@ def _legacy_present(pokedex_path: Path) -> bool:
         conn.close()
 
 
+def _repair_raw_evs(conn) -> int:
+    """`my_team_members.evs` guarda Puntos de Esfuerzo (0-32, 1 PE = 8 EV),
+    pero el importador de pastes guardaba antes EVs crudos (hasta 252). Convierte
+    las filas con algún valor > 32. Idempotente."""
+    import json
+    fixed = 0
+    for row_id, evs in conn.execute("SELECT id, evs FROM my_team_members").fetchall():
+        try:
+            spread = json.loads(evs or "{}")
+        except ValueError:
+            continue
+        if isinstance(spread, dict) and any(isinstance(v, (int, float)) and v > 32 for v in spread.values()):
+            pe = {k: min(32, round(v / 8)) for k, v in spread.items()
+                  if isinstance(v, (int, float)) and round(v / 8)}
+            conn.execute("UPDATE my_team_members SET evs = ? WHERE id = ?", (json.dumps(pe), row_id))
+            fixed += 1
+    if fixed:
+        conn.commit()
+    return fixed
+
+
 def ensure(pokedex_path: Path) -> None:
     """Crea user.db si falta y migra datos legados de pokedex.db si los hay."""
     conn = get_connection()
     try:
         create_schema(conn)
+        fixed = _repair_raw_evs(conn)
+        if fixed:
+            print(f"[user.db] {fixed} miembros de equipo pasados de EVs a Puntos de Esfuerzo")
     finally:
         conn.close()
     if _legacy_present(pokedex_path):
