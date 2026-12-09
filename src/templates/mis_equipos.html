@@ -38,6 +38,7 @@
           <a href="{{ url_for('mi_equipo_detail', team_id=team.id) }}" class="btn btn-sm btn-primary">View</a>
           <a href="{{ url_for('mi_equipo_editar', team_id=team.id) }}" class="btn btn-sm btn-outline-secondary">Edit</a>
           <form method="post" action="{{ url_for('mi_equipo_eliminar', team_id=team.id) }}" onsubmit="return confirm('Delete this team?');">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
           </form>
         </div>
@@ -50,6 +51,7 @@
 <div class="card card-body mb-5">
   <h2 class="h5 mb-3">My Notes</h2>
   <form method="post" action="{{ url_for('mis_equipos_notas') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <textarea name="notes" class="form-control mb-2" rows="6" placeholder="Write here anything you want: combos that work, tough matchups, ideas to improve the team…">{{ notes }}</textarea>
     <button type="submit" class="btn btn-sm btn-primary">Save notes</button>
   </form>

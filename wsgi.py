@@ -1,32 +1,12 @@
 """Punto de entrada para publicar la web en un servidor (p. ej. PythonAnywhere).
 
-Si existe la variable de entorno APP_PASSWORD, la web pide usuario y
-contraseña (el usuario puede ser cualquiera; solo se comprueba la contraseña).
-En local, `python -m src.web` sigue funcionando igual que siempre, sin contraseña.
+La web es de lectura pública; editar (Mis equipos, notas, cálculos guardados,
+sets manuales) requiere iniciar sesión en /login. La contraseña y la clave de
+sesión van en instance/auth.json (se crea con scripts/set_password.py y lo
+sube scripts/deploy.py) o en APP_PASSWORD_HASH / APP_SECRET_KEY. Ver src/auth.py.
+En local, `python -m src.web` funciona igual.
 """
 
-import hmac
-import os
-
-from flask import Response, request
-
 from src.web import app
-
-PASSWORD = os.environ.get("APP_PASSWORD", "")
-
-
-@app.before_request
-def _require_password():
-    if not PASSWORD:
-        return None
-    auth = request.authorization
-    if auth and hmac.compare_digest((auth.password or "").encode(), PASSWORD.encode()):
-        return None
-    return Response(
-        "Hace falta la contraseña para ver esta web.",
-        401,
-        {"WWW-Authenticate": 'Basic realm="Pokedex", charset="UTF-8"'},
-    )
-
 
 application = app

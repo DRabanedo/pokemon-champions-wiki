@@ -15,3 +15,7 @@ logs/
 *.db-shm
 *.db-wal
 tools/showdown/vendor/
+user.db
+user.db-*
+instance/
+backups/

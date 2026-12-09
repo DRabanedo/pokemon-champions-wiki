@@ -31,6 +31,7 @@
         </p>
 
         <form method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="mb-3">
             <label class="form-label fw-semibold small">Set name</label>
             <input type="text" name="name" class="form-control form-control-sm"
@@ -90,6 +91,7 @@ Careful Nature
           <form method="post" action="{{ url_for('sets_input_delete') }}"
                 onsubmit="return confirm('Delete all sets for «{{ set_name }}»?');"
                 class="mb-0">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="name" value="{{ set_name }}">
             <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2"
                     style="font-size:.75rem">&times; Delete</button>

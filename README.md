@@ -214,6 +214,28 @@ Abre http://127.0.0.1:5000 en tu navegador. Incluye:
 
 Para detener el servidor, pulsa `Ctrl+C` en la terminal donde se ejecuta.
 
+## Iniciar sesión / contraseña
+
+La web es de lectura pública. Para editar (Mis equipos, notas, cálculos
+guardados, sets manuales en `/sets-input`) hay que iniciar sesión en `/login`;
+Mis equipos, `/sets-input`, `/database` y los cálculos guardados solo se ven
+con sesión iniciada. Todos los POST exigen login y token CSRF.
+
+1. `python scripts/set_password.py` pide la contraseña dos veces y crea
+   `instance/auth.json` (hash + clave de sesión; está en `.gitignore`).
+2. `python scripts/deploy.py` sube ese archivo al servidor (nunca imprime su
+   contenido). Alternativa: variables de entorno `APP_PASSWORD_HASH` /
+   `APP_SECRET_KEY`, que tienen prioridad sobre el archivo.
+3. Sin configuración nadie puede entrar (la web queda de solo lectura).
+   Tras 5 fallos seguidos desde una IP, el login se bloquea 5 minutos.
+
+Tus datos (equipos, notas, cálculos, sets manuales) viven en `user.db`, aparte
+de `pokedex.db`, que se sobrescribe en cada despliegue. `deploy.py` no sube
+`user.db` (salvo la primera vez, si el servidor no tiene uno) y antes de cada
+despliegue guarda una copia del del servidor en `backups/`.
+`python scripts/deploy.py --pull-user-db` trae el `user.db` del servidor a
+local (con backup previo). Ruta alternativa: variable `USER_DB_PATH`.
+
 ## Esquema de la base de datos
 
 - `types`, `type_effectiveness` — los 18 tipos y su tabla de efectividad

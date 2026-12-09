@@ -20,6 +20,7 @@
 {% endif %}
 
 <form method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="card card-body mb-3">
     <label class="form-label">Team name</label>
     <input type="text" name="name" class="form-control" value="{{ prefill.name }}" placeholder="e.g. My Champions Team" required>

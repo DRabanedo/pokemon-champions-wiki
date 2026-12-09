@@ -5,6 +5,10 @@ from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parent.parent / "pokedex.db"
 
+# Las tablas del usuario (my_teams, my_team_members, global_notes,
+# lead_decisions, saved_calculations, user_sets) NO van aquí: viven en user.db
+# (ver src/user_db.py). pokedex.db es 100% regenerable y se sobrescribe al
+# desplegar, así que nada del usuario puede depender de ella.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS types (
     id INTEGER PRIMARY KEY,
@@ -153,31 +157,6 @@ CREATE TABLE IF NOT EXISTS teams (
     paste_url TEXT
 );
 
-CREATE TABLE IF NOT EXISTS my_teams (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
-CREATE TABLE IF NOT EXISTS my_team_members (
-    id INTEGER PRIMARY KEY,
-    team_id INTEGER NOT NULL,
-    slot INTEGER NOT NULL,
-    pokemon_id INTEGER NOT NULL,
-    item TEXT,
-    ability TEXT,
-    nature TEXT NOT NULL DEFAULT 'hardy',
-    level INTEGER NOT NULL DEFAULT 50,
-    evs TEXT NOT NULL DEFAULT '{}',
-    ivs TEXT NOT NULL DEFAULT '{}',
-    moves TEXT NOT NULL DEFAULT '[]'
-);
-
-CREATE TABLE IF NOT EXISTS global_notes (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL DEFAULT ''
-);
-
 CREATE TABLE IF NOT EXISTS items (
     id INTEGER PRIMARY KEY,
     name TEXT UNIQUE NOT NULL,
@@ -190,27 +169,6 @@ CREATE TABLE IF NOT EXISTS items (
 );
 
 CREATE INDEX IF NOT EXISTS idx_items_category ON items (category);
-
-CREATE TABLE IF NOT EXISTS lead_decisions (
-    id INTEGER PRIMARY KEY,
-    team_id INTEGER NOT NULL,
-    rival_names TEXT NOT NULL,
-    lead_a TEXT NOT NULL,
-    lead_b TEXT NOT NULL,
-    notes TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
-CREATE INDEX IF NOT EXISTS idx_lead_decisions_team ON lead_decisions (team_id);
-
-CREATE TABLE IF NOT EXISTS saved_calculations (
-    id INTEGER PRIMARY KEY,
-    atk_name TEXT NOT NULL,
-    def_name TEXT NOT NULL,
-    results TEXT NOT NULL DEFAULT '{}',
-    notes TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
 
 CREATE TABLE IF NOT EXISTS regulations (
     code TEXT PRIMARY KEY,
@@ -272,7 +230,6 @@ CREATE INDEX IF NOT EXISTS idx_pokemon_types_type ON pokemon_types (type_id);
 CREATE INDEX IF NOT EXISTS idx_pokemon_abilities_ability ON pokemon_abilities (ability_id);
 CREATE INDEX IF NOT EXISTS idx_pokemon_moves_move ON pokemon_moves (move_id);
 CREATE INDEX IF NOT EXISTS idx_competitive_sets_pokemon ON competitive_sets (pokemon_id);
-CREATE INDEX IF NOT EXISTS idx_my_team_members_team ON my_team_members (team_id);
 """
 
 
@@ -311,18 +268,6 @@ def create_schema(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE pokemon ADD COLUMN nfe INTEGER")
 
     conn.execute("CREATE INDEX IF NOT EXISTS idx_competitive_sets_team ON competitive_sets (team_id)")
-
-    # Migración: columna de notas por equipo
-    my_team_cols = [row["name"] for row in conn.execute("PRAGMA table_info(my_teams)")]
-    if "notes" not in my_team_cols:
-        conn.execute("ALTER TABLE my_teams ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
-    if "lead_notes" not in my_team_cols:
-        conn.execute("ALTER TABLE my_teams ADD COLUMN lead_notes TEXT NOT NULL DEFAULT ''")
-
-    # Migración: columna notes en lead_decisions
-    ld_cols = [row["name"] for row in conn.execute("PRAGMA table_info(lead_decisions)")]
-    if "notes" not in ld_cols:
-        conn.execute("ALTER TABLE lead_decisions ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
 
     # Migración: código de réplica (para importar el equipo directamente en
     # el juego), poblado por populate_replicas.py
