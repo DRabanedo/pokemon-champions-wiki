@@ -133,8 +133,12 @@ regla — anotadas aquí para no repetir el error:
   `user.db` adjuntado (ATTACH `userdata`). Los sets de `/sets-input` van a
   `user_sets`, no a `competitive_sets`. `user_db.ensure()` migra datos legados.
 - `deploy.py` nunca sube `user.db` (salvo si el servidor no tiene), hace backup
-  en `backups/` antes de cada despliegue y sube `instance/auth.json`.
-  `--pull-user-db` trae el del servidor.
+  en `backups/` antes de cada despliegue y sube `instance/auth.json` **solo si el
+  servidor no tiene** (se cambia desde la web en `/cuenta/contrasena`; `--push-auth`
+  fuerza la local). `--pull-user-db` trae el del servidor.
+- La sesión guarda una huella del hash (`pwv`): cambiar la contraseña invalida
+  las demás sesiones. El límite de intentos usa `auth.client_ip()` (X-Real-IP
+  solo si el peer es privado/loopback); no uses `request.remote_addr` directo.
 
 - **Idiomas (en/es): todo texto nuevo de la interfaz pasa por `_("English")`
   y se añade a `src/translations/es.json`** (plantillas, flash/errores/etiquetas

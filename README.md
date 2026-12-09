@@ -223,11 +223,16 @@ con sesión iniciada. Todos los POST exigen login y token CSRF.
 
 1. `python scripts/set_password.py` pide la contraseña dos veces y crea
    `instance/auth.json` (hash + clave de sesión; está en `.gitignore`).
-2. `python scripts/deploy.py` sube ese archivo al servidor (nunca imprime su
-   contenido). Alternativa: variables de entorno `APP_PASSWORD_HASH` /
-   `APP_SECRET_KEY`, que tienen prioridad sobre el archivo.
+2. `python scripts/deploy.py` sube ese archivo al servidor solo si allí no hay
+   uno (nunca imprime su contenido): la contraseña se puede cambiar desde la
+   web (🔑, `/cuenta/contrasena`) y el despliegue no debe pisarla. Para imponer
+   la local tras `set_password.py`: `python scripts/deploy.py --push-auth`.
+   Alternativa: variables de entorno `APP_PASSWORD_HASH` / `APP_SECRET_KEY`,
+   que tienen prioridad sobre el archivo (entonces no se cambia desde la web).
 3. Sin configuración nadie puede entrar (la web queda de solo lectura).
-   Tras 5 fallos seguidos desde una IP, el login se bloquea 5 minutos.
+   Tras 5 fallos seguidos desde una IP (la real del visitante, `X-Real-IP` del
+   proxy de PythonAnywhere), el login se bloquea 5 minutos. Cambiar la
+   contraseña cierra las demás sesiones abiertas.
 
 Tus datos (equipos, notas, cálculos, sets manuales) viven en `user.db`, aparte
 de `pokedex.db`, que se sobrescribe en cada despliegue. `deploy.py` no sube
