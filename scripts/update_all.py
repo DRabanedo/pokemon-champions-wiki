@@ -225,7 +225,11 @@ def main():
     conn.close()
 
     conn = db.get_connection()
+    db.create_schema(conn)
     health_check(conn)
+    # Marca de tiempo del pipeline (no el mtime del archivo): la web la
+    # muestra como "Data updated" en el pie de página.
+    db.set_meta(conn, "last_update", time.strftime("%Y-%m-%d"))
     conn.close()
 
     elapsed = time.time() - start

@@ -9,6 +9,43 @@
   teams that won real tournaments under it.
 </p>
 
+{% if trend_chart %}
+<h2 class="h4 mt-4 mb-2">📈 Usage trends</h2>
+<p class="text-muted small">
+  Usage of the most used Pokémon on the Smogon ladder (rating 1760+), month by month.
+  Dashed lines mark regulation changes; a month with a change appears once per regulation.
+</p>
+<div class="card mb-4"><div class="card-body p-2">
+  <svg viewBox="0 0 {{ trend_chart.width }} {{ trend_chart.height }}" class="w-100" role="img" aria-label="Pokémon usage by month and regulation" style="max-height:420px">
+    {% for t in trend_chart.yticks %}
+    <line x1="{{ trend_chart.left }}" x2="{{ trend_chart.right }}" y1="{{ t.y }}" y2="{{ t.y }}" stroke="currentColor" stroke-opacity=".12"/>
+    <text x="{{ trend_chart.left - 6 }}" y="{{ t.y + 4 }}" text-anchor="end" font-size="11" fill="currentColor" fill-opacity=".6">{{ t.label }}</text>
+    {% endfor %}
+    {% for b in trend_chart.boundaries %}
+    <line x1="{{ b }}" x2="{{ b }}" y1="{{ trend_chart.top }}" y2="{{ trend_chart.bottom }}" stroke="#e53935" stroke-dasharray="5 4"/>
+    {% endfor %}
+    {% for b in trend_chart.bands %}
+    <text x="{{ (b.x1 + b.x2) / 2 }}" y="{{ trend_chart.top + 12 }}" text-anchor="middle" font-size="12" font-weight="700" fill="#e53935">{{ b.code }}</text>
+    {% endfor %}
+    {% for x in trend_chart.xticks %}
+    <text x="{{ x.x }}" y="{{ trend_chart.bottom + 16 }}" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity=".7">{{ x.label[2:] }}</text>
+    <text x="{{ x.x }}" y="{{ trend_chart.bottom + 28 }}" text-anchor="middle" font-size="9" fill="currentColor" fill-opacity=".45">{{ x.reg }}</text>
+    {% endfor %}
+    {% for s in trend_chart.series %}
+      {% for line in s.lines %}<polyline points="{{ line }}" fill="none" stroke="{{ s.color }}" stroke-width="2.2"/>{% endfor %}
+      {% for d in s.dots %}<circle cx="{{ d.x }}" cy="{{ d.y }}" r="3.2" fill="{{ s.color }}"><title>{{ d.tip }}</title></circle>{% endfor %}
+    {% endfor %}
+  </svg>
+  <div class="d-flex flex-wrap gap-3 small px-2 pb-1">
+    {% for s in trend_chart.series %}
+    <a href="{{ url_for('pokemon_detail', name=s.name) }}" class="text-decoration-none text-capitalize">
+      <span style="display:inline-block;width:12px;height:12px;background:{{ s.color }};border-radius:2px"></span>
+      {{ s.name|replace('-', ' ') }}</a>
+    {% endfor %}
+  </div>
+</div></div>
+{% endif %}
+
 <h2 class="h4 mt-4 mb-3">🏆 Tournament Winners</h2>
 {% if not winners %}
 <p class="text-muted">No tournament winners found yet.</p>

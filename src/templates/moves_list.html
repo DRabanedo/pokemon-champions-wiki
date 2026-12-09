@@ -1,13 +1,18 @@
 {% extends "base.html" %}
 {% block title %}Moves - Pokémon Champions{% endblock %}
+{% block meta_description %}All {{ total }} moves usable in Pokémon Champions with type, class, power, accuracy and PP.{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-2">
-  <h1 class="h3 mb-0">Moves <span class="text-muted small fw-normal">{{ moves|length }} moves</span></h1>
+  <h1 class="h3 mb-0">Moves <span class="text-muted small fw-normal">{{ total }} moves</span></h1>
   <a href="{{ url_for('database') }}" class="btn btn-sm btn-outline-secondary">&larr; Database</a>
 </div>
 
-<input type="search" id="move-filter" class="form-control mb-3" placeholder="Filter by name…" autocomplete="off">
+<form method="get" class="mb-3 d-flex gap-2">
+  <input type="search" name="q" id="move-filter" class="form-control" value="{{ q }}" placeholder="Filter by name…" autocomplete="off">
+  <button type="submit" class="btn btn-danger">Search</button>
+  {% if q %}<a href="{{ url_for('moves_list') }}" class="btn btn-outline-secondary">Clear</a>{% endif %}
+</form>
 
 <div class="table-responsive">
   <table class="table table-sm table-striped align-middle" id="moves-table">
@@ -35,33 +40,25 @@
         <td class="text-center">{{ m.power if m.power is not none else '—' }}</td>
         <td class="text-center">{{ m.accuracy if m.accuracy is not none else '—' }}</td>
         <td class="text-center">{{ m.pp if m.pp is not none else '—' }}</td>
-        <td class="text-muted small">{{ (m.short_effect or m.effect or '') | truncate(120) }}</td>
+        <td class="text-muted small">{{ (m.short_effect or m.effect or '') | truncate(100) }}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
 
-<p id="no-results" class="text-muted" style="display:none;">No moves found.</p>
-{% endblock %}
+{% if total == 0 %}<p class="text-muted">No moves found.</p>{% endif %}
 
-{% block scripts %}
-<script>
-(function () {
-  var input = document.getElementById('move-filter');
-  var rows = document.querySelectorAll('#moves-table tbody tr');
-  var noResults = document.getElementById('no-results');
-  input.addEventListener('input', function () {
-    var q = input.value.trim().toLowerCase().replace(/\s+/g, '-');
-    var visible = 0;
-    rows.forEach(function (row) {
-      var name = row.cells[0].textContent.toLowerCase().replace(/\s+/g, '-');
-      var show = !q || name.includes(q);
-      row.style.display = show ? '' : 'none';
-      if (show) visible++;
-    });
-    noResults.style.display = visible === 0 ? '' : 'none';
-  });
-})();
-</script>
+{% if pages > 1 %}
+<nav aria-label="Move pages">
+  <ul class="pagination pagination-sm justify-content-center flex-wrap">
+    <li class="page-item {{ 'disabled' if page <= 1 }}"><a class="page-link" href="{{ url_for('moves_list', page=page-1, **qargs) }}" rel="prev">&laquo;</a></li>
+    {% for n in page_numbers %}
+      {% if n is none %}<li class="page-item disabled"><span class="page-link">…</span></li>
+      {% else %}<li class="page-item {{ 'active' if n == page }}"><a class="page-link" href="{{ url_for('moves_list', page=n, **qargs) }}">{{ n }}</a></li>{% endif %}
+    {% endfor %}
+    <li class="page-item {{ 'disabled' if page >= pages }}"><a class="page-link" href="{{ url_for('moves_list', page=page+1, **qargs) }}" rel="next">&raquo;</a></li>
+  </ul>
+</nav>
+{% endif %}
 {% endblock %}

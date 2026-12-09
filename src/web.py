@@ -7,6 +7,7 @@ import re
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, url_for
 
 from . import auth, damage_calc, db, user_db
+from . import stats as smogon_stats
 from .auth import login_required
 
 app = Flask(__name__)
@@ -366,9 +367,71 @@ def close_db(_exception=None):
         conn.close()
 
 
+# Fuentes de datos mostradas en el pie de página.
+DATA_SOURCES = [
+    ("PokeAPI", "https://pokeapi.co/"),
+    ("Pokémon Showdown", "https://pokemonshowdown.com/"),
+    ("Smogon stats", "https://www.smogon.com/stats/"),
+    ("metavgc.com", "https://metavgc.com/"),
+    ("Victory Road", "https://victoryroad.pro/"),
+]
+
+SITE_NAME = "Pokémon Champions Wiki"
+DEFAULT_DESCRIPTION = (
+    "Competitive reference for Pokémon Champions (VGC doubles): Pokédex, moves, "
+    "damage calculator, meta teams, Smogon usage stats and regulation history."
+)
+
+
+def _page_meta(conn):
+    """Descripción e imagen para <meta>/Open Graph de las páginas de detalle,
+    deducidas del endpoint (así las plantillas de detalle no tienen que
+    tocarse). Devuelve {} si no hay nada específico."""
+    ep, args = request.endpoint, request.view_args or {}
+    name = (args.get("name") or "").lower().replace(" ", "-")
+    try:
+        if ep == "pokemon_detail":
+            p = conn.execute("SELECT id, name, sprite_url FROM pokemon WHERE name = ?", (name,)).fetchone()
+            if p:
+                types = "/".join(t.capitalize() for t in _pokemon_types(conn, p["id"]))
+                label = p["name"].replace("-", " ").title()
+                return {"description": f"{label} ({types}) in Pokémon Champions: base stats, abilities, "
+                                       "learnset, competitive sets and usage.",
+                        "image": p["sprite_url"], "title": f"{label} - {SITE_NAME}"}
+        elif ep == "move_detail":
+            m = conn.execute("SELECT name, short_effect FROM moves WHERE name = ?", (name,)).fetchone()
+            if m:
+                label = m["name"].replace("-", " ").title()
+                return {"description": f"{label} in Pokémon Champions: " + (m["short_effect"] or "power, accuracy, "
+                        "PP and the Pokémon that learn it."), "title": f"{label} - {SITE_NAME}"}
+        elif ep == "ability_detail":
+            a = conn.execute("SELECT name, short_effect FROM abilities WHERE name = ?", (name,)).fetchone()
+            if a:
+                label = a["name"].replace("-", " ").title()
+                return {"description": f"{label} in Pokémon Champions: " + (a["short_effect"] or "effect and "
+                        "Pokémon that can have it."), "title": f"{label} - {SITE_NAME}"}
+        elif ep == "team_detail":
+            t = conn.execute("SELECT title FROM teams WHERE id = ?", (args.get("team_id"),)).fetchone()
+            if t:
+                return {"description": f"Pokémon Champions team: {_clean_team_title(t['title'])}. "
+                                       "Six sets, speed order and coverage analysis."}
+    except Exception:
+        pass
+    return {}
+
+
 @app.context_processor
 def inject_globals():
-    return {"categories": CATEGORIES}
+    ctx = {"categories": CATEGORIES, "site_name": SITE_NAME, "data_sources": DATA_SOURCES,
+           "data_updated": None, "page_meta": {}, "canonical_url": request.base_url}
+    try:
+        conn = get_db()
+        ctx["data_updated"] = db.get_meta(conn, "last_update")
+        ctx["page_meta"] = _page_meta(conn)
+    except Exception:
+        pass  # una página de error no debe fallar por la BD
+    ctx["page_meta"].setdefault("description", DEFAULT_DESCRIPTION)
+    return ctx
 
 
 def _find_one(conn, table, name):
@@ -2253,9 +2316,147 @@ def favicon():
     return redirect(url_for("static", filename="favicon.svg"))
 
 
+# --- Páginas meta: portada, regulaciones, robots/sitemap, errores ---------
+
+_WIN_PLACEMENTS = ("1st", "1st place", "1st (SR)", "Champion")
+
+
+def _parse_json_list(text):
+    try:
+        return json.loads(text or "[]")
+    except ValueError:
+        return []
+
+
+def _regulation_rows(conn):
+    """Regulaciones (de la más antigua a la más reciente) con megas/objetos ya
+    parseados. Cada mega lleva `slug` si existe en `pokemon`, si no None."""
+    out = []
+    for r in conn.execute("SELECT * FROM regulations ORDER BY order_index").fetchall():
+        megas = []
+        for display_name in _parse_json_list(r["new_megas"]):
+            slug = _mega_display_to_slug(display_name)
+            exists = conn.execute("SELECT 1 FROM pokemon WHERE name = ?", (slug,)).fetchone()
+            megas.append({"name": display_name, "slug": slug if exists else None})
+        out.append({
+            "code": r["code"], "date_start": r["date_start"], "date_end": r["date_end"],
+            "description": r["description"],
+            "pokemon_additions_count": r["pokemon_additions_count"],
+            "new_megas": megas, "new_items": _parse_json_list(r["new_items"]),
+            "tournaments": _parse_json_list(r["tournaments"]),
+        })
+    return out
+
+
+def _usage_for_regulations(conn, regs, limit=10):
+    """{codigo: {"period": dict|None, "top": [...]}} con el top de uso de Smogon
+    de cada regulación; sin datos -> period None y top vacío."""
+    out = {}
+    for code in regs:
+        out[code] = {"period": smogon_stats.latest_period(conn, code),
+                     "top": smogon_stats.top_usage(conn, code, limit=limit)}
+    return out
+
+
+def _regulation_changes_by_reg(conn):
+    """Cambios de Showdown agrupados por regulación de destino (to_reg):
+    {to_reg: {from_reg, moves, items_added, items_removed, learnsets}}."""
+    grouped = {}
+    for r in conn.execute("SELECT * FROM regulation_changes ORDER BY kind, subject, field"):
+        g_ = grouped.setdefault(r["to_reg"], {"from_reg": r["from_reg"], "moves": [],
+                                              "items_added": [], "items_removed": [], "learnsets": 0})
+        if r["kind"] == "move":
+            g_["moves"].append({
+                "move": r["subject"], "label": _CHANGE_LABELS.get(r["field"], r["field"]),
+                "before": _fmt_change_value(r["field"], r["before"]),
+                "after": _fmt_change_value(r["field"], r["after"])})
+        elif r["kind"] == "item":
+            (g_["items_added"] if r["after"] == "legal" else g_["items_removed"]).append(r["subject"])
+        elif r["kind"] == "learnset":
+            g_["learnsets"] += 1
+    return grouped
+
+
 @app.route("/")
 def index():
-    return render_template("index.html")
+    conn = get_db()
+    regs = _regulation_rows(conn)
+    current = regs[-1] if regs else None
+    period = smogon_stats.latest_period(conn)
+    top = smogon_stats.top_usage(conn, period["regulation"], limit=10) if period else []
+
+    win_ids = [r["id"] for r in conn.execute(
+        "SELECT id FROM teams WHERE placement IN (%s) ORDER BY id DESC LIMIT 6"
+        % ",".join("?" * len(_WIN_PLACEMENTS)), _WIN_PLACEMENTS)]
+    winners = {t["id"]: t for t in _load_teams(conn, team_ids=win_ids)}
+    winners = [winners[i] for i in win_ids if i in winners]
+
+    # Cambios de balance recientes: movimientos del mod Champions (sin los de
+    # solo-PP) y cambios entre regulaciones según Showdown.
+    balance = []
+    for rows in _load_move_changes(conn).values():
+        if not all(c["field"] == "pp" for c in rows):
+            balance.extend(rows)
+    balance.sort(key=lambda c: (c["move"], c["field"]))
+    reg_changes = _regulation_changes_by_reg(conn)
+    latest_rc = reg_changes.get(current["code"]) if current else None
+
+    return render_template(
+        "index.html", current=current, usage_period=period, top=top, winners=winners,
+        balance=balance[:6], balance_total=len(balance), latest_rc=latest_rc,
+        usage_is_fallback=bool(period and current and period["regulation"] != current["code"]),
+    )
+
+
+@app.route("/regulaciones")
+def regulaciones():
+    conn = get_db()
+    regs = _regulation_rows(conn)
+    usage = _usage_for_regulations(conn, [r["code"] for r in regs])
+    changes = _regulation_changes_by_reg(conn)
+    for r in regs:
+        r["usage"] = usage[r["code"]]
+        r["changes"] = changes.get(r["code"])
+    return render_template("regulaciones.html", regs=regs, current_code=regs[-1]["code"] if regs else None)
+
+
+@app.route("/robots.txt")
+def robots_txt():
+    lines = ["User-agent: *", "Disallow: /mis-equipos", "Disallow: /sets-input", "Disallow: /database",
+             "Disallow: /login", "Disallow: /api/", "Disallow: /calculadora/",
+             f"Sitemap: {request.url_root}sitemap.xml", ""]
+    return app.response_class("\n".join(lines), mimetype="text/plain")
+
+
+@app.route("/sitemap.xml")
+def sitemap_xml():
+    conn = get_db()
+    paths = ["/", "/pokedex", "/moves-list", "/objetos", "/equipos", "/velocidad", "/matchups",
+             "/history", "/regulaciones", "/calculadora"]
+    for table, prefix in (("pokemon", "pokemon"), ("moves", "move"), ("abilities", "ability"),
+                          ("types", "type")):
+        sql = f"SELECT name FROM {table} m"
+        if table == "moves":
+            sql += " WHERE " + _LEARNABLE_MOVE_SQL
+        paths += [f"/{prefix}/{r['name']}" for r in conn.execute(sql + " ORDER BY name")]
+    paths += [f"/equipos/{r['id']}" for r in conn.execute("SELECT id FROM teams ORDER BY id")]
+    base = request.url_root.rstrip("/")
+    body = "".join(f"<url><loc>{base}{p}</loc></url>\n" for p in paths)
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + body + "</urlset>\n")
+    return app.response_class(xml, mimetype="application/xml")
+
+
+@app.errorhandler(404)
+def not_found(_e):
+    return render_template("error.html", code=404, title="Page not found",
+                           message="That page does not exist (or the Pokémon fled)."), 404
+
+
+@app.errorhandler(500)
+def server_error(_e):
+    return render_template("error.html", code=500, title="Something went wrong",
+                           message="The server hit an unexpected error. Try again in a moment."), 500
 
 
 @app.route("/buscar")
@@ -3141,8 +3342,25 @@ def velocidad():
     conn = get_db()
     natures = sorted(damage_calc.NATURES.keys())
     rows = _run_speed_comparator(conn, request.args) if request.args else []
+    # Velocidades reales del meta: repartos más usados (Smogon) por regulación
+    # con datos; el JS de la plantilla aplica Scarf / Tailwind / Trick Room.
+    tiers = {}
+    for r in conn.execute(
+            """SELECT DISTINCT regulation FROM smogon_formats
+               WHERE best_of = 1 AND cutoff = ? AND regulation IS NOT NULL
+               ORDER BY regulation""", (smogon_stats.DEFAULT_CUTOFF,)):
+        period = smogon_stats._detail_period(conn, r["regulation"], 1)
+        if not period:
+            continue
+        tiers[r["regulation"]] = {
+            "month": period["month"],
+            "rows": [{k: v for k, v in t.items() if k in (
+                "name", "usage_pct", "spread", "spread_pct", "nature", "speed_sp", "speed", "base_speed")}
+                for t in smogon_stats.speed_tiers(conn, r["regulation"], top_pokemon=24)],
+        }
     return render_template(
-        "velocidad.html", natures=natures, args=request.args, rows=rows, slots=range(1, 7)
+        "velocidad.html", natures=natures, args=request.args, rows=rows, slots=range(1, 7),
+        tiers=tiers, tier_default=max(tiers) if tiers else None,
     )
 
 
@@ -3494,9 +3712,37 @@ def objetos():
     )
 
 
+POKEDEX_PAGE_SIZE = 48
+_POKEDEX_STATS = ("hp", "atk", "def", "spa", "spd", "spe")
+_POKEDEX_STAT_COLS = {"hp": "hp", "atk": "attack", "def": "defense", "spa": "special_attack",
+                      "spd": "special_defense", "spe": "speed"}
+
+
+def _page_numbers(page, pages, window=2):
+    """Páginas a mostrar en la paginación: 1, ventana alrededor de la actual y
+    la última; None marca un hueco ('...')."""
+    wanted = sorted({1, pages} | set(range(max(1, page - window), min(pages, page + window) + 1)))
+    out, prev = [], 0
+    for n in wanted:
+        if n - prev > 1:
+            out.append(None)
+        out.append(n)
+        prev = n
+    return out
+
+
+def _clean_args(args, drop=("page",)):
+    """Argumentos de la URL no vacíos (sin `page`), para reconstruir enlaces."""
+    return {k: v for k, v in args.items() if v and k not in drop}
+
+
 @app.route("/pokedex")
 def pokedex():
+    """Pokédex con filtros y orden en el servidor (la lista completa pesaba
+    ~580 KB): nombre, tipo, resistencia, movimientos que aprende, stats
+    mínimas; 48 por página."""
     conn = get_db()
+    args = request.args
 
     # "champions" (metavgc.com) y "replica" (Victory Road) son equipos de
     # torneo reales con team_id; "championsvgc2026" son estadísticas de uso
@@ -3524,34 +3770,75 @@ def pokedex():
            ORDER BY p.id"""
     ).fetchall()
 
-    pokemon = []
-    for r in rows:
-        d = dict(r)
-        d["usage_pct"] = usage_map.get(r["id"], 0.0)
-        d["bst"] = (r["hp"] or 0) + (r["attack"] or 0) + (r["defense"] or 0) + \
-                   (r["special_attack"] or 0) + (r["special_defense"] or 0) + (r["speed"] or 0)
-        pokemon.append(d)
-
-    pokemon.sort(key=lambda p: (-p["usage_pct"], p["name"]))
-
     all_types = [r["name"] for r in conn.execute("SELECT name FROM types WHERE name != 'stellar' ORDER BY name")]
 
-    # Move-learn filter: inverted index {move_id: [pokemon_id, ...]}
-    move_poke: dict = {}
-    for r in conn.execute("SELECT move_id, pokemon_id FROM pokemon_moves").fetchall():
-        move_poke.setdefault(r["move_id"], []).append(r["pokemon_id"])
+    # Filtros
+    q = args.get("q", "").strip().lower().replace(" ", "-")
+    type_f = args.get("type", "")
+    resist_f = args.get("resist", "")
+    move_slugs = [args.get(f"m{i}", "").strip().lower().replace(" ", "-") for i in range(1, 5)]
+    move_slugs = [m for m in move_slugs if m]
+    min_stats = {k: _int_arg(args, f"min_{k}", 0, 0, 255) for k in _POKEDEX_STATS}
 
-    move_id_map = {
-        r["name"]: r["id"]
-        for r in conn.execute("SELECT id, name FROM moves").fetchall()
+    learn_ids = None
+    for slug in move_slugs:
+        ids = {r["pokemon_id"] for r in conn.execute(
+            "SELECT pm.pokemon_id FROM pokemon_moves pm JOIN moves m ON m.id = pm.move_id WHERE m.name = ?",
+            (slug,))}
+        learn_ids = ids if learn_ids is None else learn_ids & ids
+
+    eff = {}
+    if resist_f:
+        for r in conn.execute(
+            """SELECT a.name AS atk, d.name AS dfn, te.multiplier FROM type_effectiveness te
+               JOIN types a ON a.id = te.attacking_type_id JOIN types d ON d.id = te.defending_type_id
+               WHERE a.name = ?""", (resist_f,)):
+            eff[r["dfn"]] = r["multiplier"]
+
+    pokemon = []
+    for r in rows:
+        types = r["types"].split("/") if r["types"] else []
+        if q and q not in r["name"]:
+            continue
+        if type_f and type_f not in types:
+            continue
+        if resist_f:
+            mult = 1.0
+            for t in types:
+                mult *= eff.get(t, 1.0)
+            if mult >= 1:
+                continue
+        if learn_ids is not None and r["id"] not in learn_ids:
+            continue
+        if any(v and (r[_POKEDEX_STAT_COLS[k]] or 0) < v for k, v in min_stats.items()):
+            continue
+        d = dict(r)
+        d["usage_pct"] = usage_map.get(r["id"], 0.0)
+        d["bst"] = sum((r[c] or 0) for c in _POKEDEX_STAT_COLS.values())
+        pokemon.append(d)
+
+    sort = args.get("sort", "usage")
+    sort_keys = {
+        "name": lambda p: p["name"], "id": lambda p: p["id"], "bst": lambda p: -p["bst"],
+        "usage": lambda p: (-p["usage_pct"], p["name"]),
+        **{k: (lambda c: lambda p: -(p[c] or 0))(c) for k, c in _POKEDEX_STAT_COLS.items()},
     }
+    if sort not in sort_keys:
+        sort = "usage"
+    pokemon.sort(key=sort_keys[sort])
+
+    total = len(pokemon)
+    pages = max(1, -(-total // POKEDEX_PAGE_SIZE))
+    page = _int_arg(args, "page", 1, 1, pages)
+    start = (page - 1) * POKEDEX_PAGE_SIZE
 
     return render_template(
         "pokedex.html",
-        pokemon=pokemon,
-        all_types=all_types,
-        move_poke=move_poke,
-        move_id_map=move_id_map,
+        pokemon=pokemon[start:start + POKEDEX_PAGE_SIZE],
+        total=total, page=page, pages=pages, page_numbers=_page_numbers(page, pages),
+        all_types=all_types, qargs=_clean_args(args), sort=sort, q=args.get("q", ""),
+        type_f=type_f, resist_f=resist_f, min_stats=min_stats,
+        move_values=[args.get(f"m{i}", "") for i in range(1, 5)],
     )
 
 
@@ -3562,6 +3849,78 @@ def _mega_display_to_slug(name):
         suffix = words.pop().lower()
         return "-".join(w.lower() for w in words) + f"-mega-{suffix}"
     return "-".join(w.lower() for w in words) + "-mega"
+
+
+_CHART_COLORS = ["#e53935", "#1e88e5", "#43a047", "#fb8c00", "#8e24aa",
+                 "#00acc1", "#6d4c41", "#d81b60", "#7cb342", "#5c6bc0"]
+
+
+def _usage_trend_chart(conn, per_reg=5, max_series=10):
+    """Datos para el gráfico SVG de uso mes a mes (Smogon, ladder bo1 >=1760)
+    de los pokémon más usados de cada regulación. Devuelve None sin datos.
+    El eje X son los periodos (mes, regulación): un mes con cambio de
+    regulación ocupa dos posiciones. Las coordenadas ya vienen calculadas."""
+    periods = [dict(r) for r in conn.execute(
+        """SELECT month, regulation FROM smogon_formats
+           WHERE best_of = 1 AND cutoff = ? AND regulation IS NOT NULL
+           ORDER BY month, regulation""", (smogon_stats.DEFAULT_CUTOFF,))]
+    if not periods:
+        return None
+    regs = sorted({p_["regulation"] for p_ in periods})
+    chosen, seen = [], set()
+    for code in regs:
+        for row in smogon_stats.top_usage(conn, code, limit=per_reg):
+            if row["pokemon_id"] not in seen and len(chosen) < max_series:
+                seen.add(row["pokemon_id"])
+                chosen.append(row)
+    W, H, ml, mr, mt, mb = 900, 380, 44, 16, 20, 64
+    n = len(periods)
+    xs = [ml + (W - ml - mr) * (i / (n - 1) if n > 1 else 0.5) for i in range(n)]
+    index = {(p_["month"], p_["regulation"]): i for i, p_ in enumerate(periods)}
+    trends = {row["pokemon_id"]: smogon_stats.usage_trend(conn, row["pokemon_id"]) for row in chosen}
+    top_val = max((t["usage_pct"] for tr in trends.values() for t in tr), default=10)
+    ymax = max(10, -(-int(top_val) // 10) * 10)
+
+    def ypos(v):
+        return mt + (H - mt - mb) * (1 - v / ymax)
+
+    series = []
+    for i, row in enumerate(chosen):
+        pts = {index[(t["month"], t["regulation"])]: t for t in trends[row["pokemon_id"]]
+               if (t["month"], t["regulation"]) in index}
+        segments, cur = [], []
+        for k in range(n):
+            if k in pts:
+                cur.append(k)
+            elif cur:
+                segments.append(cur)
+                cur = []
+        if cur:
+            segments.append(cur)
+        series.append({
+            "name": row["name"], "color": _CHART_COLORS[i % len(_CHART_COLORS)],
+            "lines": [" ".join(f"{xs[k]:.1f},{ypos(pts[k]['usage_pct']):.1f}" for k in seg)
+                      for seg in segments],
+            "dots": [{"x": round(xs[k], 1), "y": round(ypos(t["usage_pct"]), 1),
+                      "tip": f"{row['name'].replace('-', ' ').title()} - {periods[k]['month']} "
+                             f"({periods[k]['regulation']}): {t['usage_pct']:.1f}%"}
+                     for k, t in sorted(pts.items())],
+        })
+    # Bandas por regulación y marcas de transición entre ellas.
+    bands = []
+    for code in regs:
+        idx = [i for i, p_ in enumerate(periods) if p_["regulation"] == code]
+        bands.append({"code": code, "x1": round(xs[idx[0]], 1), "x2": round(xs[idx[-1]], 1)})
+    boundaries = []
+    for a_, b_ in zip(bands, bands[1:]):
+        boundaries.append(round((a_["x2"] + b_["x1"]) / 2, 1))
+    return {
+        "width": W, "height": H, "left": ml, "right": W - mr, "top": mt, "bottom": H - mb,
+        "xticks": [{"x": round(xs[i], 1), "label": p_["month"], "reg": p_["regulation"]}
+                   for i, p_ in enumerate(periods)],
+        "yticks": [{"y": round(ypos(v), 1), "label": f"{v}%"} for v in range(0, ymax + 1, max(5, ymax // 5))],
+        "series": series, "bands": bands, "boundaries": boundaries,
+    }
 
 
 @app.route("/history")
@@ -3609,23 +3968,40 @@ def history():
         "history.html", winners=winners, regulations=regulations,
         balance_changes=balance_changes, pp_only_changes=pp_only_changes,
         balance_move_count=len({c["move"] for c in balance_changes}),
+        trend_chart=_usage_trend_chart(conn),
         reg_changes=_load_regulation_changes(conn),
     )
 
 
+MOVES_PAGE_SIZE = 100
+
+
 @app.route("/moves-list")
 def moves_list():
+    """Lista de movimientos paginada en el servidor (300 KB en una sola
+    página): filtro por nombre, 100 por página."""
     conn = get_db()
-    rows = conn.execute(
-        """SELECT m.id, m.name, t.name AS type_name, m.damage_class,
-                  m.power, m.accuracy, m.pp, m.priority,
-                  m.short_effect, m.effect
-           FROM moves m
-           LEFT JOIN types t ON t.id = m.type_id
-           WHERE """ + _LEARNABLE_MOVE_SQL + """
-           ORDER BY m.name"""
-    ).fetchall()
-    return render_template("moves_list.html", moves=rows)
+    q = request.args.get("q", "").strip().lower().replace(" ", "-")
+    sql = """SELECT m.id, m.name, t.name AS type_name, m.damage_class,
+                    m.power, m.accuracy, m.pp, m.priority,
+                    m.short_effect, m.effect
+             FROM moves m
+             LEFT JOIN types t ON t.id = m.type_id
+             WHERE """ + _LEARNABLE_MOVE_SQL
+    params = []
+    if q:
+        sql += " AND m.name LIKE ?"
+        params.append(f"%{q}%")
+    rows = conn.execute(sql + " ORDER BY m.name", params).fetchall()
+    total = len(rows)
+    pages = max(1, -(-total // MOVES_PAGE_SIZE))
+    page = _int_arg(request.args, "page", 1, 1, pages)
+    start = (page - 1) * MOVES_PAGE_SIZE
+    return render_template(
+        "moves_list.html", moves=rows[start:start + MOVES_PAGE_SIZE], total=total, page=page,
+        pages=pages, page_numbers=_page_numbers(page, pages), q=request.args.get("q", ""),
+        qargs=_clean_args(request.args),
+    )
 
 
 def main():
