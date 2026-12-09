@@ -1120,5 +1120,753 @@
    16,
    19
   ]
+ },
+ {
+  "name": "Multiscale full HP",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "dragonite",
+   "name": "Dragonite",
+   "ability_app": "multiscale",
+   "ability": "Multiscale"
+  },
+  "expected": [
+   58,
+   70
+  ]
+ },
+ {
+  "name": "Multiscale at 50% HP (no halving)",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "dragonite",
+   "name": "Dragonite",
+   "ability_app": "multiscale",
+   "ability": "Multiscale",
+   "hp_pct": 50
+  },
+  "expected": [
+   116,
+   140
+  ]
+ },
+ {
+  "name": "Parental Bond child skips Multiscale",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp",
+   "ability_app": "parental-bond",
+   "ability": "Parental Bond"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "dragonite",
+   "name": "Dragonite",
+   "ability_app": "multiscale",
+   "ability": "Multiscale"
+  },
+  "expected": [
+   88,
+   106
+  ]
+ },
+ {
+  "name": "Bullet Seed default hits (3)",
+  "atk": {
+   "app": "abomasnow",
+   "name": "Abomasnow"
+  },
+  "move": "Bullet Seed",
+  "move_app": "bullet-seed",
+  "def": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "expected": [
+   45,
+   54
+  ]
+ },
+ {
+  "name": "Bullet Seed 5 hits",
+  "atk": {
+   "app": "abomasnow",
+   "name": "Abomasnow"
+  },
+  "move": "Bullet Seed",
+  "move_app": "bullet-seed",
+  "def": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "hits": 5,
+  "expected": [
+   75,
+   90
+  ]
+ },
+ {
+  "name": "Bullet Seed 2 hits",
+  "atk": {
+   "app": "abomasnow",
+   "name": "Abomasnow"
+  },
+  "move": "Bullet Seed",
+  "move_app": "bullet-seed",
+  "def": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "hits": 2,
+  "expected": [
+   30,
+   36
+  ]
+ },
+ {
+  "name": "Bullet Seed Skill Link default (5)",
+  "atk": {
+   "app": "abomasnow",
+   "name": "Abomasnow",
+   "ability_app": "skill-link",
+   "ability": "Skill Link"
+  },
+  "move": "Bullet Seed",
+  "move_app": "bullet-seed",
+  "def": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "expected": [
+   75,
+   90
+  ]
+ },
+ {
+  "name": "Dual Wingbeat 2 hits",
+  "atk": {
+   "app": "dragonite",
+   "name": "Dragonite"
+  },
+  "move": "Dual Wingbeat",
+  "move_app": "dual-wingbeat",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   66,
+   78
+  ]
+ },
+ {
+  "name": "Dual Wingbeat vs Multiscale (first hit only)",
+  "atk": {
+   "app": "corviknight",
+   "name": "Corviknight"
+  },
+  "move": "Dual Wingbeat",
+  "move_app": "dual-wingbeat",
+  "def": {
+   "app": "dragonite",
+   "name": "Dragonite",
+   "ability_app": "multiscale",
+   "ability": "Multiscale"
+  },
+  "expected": [
+   33,
+   40
+  ]
+ },
+ {
+  "name": "Surging Strikes always crits (3 hits)",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Surging Strikes",
+  "move_app": "surging-strikes",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   126,
+   150
+  ]
+ },
+ {
+  "name": "Triple Axel 3 hits",
+  "atk": {
+   "app": "weavile",
+   "name": "Weavile"
+  },
+  "move": "Triple Axel",
+  "move_app": "triple-axel",
+  "def": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "expected": [
+   340,
+   412
+  ]
+ },
+ {
+  "name": "Triple Axel 2 hits",
+  "atk": {
+   "app": "weavile",
+   "name": "Weavile"
+  },
+  "move": "Triple Axel",
+  "move_app": "triple-axel",
+  "def": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "hits": 2,
+  "expected": [
+   172,
+   208
+  ]
+ },
+ {
+  "name": "Population Bomb 10 hits Technician",
+  "atk": {
+   "app": "maushold",
+   "name": "Maushold",
+   "ability_app": "technician",
+   "ability": "Technician"
+  },
+  "move": "Population Bomb",
+  "move_app": "population-bomb",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   160,
+   190
+  ]
+ },
+ {
+  "name": "Population Bomb 4 hits",
+  "atk": {
+   "app": "maushold",
+   "name": "Maushold"
+  },
+  "move": "Population Bomb",
+  "move_app": "population-bomb",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "hits": 4,
+  "expected": [
+   40,
+   52
+  ]
+ },
+ {
+  "name": "Sword of Ruin field vs physical",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "ruin": {
+   "sword": true
+  },
+  "expected": [
+   84,
+   99
+  ]
+ },
+ {
+  "name": "Sword of Ruin does not affect special",
+  "atk": {
+   "app": "hydreigon",
+   "name": "Hydreigon"
+  },
+  "move": "Dark Pulse",
+  "move_app": "dark-pulse",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "ruin": {
+   "sword": true
+  },
+  "expected": [
+   30,
+   36
+  ]
+ },
+ {
+  "name": "Sword of Ruin attacker ability",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp",
+   "ability_app": "sword-of-ruin",
+   "ability": "Sword of Ruin"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   84,
+   99
+  ]
+ },
+ {
+  "name": "Sword of Ruin field ignored by Sword holder",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar",
+   "ability_app": "sword-of-ruin",
+   "ability": "Sword of Ruin"
+  },
+  "ruin": {
+   "sword": true
+  },
+  "expected": [
+   63,
+   75
+  ]
+ },
+ {
+  "name": "Beads of Ruin field vs special",
+  "atk": {
+   "app": "hydreigon",
+   "name": "Hydreigon"
+  },
+  "move": "Dark Pulse",
+  "move_app": "dark-pulse",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "ruin": {
+   "beads": true
+  },
+  "expected": [
+   40,
+   48
+  ]
+ },
+ {
+  "name": "Beads of Ruin attacker ability",
+  "atk": {
+   "app": "hydreigon",
+   "name": "Hydreigon",
+   "ability_app": "beads-of-ruin",
+   "ability": "Beads of Ruin"
+  },
+  "move": "Dark Pulse",
+  "move_app": "dark-pulse",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   40,
+   48
+  ]
+ },
+ {
+  "name": "Tablets of Ruin defender ability vs physical",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar",
+   "ability_app": "tablets-of-ruin",
+   "ability": "Tablets of Ruin"
+  },
+  "expected": [
+   46,
+   55
+  ]
+ },
+ {
+  "name": "Tablets of Ruin field vs physical",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "ruin": {
+   "tablets": true
+  },
+  "expected": [
+   46,
+   55
+  ]
+ },
+ {
+  "name": "Vessel of Ruin field vs special",
+  "atk": {
+   "app": "hydreigon",
+   "name": "Hydreigon"
+  },
+  "move": "Dark Pulse",
+  "move_app": "dark-pulse",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "ruin": {
+   "vessel": true
+  },
+  "expected": [
+   22,
+   27
+  ]
+ },
+ {
+  "name": "Vessel of Ruin defender ability vs special",
+  "atk": {
+   "app": "hydreigon",
+   "name": "Hydreigon"
+  },
+  "move": "Dark Pulse",
+  "move_app": "dark-pulse",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar",
+   "ability_app": "vessel-of-ruin",
+   "ability": "Vessel of Ruin"
+  },
+  "expected": [
+   22,
+   27
+  ]
+ },
+ {
+  "name": "Vessel of Ruin ignored by Vessel attacker",
+  "atk": {
+   "app": "hydreigon",
+   "name": "Hydreigon",
+   "ability_app": "vessel-of-ruin",
+   "ability": "Vessel of Ruin"
+  },
+  "move": "Dark Pulse",
+  "move_app": "dark-pulse",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "ruin": {
+   "vessel": true
+  },
+  "expected": [
+   30,
+   36
+  ]
+ },
+ {
+  "name": "Battery boosts special",
+  "atk": {
+   "app": "hydreigon",
+   "name": "Hydreigon"
+  },
+  "move": "Dark Pulse",
+  "move_app": "dark-pulse",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "battery": true,
+  "expected": [
+   39,
+   46
+  ]
+ },
+ {
+  "name": "Battery ignores physical",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "battery": true,
+  "expected": [
+   63,
+   75
+  ]
+ },
+ {
+  "name": "Power Spot physical",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "power_spot": true,
+  "expected": [
+   81,
+   96
+  ]
+ },
+ {
+  "name": "Power Spot special",
+  "atk": {
+   "app": "hydreigon",
+   "name": "Hydreigon"
+  },
+  "move": "Dark Pulse",
+  "move_app": "dark-pulse",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "power_spot": true,
+  "expected": [
+   39,
+   46
+  ]
+ },
+ {
+  "name": "Battery + Power Spot chain",
+  "atk": {
+   "app": "hydreigon",
+   "name": "Hydreigon"
+  },
+  "move": "Dark Pulse",
+  "move_app": "dark-pulse",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "battery": true,
+  "power_spot": true,
+  "expected": [
+   51,
+   60
+  ]
+ },
+ {
+  "name": "Steely Spirit ally on Steel move",
+  "atk": {
+   "app": "kingambit",
+   "name": "Kingambit"
+  },
+  "move": "Iron Head",
+  "move_app": "iron-head",
+  "def": {
+   "app": "hydreigon",
+   "name": "Hydreigon"
+  },
+  "steely_spirit": true,
+  "expected": [
+   96,
+   114
+  ]
+ },
+ {
+  "name": "Flower Gift ally in sun (physical)",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "weather": "Sun",
+  "flower_gift_atk": true,
+  "expected": [
+   93,
+   111
+  ]
+ },
+ {
+  "name": "Flower Gift ally in sun (defender SpD)",
+  "atk": {
+   "app": "hydreigon",
+   "name": "Hydreigon"
+  },
+  "move": "Dark Pulse",
+  "move_app": "dark-pulse",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "weather": "Sun",
+  "flower_gift_def": true,
+  "expected": [
+   20,
+   24
+  ]
+ },
+ {
+  "name": "Flower Gift ally without sun",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "flower_gift_atk": true,
+  "expected": [
+   63,
+   75
+  ]
+ },
+ {
+  "name": "Intimidate lowers Atk",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar",
+   "ability_app": "intimidate",
+   "ability": "Intimidate",
+   "ability_on": true
+  },
+  "expected": [
+   42,
+   51
+  ]
+ },
+ {
+  "name": "Intimidate blocked by Clear Amulet",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp",
+   "item_app": "clear-amulet",
+   "item": "Clear Amulet"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar",
+   "ability_app": "intimidate",
+   "ability": "Intimidate",
+   "ability_on": true
+  },
+  "expected": [
+   63,
+   75
+  ]
+ },
+ {
+  "name": "Intimidate blocked by Hyper Cutter",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp",
+   "ability_app": "hyper-cutter",
+   "ability": "Hyper Cutter"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar",
+   "ability_app": "intimidate",
+   "ability": "Intimidate",
+   "ability_on": true
+  },
+  "expected": [
+   63,
+   75
+  ]
+ },
+ {
+  "name": "Intimidate vs Defiant raises Atk",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp",
+   "ability_app": "defiant",
+   "ability": "Defiant"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar",
+   "ability_app": "intimidate",
+   "ability": "Intimidate",
+   "ability_on": true
+  },
+  "expected": [
+   93,
+   111
+  ]
+ },
+ {
+  "name": "Intimidate does not affect special",
+  "atk": {
+   "app": "hydreigon",
+   "name": "Hydreigon"
+  },
+  "move": "Dark Pulse",
+  "move_app": "dark-pulse",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar",
+   "ability_app": "intimidate",
+   "ability": "Intimidate",
+   "ability_on": true
+  },
+  "expected": [
+   30,
+   36
+  ]
  }
 ]

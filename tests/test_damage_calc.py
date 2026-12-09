@@ -22,6 +22,21 @@ def _query(cs):
             q[f"{side}_ability"] = s["ability_app"]
         if s.get("item_app"):
             q[f"{side}_item"] = s["item_app"]
+    for side, other in (("atk", "def"), ("def", "atk")):
+        if cs[side].get("hp_pct"):
+            q[f"{side}_hp_pct"] = cs[side]["hp_pct"]
+        # La web auto-marca "intimidated" cuando el rival tiene Intimidate activa.
+        if cs[other].get("ability_app") == "intimidate" and cs[other].get("ability_on"):
+            q[f"{side}_intimidated"] = "1"
+    for k, v in (cs.get("ruin") or {}).items():
+        if v:
+            q[f"ruin_{k}"] = "1"
+    for k in ("battery", "power_spot", "steely_spirit", "flower_gift_atk", "flower_gift_def"):
+        if cs.get(k):
+            q["atk_flower_gift" if k == "flower_gift_atk" else
+              "def_flower_gift" if k == "flower_gift_def" else f"atk_{k}"] = "1"
+    if cs.get("hits"):
+        q["atk_hits1"] = cs["hits"]
     if cs["atk"].get("status") == "brn":
         q["burn_atk"] = "1"
     for k in ("weather", "terrain"):
