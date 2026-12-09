@@ -1181,9 +1181,10 @@ def _set_options_for_pokemon(conn, pokemon_id):
         parsed["label"] = f"{ability_prefix}{summary} ({tr(VGC_FORMAT_LABELS['champions'])})"
         champions_options.append(parsed)
 
-    # Los sets "champions" almacenan los EVs ya en PE (0-32) tal como los
-    # scrapeó populate.py; los sets de otros formatos usan EVs crudos (0-252).
-    for parsed in other_options + user_options:
+    # Los sets de torneo ("champions") y las muestras de Smogon
+    # ("championsvgc2026") ya vienen en PE (0-32); solo los sets propios de
+    # /sets-input guardan los EVs crudos del paste (0-252).
+    for parsed in user_options:
         parsed["evs"] = {key: _ev_to_pe(value) for key, value in parsed["evs"].items()}
 
     # User sets siempre aparecen primero; el resto limitado a 8 en total.

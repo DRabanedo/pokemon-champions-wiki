@@ -90,3 +90,11 @@ def test_calc_sets_never_offer_fake_zero_spread(client, endpoint, name):
         assert has_pe != bool(opt.get("no_spread")), opt["label"]
         if opt.get("spread_source") == "smogon":
             assert "Smogon" in opt["label"] and sum(opt["evs"].values()) <= 66
+
+
+def test_smogon_sample_sets_keep_their_pe(client):
+    """Las muestras de Smogon (championsvgc2026) ya están en PE: no se
+    vuelven a dividir entre 8 (Maushold 32/10/24 salía como 4/1/3)."""
+    data = client.get("/calculadora/sets?pokemon=maushold").get_json()
+    sample = next(o for o in data if "VGC 2026" in o["label"])
+    assert sum(sample["evs"].values()) == 66, sample
