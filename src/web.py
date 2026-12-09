@@ -222,6 +222,38 @@ def _load_move_changes(conn, move_ids=None):
     return grouped
 
 
+def _load_regulation_changes(conn):
+    """Cambios entre la regulación anterior y la actual (tabla regulation_changes,
+    de Showdown): None si no hay datos; si no, dict con from_reg/to_reg, movimientos
+    (con valores formateados), objetos añadidos/retirados y learnsets."""
+    rows = conn.execute("SELECT * FROM regulation_changes ORDER BY kind, subject, field").fetchall()
+    if not rows:
+        return None
+    out = {"from_reg": rows[0]["from_reg"], "to_reg": rows[0]["to_reg"],
+           "moves": [], "items_added": [], "items_removed": [], "learnsets": {}}
+    item_rows = {r["name"]: r for r in conn.execute(
+        "SELECT name, display_name, display_name_es FROM items")}
+    for r in rows:
+        if r["kind"] == "move":
+            out["moves"].append({
+                "move": r["subject"], "field": r["field"],
+                "label": _CHANGE_LABELS.get(r["field"], r["field"]),
+                "before": _fmt_change_value(r["field"], r["before"]),
+                "after": _fmt_change_value(r["field"], r["after"]),
+            })
+        elif r["kind"] == "item":
+            it = item_rows.get(r["subject"])
+            entry = {"slug": r["subject"],
+                     "label": (it and (it["display_name_es"] or it["display_name"])) or r["subject"].replace("-", " "),
+                     "known": it is not None}
+            (out["items_added"] if r["after"] == "legal" else out["items_removed"]).append(entry)
+        elif r["kind"] == "learnset":
+            d = out["learnsets"].setdefault(r["subject"], {"added": [], "removed": []})
+            d[r["field"]] = [m for m in (r["after"] if r["field"] == "added" else r["before"]).split(", ")]
+    out["learnsets"] = sorted(out["learnsets"].items())
+    return out
+
+
 # `moves.target` values (PokeAPI) that hit several targets in doubles
 # (receive the 0.75x spread modifier). Data comes from the DB, not a list.
 _SPREAD_TARGETS = frozenset({"all-opponents", "all-other-pokemon"})
@@ -3545,6 +3577,7 @@ def history():
         "history.html", winners=winners, regulations=regulations,
         balance_changes=balance_changes, pp_only_changes=pp_only_changes,
         balance_move_count=len({c["move"] for c in balance_changes}),
+        reg_changes=_load_regulation_changes(conn),
     )
 
 

@@ -64,6 +64,12 @@ regla — anotadas aquí para no repetir el error:
   PokeAPI deja sin ninguna (Megas nuevas de Champions). Nombres de Pokémon
   que no casan con el id de Showdown → `SPECIES_ID_REMAPS` en
   `populate_showdown.py`.
+- **Showdown viene de GitHub, no de npm.** `SHOWDOWN_SHA` en `populate_showdown.py`
+  fija el commit; se descarga/compila solo en `tools/showdown/vendor/` (gitignored).
+  Para subir de versión: cambiar el SHA y re-correr el pipeline. El mod vigente
+  sale del formato `[Gen 9 Champions] VGC 2026 Reg M-?` más alto de
+  `formats.ts` (hoy M-D = `champions`; M-B = `championsregmb`). Las diferencias
+  entre regulaciones van a `regulation_changes` (se muestra en `/history`).
 - **Nunca un whitelist hardcodeado en `web.py` que duplique una tabla.**
   Pasó dos veces (`COMPETITIVE_POKEMON`, `CHAMPIONS_ITEMS`): alguien filtró
   resultados de búsqueda contra un `frozenset` escrito a mano en vez de
