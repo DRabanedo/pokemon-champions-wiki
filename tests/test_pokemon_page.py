@@ -35,3 +35,15 @@ def test_team_page_has_export_button(client, conn):
     html = client.get(f"/equipos/{team_id}").get_data(as_text=True)
     assert "Copy team for Showdown" in html
     assert "Ability:" in html          # el paste va incrustado en data-showdown-copy
+
+
+def test_sets_are_capped_until_show_all(client):
+    """Los pokémon muy usados (100+ sets) pintan solo los primeros; ?sets=all
+    los pinta todos."""
+    from src.web import POKEMON_SETS_INITIAL
+    short = client.get("/pokemon/incineroar").get_data(as_text=True)
+    full = client.get("/pokemon/incineroar?sets=all").get_data(as_text=True)
+    marker = 'class="col-lg-6 mb-3"'
+    assert short.count(marker) == POKEMON_SETS_INITIAL
+    assert full.count(marker) > POKEMON_SETS_INITIAL
+    assert "sets=all" in short and "sets=all" not in full

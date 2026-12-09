@@ -2913,6 +2913,12 @@ def _tournament_teammates(conn, pokemon_id, limit=8):
              "pct": round(100 * r["teams"] / total, 1)} for r in rows], total
 
 
+# Sets que se pintan de entrada en /pokemon/<name> (ya vienen ordenados por
+# uso); el resto con ?sets=all. Los más usados tienen 100+ sets y la página
+# pasaba de 250 KB de HTML con ~400 tarjetas.
+POKEMON_SETS_INITIAL = 12
+
+
 @app.route("/pokemon/<name>")
 def pokemon_detail(name):
     conn = get_db()
@@ -3017,7 +3023,9 @@ def pokemon_detail(name):
         moves=moves,
         evolves_from=evolves_from,
         evolves_to=evolves_to,
-        competitive_sets=competitive_sets,
+        competitive_sets=(competitive_sets if request.args.get("sets") == "all"
+                          else competitive_sets[:POKEMON_SETS_INITIAL]),
+        sets_total=len(competitive_sets),
         stats=stats,
         smogon=_smogon_panel(conn, pokemon["id"], request.args.get("reg", "").strip().upper() or None),
         tournament_teammates=tournament_teammates,

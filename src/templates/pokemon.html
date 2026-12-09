@@ -215,8 +215,8 @@
 </div>
 
 {% if competitive_sets %}
-<div class="mb-4">
-  <h5>{{ _("Competitive sets") }}</h5>
+<div class="mb-4" id="sets">
+  <h5>{{ _("Competitive sets") }} <span class="text-muted small">({{ sets_total }})</span></h5>
   <div class="row">
     {% for s in competitive_sets %}
     <div class="col-lg-6 mb-3">
@@ -241,6 +241,11 @@
     </div>
     {% endfor %}
   </div>
+  {% if sets_total > competitive_sets|length %}
+  <a href="{{ url_for('pokemon_detail', name=pokemon.name, sets='all') }}#sets" class="btn btn-outline-secondary btn-sm">
+    {{ _("Show all %(n)s sets", n=sets_total) }}</a>
+  <span class="text-muted small ms-2">{{ _("Showing the %(n)s most used.", n=competitive_sets|length) }}</span>
+  {% endif %}
 </div>
 {% endif %}
 {% endblock %}
