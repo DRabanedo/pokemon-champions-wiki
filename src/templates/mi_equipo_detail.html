@@ -6,6 +6,7 @@
 <div class="d-flex justify-content-between align-items-center mb-2">
   <h1 class="h3 mb-0">{{ team.name }}</h1>
   <div class="d-flex gap-2">
+    {% if team.paste %}<button type="button" class="btn btn-sm btn-outline-primary" data-showdown-copy="{{ team.paste }}">Copy for Showdown</button>{% endif %}
     <a href="{{ url_for('mi_equipo_editar', team_id=team.id) }}" class="btn btn-outline-secondary">Edit</a>
     <form method="post" action="{{ url_for('mi_equipo_eliminar', team_id=team.id) }}" onsubmit="return confirm('Delete this team?');">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -325,6 +326,7 @@
 {% endblock %}
 
 {% block scripts %}
+{% include "_showdown_export.html" %}
 <script>
 (function () {
   for (var ri = 1; ri <= 6; ri++) {

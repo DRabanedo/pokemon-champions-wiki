@@ -6,7 +6,7 @@ import re
 
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, url_for
 
-from . import auth, damage_calc, db, user_db
+from . import auth, damage_calc, db, showdown_paste, stats as smogon_stats, user_db
 from .auth import login_required
 
 app = Flask(__name__)
@@ -519,6 +519,66 @@ def _build_set(row, set_name_override=None, team_ids=None, mega_ability=None):
     }
 
 
+def _to_pe(values):
+    """Reparto -> Puntos de Esfuerzo (0-32). Los sets importados de un paste
+    guardan EVs crudos (hasta 252); si algún valor supera MAX_PE se asume que
+    son EVs y se convierten."""
+    if not isinstance(values, dict):
+        return {}
+    clean = {k: int(v) for k, v in values.items() if isinstance(v, (int, float)) and v}
+    if any(v > MAX_PE for v in clean.values()):
+        clean = {k: _ev_to_pe(v) for k, v in clean.items()}
+    return {k: v for k, v in clean.items() if v}
+
+
+def _set_export_fields(row):
+    """Primera opción de cada campo de un set de BD (fila de competitive_sets
+    o user_sets) en el formato de `showdown_paste.format_set`."""
+    def load(key):
+        try:
+            return json.loads(row[key]) if row[key] else None
+        except (TypeError, ValueError):
+            return None
+
+    evs = load("evs")
+    if isinstance(evs, list):
+        evs = evs[0] if evs else {}
+    first = lambda v: (_as_options(v) or [""])[0]
+    return {
+        "item": first(load("item")),
+        "ability": first(load("ability")),
+        "nature": first(load("nature")),
+        "pe": _to_pe(evs),
+        "moves": [first(slot) for slot in (load("moves") or []) if first(slot)],
+        "tera": first(load("teratypes")) or None,
+    }
+
+
+def _set_calc_url(pokemon_slug, fields, side="atk"):
+    """Enlace a /calculadora con el set cargado en un lado (atk|def), con los
+    parámetros documentados: <side>=<slug>, <side>_item/_ability/_nature,
+    <side>_pe_<stat> y <side>_move1..4. Aquí se usa el slug completo (las
+    Megas se calculan como Mega, a diferencia del export a Showdown)."""
+    params = {side: pokemon_slug}
+    for key in ("item", "ability", "nature"):
+        if fields.get(key):
+            params[f"{side}_{key}"] = fields[key]
+    for stat, value in (fields.get("pe") or {}).items():
+        params[f"{side}_pe_{stat}"] = value
+    for i, move in enumerate((fields.get("moves") or [])[:4], 1):
+        params[f"{side}_move{i}"] = move
+    return url_for("calculadora", **params)
+
+
+def _attach_export(built, pokemon_slug, row=None, fields=None):
+    """Añade a un set de `_build_set` su paste de Showdown y su enlace a la
+    calculadora (`paste`, `calc_url`). Devuelve el mismo dict."""
+    fields = fields or _set_export_fields(row)
+    built["paste"] = showdown_paste.format_set(pokemon_slug, **fields)
+    built["calc_url"] = _set_calc_url(pokemon_slug, fields)
+    return built
+
+
 def _sets_for_pokemon(conn, pokemon_id):
     """Sets de un pokémon: los de pokedex.db más los manuales de user.db
     (`user_sets`, que se presentan con format='user' como siempre)."""
@@ -538,6 +598,8 @@ def _load_competitive_sets(conn, pokemon_id):
     # así los sets de Pokémon Champions se muestran antes que los de respaldo.
     rows = _sets_for_pokemon(conn, pokemon_id)
     mega_ability = _mega_ability_name(conn, pokemon_id)
+    slug_row = conn.execute("SELECT name FROM pokemon WHERE id = ?", (pokemon_id,)).fetchone()
+    slug = slug_row["name"] if slug_row else ""
 
     # Los sets de "champions" vienen de equipos de torneo individuales y se
     # repiten mucho (el mismo build aparece en decenas de equipos). Se
@@ -570,11 +632,12 @@ def _load_competitive_sets(conn, pokemon_id):
     for key in grouped_order:
         entry = grouped[key]
         built = _build_set(entry["row"], team_ids=entry["team_ids"], mega_ability=mega_ability)
+        _attach_export(built, slug, entry["row"])
         variant = built["variants"][0] if built["variants"] else {"nature": None, "evs": ""}
         built["set_name"] = _set_summary_label(built["item_options"], variant["nature"], variant["evs"])
         sets.append(built)
     for row in other_rows:
-        sets.append(_build_set(row, mega_ability=mega_ability))
+        sets.append(_attach_export(_build_set(row, mega_ability=mega_ability), slug, row))
     return sets
 
 
@@ -1366,11 +1429,16 @@ def _load_my_team(conn, team_id):
     ).fetchall()
 
     members = []
+    export_members = []
     for row in rows:
         pokemon = conn.execute("SELECT * FROM pokemon WHERE id = ?", (row["pokemon_id"],)).fetchone()
         evs = _normalize_spread(json.loads(row["evs"]), 0)
         ivs = _normalize_spread(json.loads(row["ivs"]), 31)
         moves = json.loads(row["moves"])
+        fields = {"item": row["item"] or "", "ability": row["ability"] or "",
+                  "nature": row["nature"] or "", "pe": _to_pe(evs),
+                  "moves": [m for m in moves if m], "tera": None}
+        export_members.append({"species": pokemon["name"], "level": row["level"], **fields})
         members.append({
             "id": row["id"],
             "slot": row["slot"],
@@ -1392,6 +1460,8 @@ def _load_my_team(conn, team_id):
                     "ivs": _format_spread(ivs, 31),
                 }],
                 "moves": [[{"name": m, "slug": _slugify(m)}] for m in moves],
+                "paste": showdown_paste.format_set(pokemon["name"], level=row["level"], **fields),
+                "calc_url": _set_calc_url(pokemon["name"], fields),
             },
         })
 
@@ -1402,6 +1472,7 @@ def _load_my_team(conn, team_id):
         "notes": team["notes"] if "notes" in team.keys() else "",
         "lead_notes": team["lead_notes"] if "lead_notes" in team.keys() else "",
         "members": members,
+        "paste": showdown_paste.format_team(export_members),
     }
 
 
@@ -2318,6 +2389,73 @@ def aleatorio():
     return redirect(url_for("pokemon_detail", name=row["name"]))
 
 
+def _smogon_regulations(conn):
+    """Regulaciones con estadísticas de ladder (más reciente primero)."""
+    return [r[0] for r in conn.execute(
+        """SELECT DISTINCT regulation FROM smogon_formats
+           WHERE regulation IS NOT NULL ORDER BY regulation DESC""")]
+
+
+def _trend_chart(points, width=320, height=84, pad=8):
+    """Puntos de `smogon_stats.usage_trend` -> geometría para un SVG en línea
+    (la plantilla solo pinta): {polyline, dots, ymax, first, last}."""
+    if not points:
+        return None
+    ymax = max(p["usage_pct"] for p in points) or 1.0
+    n = len(points)
+    dots = []
+    for i, p in enumerate(points):
+        x = pad + (width - 2 * pad) * (i / (n - 1) if n > 1 else 0.5)
+        y = height - pad - (height - 2 * pad) * (p["usage_pct"] / ymax)
+        dots.append({"x": round(x, 1), "y": round(y, 1), "month": p["month"],
+                     "regulation": p["regulation"], "pct": p["usage_pct"], "rank": p["rank"]})
+    return {"width": width, "height": height, "dots": dots, "ymax": round(ymax, 1),
+            "polyline": " ".join(f"{d['x']},{d['y']}" for d in dots),
+            "first": points[0]["month"], "last": points[-1]["month"]}
+
+
+def _smogon_panel(conn, pokemon_id, wanted_regulation=None):
+    """Panel "Ladder stats (Smogon)" de un pokémon: la regulación pedida (o la
+    más reciente con datos de este pokémon), la lista de regulaciones
+    disponibles y la tendencia de uso. None si no hay datos de Smogon."""
+    available, chosen = [], None
+    for reg in _smogon_regulations(conn):
+        info = smogon_stats.pokemon_stats(conn, pokemon_id, reg)
+        if info:
+            available.append(reg)
+            if chosen is None or reg == wanted_regulation:
+                chosen = info
+    if not chosen:
+        return None
+    return {
+        "stats": chosen,
+        "regulation": chosen["period"]["regulation"],
+        "regulations": available,
+        "trend": _trend_chart(smogon_stats.usage_trend(conn, pokemon_id)),
+    }
+
+
+def _tournament_teammates(conn, pokemon_id, limit=8):
+    """Compañeros más frecuentes en nuestros equipos de torneo: para cada otro
+    pokémon, en cuántos equipos de `teams` coincide con este y qué % de los
+    equipos de este pokémon es. Devuelve (lista, total_equipos)."""
+    total = conn.execute(
+        "SELECT COUNT(DISTINCT team_id) FROM competitive_sets WHERE pokemon_id = ? AND team_id IS NOT NULL",
+        (pokemon_id,)).fetchone()[0]
+    if not total:
+        return [], 0
+    rows = conn.execute(
+        """SELECT p.name, p.sprite_url, COUNT(DISTINCT a.team_id) AS teams
+           FROM competitive_sets a
+           JOIN competitive_sets b ON b.team_id = a.team_id AND b.pokemon_id != a.pokemon_id
+           JOIN pokemon p ON p.id = b.pokemon_id
+           WHERE a.pokemon_id = ? AND a.team_id IS NOT NULL
+           GROUP BY b.pokemon_id ORDER BY teams DESC, p.name LIMIT ?""",
+        (pokemon_id, limit)).fetchall()
+    return [{"name": r["name"], "sprite_url": r["sprite_url"], "teams": r["teams"],
+             "pct": round(100 * r["teams"] / total, 1)} for r in rows], total
+
+
 @app.route("/pokemon/<name>")
 def pokemon_detail(name):
     conn = get_db()
@@ -2404,6 +2542,7 @@ def pokemon_detail(name):
         stats.append((label, value, pct, _stat_color(pct)))
 
     competitive_sets = _load_competitive_sets(conn, pokemon["id"])
+    tournament_teammates, tournament_team_total = _tournament_teammates(conn, pokemon["id"])
     move_usage = {u["move"]: u["pct"] for u in _move_usage_for_pokemon(conn, pokemon["id"])}
 
     # Sort moves: competitive usage desc first, then alphabetically
@@ -2422,6 +2561,9 @@ def pokemon_detail(name):
         evolves_to=evolves_to,
         competitive_sets=competitive_sets,
         stats=stats,
+        smogon=_smogon_panel(conn, pokemon["id"], request.args.get("reg", "").strip().upper() or None),
+        tournament_teammates=tournament_teammates,
+        tournament_team_total=tournament_team_total,
     )
 
 
@@ -2504,10 +2646,13 @@ def team_detail(team_id):
 
     members = []
     analysis_members = []
+    export_fields = []
     for row in rows:
         pokemon = conn.execute("SELECT * FROM pokemon WHERE id = ?", (row["pokemon_id"],)).fetchone()
-        members.append({"pokemon": pokemon, "set": _build_set(
-            row, mega_ability=_mega_ability_name(conn, row["pokemon_id"]))})
+        built = _build_set(row, mega_ability=_mega_ability_name(conn, row["pokemon_id"]))
+        _attach_export(built, pokemon["name"], row)
+        members.append({"pokemon": pokemon, "set": built})
+        export_fields.append({"species": pokemon["name"], **_set_export_fields(row)})
         nature_opts = _as_options(json.loads(row["nature"]))
         nature = nature_opts[0].lower() if nature_opts else "hardy"
         pe_evs = json.loads(row["evs"])
@@ -2534,6 +2679,7 @@ def team_detail(team_id):
         "source_url": team_row["source_url"],
         "paste_url": team_row["paste_url"],
         "team_code": team_row["team_code"],
+        "paste": showdown_paste.format_team(export_fields),
     }
     trick_room = request.args.get("trick_room") == "1"
     speed_rows = _team_speed_order(conn, analysis_members, trick_room=trick_room)
