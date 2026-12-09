@@ -8,15 +8,16 @@ cualquier pokémon que:
   - no esté en SEED_ROSTER (la lista de referencia mantenida a mano en
     src/champions_roster_seed.json de pokémon confirmados como legales), y
   - no tenga ningún set competitivo (de ninguna fuente: champions,
-    championsvgc2026, replica o user) — un pokémon con uso real se conserva
+    championsvgc2026, replica o user) ni aparezca en las estadísticas de uso
+    de Smogon (`smogon_usage`) — un pokémon con uso real se conserva
     aunque todavía no esté en SEED_ROSTER, así no hace falta tocar la
     lista a mano cada vez que aparece uno nuevo en los datos, y
   - no esté en KEEP_EXCEPTIONS (pokémon Champions reales que por lo que sea
     no han aparecido todavía en ningún set ni en la lista de referencia).
 
 Pensado para ejecutarse SIEMPRE después de `populate.py` y de los scripts
-`populate_vgc.py` / `populate_champions.py` / `populate_replicas.py` (en ese
-orden), nunca antes: si se ejecuta antes de repoblar los sets, borraría del
+`populate_vgc.py` / `populate_champions.py` / `populate_replicas.py` /
+`populate_smogon.py` (en ese orden), nunca antes: si se ejecuta antes de repoblar los sets, borraría del
 roster cualquier pokémon nuevo que solo tenga datos (no esté aún en
 SEED_ROSTER) por falta de esos datos.
 
@@ -42,10 +43,21 @@ def main():
         r["pokemon_id"]
         for r in conn.execute("SELECT DISTINCT pokemon_id FROM competitive_sets").fetchall()
     }
+    # Pokémon que aparecen en las estadísticas de uso de Smogon (ladder real de
+    # Champions): son legales aunque nadie los haya llevado a un torneo.
+    # La tabla puede no existir en una BD antigua.
+    try:
+        with_usage = {
+            r["pokemon_id"]
+            for r in conn.execute("SELECT DISTINCT pokemon_id FROM smogon_usage").fetchall()
+        }
+    except sqlite3.OperationalError:
+        with_usage = set()
     all_pokemon = conn.execute("SELECT id, name FROM pokemon").fetchall()
 
     def _keep(row):
-        return row["id"] in with_sets or row["name"] in SEED_ROSTER or row["name"] in KEEP_EXCEPTIONS
+        return (row["id"] in with_sets or row["id"] in with_usage
+                or row["name"] in SEED_ROSTER or row["name"] in KEEP_EXCEPTIONS)
 
     to_delete = [row["id"] for row in all_pokemon if not _keep(row)]
 
