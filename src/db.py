@@ -44,7 +44,9 @@ CREATE TABLE IF NOT EXISTS moves (
     generation TEXT,
     target TEXT,
     flags TEXT,
-    secondaries TEXT
+    secondaries TEXT,
+    multihit TEXT,
+    will_crit INTEGER
 );
 
 -- Objetos legales en Pokémon Champions según Showdown (id de Showdown, sin
@@ -261,6 +263,12 @@ def create_schema(conn: sqlite3.Connection) -> None:
     # calculadora los usa para Sheer Force.
     if "secondaries" not in move_cols:
         conn.execute("ALTER TABLE moves ADD COLUMN secondaries TEXT")
+    # Migración: golpes múltiples de Showdown (JSON {"min","max","acc"} o NULL)
+    # y "siempre crítico" (Surging Strikes...), para la calculadora de daño.
+    if "multihit" not in move_cols:
+        conn.execute("ALTER TABLE moves ADD COLUMN multihit TEXT")
+    if "will_crit" not in move_cols:
+        conn.execute("ALTER TABLE moves ADD COLUMN will_crit INTEGER")
     # Migración: "not fully evolved" de Showdown (1 = aún puede evolucionar),
     # para Eviolite en la calculadora.
     poke_cols = [row["name"] for row in conn.execute("PRAGMA table_info(pokemon)")]

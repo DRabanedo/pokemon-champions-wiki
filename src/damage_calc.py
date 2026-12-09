@@ -222,3 +222,116 @@ def nhko_prob(rolls, hp, max_n=6):
             return n, round(ko_count / total * 100, 1)
 
     return None, 0.0
+
+
+# ---------------------------------------------------------------------------
+# Probabilidad de KO (estilo Showdown): exacta sobre las 16 tiradas.
+# ---------------------------------------------------------------------------
+
+def sum_hit_rolls(hit_rolls):
+    """Suma tirada a tirada los 16 valores de cada golpe de un movimiento de
+    golpes múltiples (rango mínimo/máximo del total, como el rango de Showdown)."""
+    return [sum(vals) for vals in zip(*hit_rolls)]
+
+
+def ko_chance_by_turn(turn1_hits, later_hits, cur_hp, max_hp, *,
+                      sitrus=False, recovery=0, max_turns=4):
+    """Probabilidad exacta de KO en 1..`max_turns` usos del movimiento.
+
+    `turn1_hits` / `later_hits`: lista (un elemento por golpe) de listas con
+    las 16 tiradas posibles de ese golpe; el primer uso puede diferir de los
+    siguientes (Multiscale solo protege al primer golpe con vida llena).
+    Cada golpe elige su tirada de forma independiente (16^golpes combinaciones,
+    resueltas por programación dinámica sobre la vida restante).
+
+    Recuperación del defensor: `sitrus` = Baya Zidra (cura max_hp//4 una sola
+    vez, justo después del golpe que lo deja a la mitad de vida o menos, si
+    sobrevive) y `recovery` = PS que recupera al final de cada turno
+    (Restos, Campo de Hierba...), entre un uso y el siguiente.
+
+    Devuelve una lista `p` con p[n-1] = probabilidad exacta (Fraction, 0..1)
+    de haber debilitado al defensor tras n usos.
+    """
+    from fractions import Fraction
+
+    states = {(cur_hp, False): 1}   # (vida, baya usada) -> nº de secuencias
+    denom = 1
+    ko = 0                           # secuencias que ya han matado (sobre `denom`)
+    out = []
+    for turn in range(1, max_turns + 1):
+        for rolls in (turn1_hits if turn == 1 else later_hits):
+            counts = {}
+            for r in rolls:
+                counts[r] = counts.get(r, 0) + 1
+            new_states = {}
+            ko *= len(rolls)
+            denom *= len(rolls)
+            for (hp, used), c in states.items():
+                for dmg, mult in counts.items():
+                    nh = hp - dmg
+                    w = c * mult
+                    if nh <= 0:
+                        ko += w
+                        continue
+                    nused = used
+                    if sitrus and not used and nh * 2 <= max_hp:
+                        nh = min(max_hp, nh + max_hp // 4)
+                        nused = True
+                    key = (nh, nused)
+                    new_states[key] = new_states.get(key, 0) + w
+            states = new_states
+        out.append(Fraction(ko, denom))
+        if recovery:
+            healed = {}
+            for (hp, used), c in states.items():
+                key = (min(max_hp, hp + recovery), used)
+                healed[key] = healed.get(key, 0) + c
+            states = healed
+    return out
+
+
+def _serialize_text(parts):
+    """['a'] -> 'a'; ['a','b'] -> 'a and b'; 3+ -> 'a, b, and c' (como Showdown)."""
+    if len(parts) <= 2:
+        return " and ".join(parts)
+    return ", ".join(parts[:-1]) + ", and " + parts[-1]
+
+
+def _round_chance(p):
+    """Porcentaje con 1 decimal, nunca 0 ni 100 si no son exactos (Showdown)."""
+    return max(min(round(p * 1000), 999), 1) / 10
+
+
+def ko_summary(turn1_hits, later_hits, cur_hp, max_hp, *, sitrus=False,
+               recovery=0, recovery_texts=(), multihit=False):
+    """Texto de KO al estilo Showdown. Devuelve dict `n`, `chance` (0..1) y
+    `text` (p. ej. "guaranteed 2HKO", "37.5% chance to OHKO", "54% chance to
+    2HKO after Sitrus Berry recovery"), o `n=None` y texto vacío si no hay KO
+    posible en 9 usos."""
+    chances = ko_chance_by_turn(turn1_hits, later_hits, cur_hp, max_hp,
+                                sitrus=sitrus, recovery=recovery)
+    for n, p in enumerate(chances, 1):
+        if p <= 0:
+            continue
+        after = []
+        if n >= 2:
+            after.extend(recovery_texts)
+        if sitrus and (n >= 2 or multihit):
+            after.insert(0, "Sitrus Berry recovery")
+        label = "OHKO" if n == 1 else f"{n}HKO"
+        tail = f" after {_serialize_text(after)}" if after else ""
+        if p >= 1:
+            return {"n": n, "chance": 1.0, "text": f"guaranteed {label}{tail}"}
+        return {"n": n, "chance": float(p),
+                "text": f"{_round_chance(float(p))}% chance to {label}{tail}"}
+    # 5..9 usos: sin probabilidades exactas, solo "garantizado" / "posible".
+    min1 = sum(min(r) for r in turn1_hits)
+    max1 = sum(max(r) for r in turn1_hits)
+    minl = sum(min(r) for r in later_hits)
+    maxl = sum(max(r) for r in later_hits)
+    for n in range(5, 10):
+        if min1 + (n - 1) * (minl - recovery) >= cur_hp:
+            return {"n": n, "chance": 1.0, "text": f"guaranteed {n}HKO"}
+        if max1 + (n - 1) * (maxl - recovery) >= cur_hp:
+            return {"n": n, "chance": None, "text": f"possible {n}HKO"}
+    return {"n": None, "chance": 0.0, "text": ""}

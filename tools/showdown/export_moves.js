@@ -59,6 +59,12 @@ function pick(m) {
     // Algunos movimientos tienen el efecto en código y no en `secondaries`,
     // pero Sheer Force los potencia igual.
     hasSheerForce: !!m.hasSheerForce,
+    // Golpes múltiples: número fijo (2) o [min, max] (2-5). `multiaccuracy`
+    // = cada golpe tira precisión (Triple Axel, Population Bomb): pueden ser
+    // de 1 a `multihit` golpes. `willCrit` = siempre crítico (Surging Strikes).
+    multihit: m.multihit === undefined ? null : m.multihit,
+    multiaccuracy: !!m.multiaccuracy,
+    willCrit: !!m.willCrit,
     desc: m.desc || '',
     shortDesc: m.shortDesc || '',
   };
