@@ -55,6 +55,112 @@
   </div>
 </div>
 
+{% if smogon %}
+{% set sg = smogon.stats %}
+<div class="card mb-4" id="smogon-panel">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <h5 class="mb-0">Ladder stats (Smogon)</h5>
+    {% if smogon.regulations|length > 1 %}
+    <div class="btn-group btn-group-sm" role="group" aria-label="Regulation">
+      {% for reg in smogon.regulations %}
+      <a href="{{ url_for('pokemon_detail', name=pokemon.name, reg=reg) }}#smogon-panel"
+         class="btn btn-outline-secondary {% if reg == smogon.regulation %}active{% endif %}">{{ reg }}</a>
+      {% endfor %}
+    </div>
+    {% else %}<span class="badge bg-secondary">{{ smogon.regulation }}</span>{% endif %}
+  </div>
+  <div class="card-body">
+    <div class="d-flex flex-wrap gap-4 align-items-center mb-3">
+      <div><div class="text-muted small">Usage</div><div class="fs-4 fw-bold">{{ "%.1f"|format(sg.usage_pct) }}%</div></div>
+      <div><div class="text-muted small">Rank</div><div class="fs-4 fw-bold">#{{ sg.rank }}</div></div>
+      {% if smogon.trend %}
+      {% set tr = smogon.trend %}
+      <div>
+        <div class="text-muted small">Usage trend ({{ tr.first }} to {{ tr.last }}, peak {{ tr.ymax }}%)</div>
+        <svg viewBox="0 0 {{ tr.width }} {{ tr.height }}" width="{{ tr.width }}" height="{{ tr.height }}" role="img" aria-label="Usage trend">
+          <polyline points="{{ tr.polyline }}" fill="none" stroke="currentColor" stroke-width="2" opacity="0.7"/>
+          {% for d in tr.dots %}
+          <circle cx="{{ d.x }}" cy="{{ d.y }}" r="3" fill="currentColor"><title>{{ d.month }} ({{ d.regulation }}): {{ "%.1f"|format(d.pct) }}% (#{{ d.rank }})</title></circle>
+          {% endfor %}
+        </svg>
+      </div>
+      {% endif %}
+    </div>
+    <div class="row g-3">
+      {% for title, rows in [("Abilities", sg.abilities), ("Items", sg["items"]), ("Moves", sg.moves)] %}
+      {% if rows %}
+      <div class="col-md-4">
+        <div class="fw-semibold mb-1">{{ title }}</div>
+        <table class="table table-sm mb-0"><tbody>
+          {% for r in rows[:8] %}<tr><td class="text-capitalize">{{ r.name|replace("-", " ") }}</td><td class="text-end text-muted">{{ "%.1f"|format(r.pct) }}%</td></tr>{% endfor %}
+        </tbody></table>
+      </div>
+      {% endif %}
+      {% endfor %}
+      {% if sg.spreads %}
+      <div class="col-md-6">
+        <div class="fw-semibold mb-1">Spreads <span class="text-muted small">(stat points)</span></div>
+        <table class="table table-sm mb-0"><tbody>
+          {% for r in sg.spreads[:6] %}
+          <tr><td><span class="text-capitalize">{{ r.nature }}</span>
+            <span class="text-muted small">{{ r.sp.hp }}/{{ r.sp.atk }}/{{ r.sp.def }}/{{ r.sp.spa }}/{{ r.sp.spd }}/{{ r.sp.spe }}</span></td>
+            <td class="text-end text-muted">{{ "%.1f"|format(r.pct) }}%</td></tr>
+          {% endfor %}
+        </tbody></table>
+        <div class="text-muted small">Order: HP / Atk / Def / SpA / SpD / Spe</div>
+      </div>
+      {% endif %}
+      {% if sg.counters %}
+      <div class="col-md-6">
+        <div class="fw-semibold mb-1">Counters</div>
+        {% for c in sg.counters[:8] %}
+        <a href="{{ url_for('pokemon_detail', name=c.name) }}" class="d-inline-flex align-items-center me-2 text-capitalize">
+          {% if c.sprite_url %}<img src="{{ c.sprite_url }}" width="28" height="28" alt="">{% endif %}{{ c.name }}</a>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="card-footer text-muted small">
+    Source: Smogon monthly ladder stats, {{ sg.period.month }}, regulation {{ smogon.regulation }}, {{ "{:,}".format(sg.period.battles or 0) }} battles (cutoff {{ sg.period.cutoff }}).
+  </div>
+</div>
+{% else %}
+<p class="text-muted small mb-4">No Smogon ladder data for this Pokémon.</p>
+{% endif %}
+
+{% if smogon and smogon.stats.teammates or tournament_teammates %}
+<div class="row g-3 mb-4">
+  {% if smogon and smogon.stats.teammates %}
+  <div class="col-md-6">
+    <h5>Teammates (Smogon ladder)</h5>
+    {% for t in smogon.stats.teammates[:8] %}
+    <div class="d-flex align-items-center gap-2 mb-1">
+      {% if t.sprite_url %}<img src="{{ t.sprite_url }}" width="32" height="32" alt="">{% endif %}
+      {% if t.pokemon_id %}<a href="{{ url_for('pokemon_detail', name=t.name) }}" class="text-capitalize">{{ t.name|replace("-", " ") }}</a>
+      {% else %}<span class="text-capitalize">{{ t.name }}</span>{% endif %}
+      <span class="ms-auto text-muted small">{{ "%.1f"|format(t.pct) }}%</span>
+    </div>
+    {% endfor %}
+    <div class="text-muted small mt-1">Source: Smogon ladder, {{ smogon.stats.period.month }}.</div>
+  </div>
+  {% endif %}
+  {% if tournament_teammates %}
+  <div class="col-md-6">
+    <h5>Common teammates in tournaments</h5>
+    {% for t in tournament_teammates %}
+    <div class="d-flex align-items-center gap-2 mb-1">
+      {% if t.sprite_url %}<img src="{{ t.sprite_url }}" width="32" height="32" alt="">{% endif %}
+      <a href="{{ url_for('pokemon_detail', name=t.name) }}" class="text-capitalize">{{ t.name|replace("-", " ") }}</a>
+      <span class="ms-auto text-muted small">{{ t.pct }}% ({{ t.teams }} teams)</span>
+    </div>
+    {% endfor %}
+    <div class="text-muted small mt-1">Source: tournament teams in this wiki ({{ tournament_team_total }} teams with {{ pokemon.name|replace("-", " ")|capitalize }}).</div>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
 <h5>Moves ({{ moves|length }})</h5>
 <input type="search" id="move-filter" class="form-control mb-2" placeholder="Filter moves by name...">
 <div class="table-responsive mb-4" style="max-height: 480px; overflow-y: auto;">
@@ -140,6 +246,7 @@
 {% endblock %}
 
 {% block scripts %}
+{% include "_showdown_export.html" %}
 <script>
   (function () {
     var input = document.getElementById('move-filter');

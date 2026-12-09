@@ -1,0 +1,46 @@
+{# Include ONCE per page (inside block scripts or content). Wires every
+   button/link with a data-showdown-copy="<paste text>" attribute: copies to the
+   clipboard, or opens a modal with a pre-selected textarea if the Clipboard API
+   is unavailable or blocked. #}
+<div class="modal fade" id="showdown-modal" tabindex="-1" aria-labelledby="showdown-modal-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="showdown-modal-title">Showdown paste</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted small mb-2">Select all and copy (Ctrl+C), then paste it into Pokémon Showdown's team builder.</p>
+        <textarea id="showdown-modal-text" class="form-control font-monospace" rows="14" readonly></textarea>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  function showFallback(text) {
+    var area = document.getElementById('showdown-modal-text');
+    area.value = text;
+    var modalEl = document.getElementById('showdown-modal');
+    modalEl.addEventListener('shown.bs.modal', function () { area.focus(); area.select(); }, { once: true });
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+  function flash(btn) {
+    var old = btn.getAttribute('data-label') || btn.textContent;
+    btn.setAttribute('data-label', old);
+    btn.textContent = 'Copied!';
+    setTimeout(function () { btn.textContent = old; }, 1500);
+  }
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('[data-showdown-copy]');
+    if (!btn) return;
+    ev.preventDefault();
+    var text = btn.getAttribute('data-showdown-copy');
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { flash(btn); }, function () { showFallback(text); });
+    } else {
+      showFallback(text);
+    }
+  });
+})();
+</script>

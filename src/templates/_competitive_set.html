@@ -50,3 +50,9 @@
     </ul>
   </div>
 </div>
+{% if s.paste or s.calc_url %}
+<div class="d-flex gap-2 flex-wrap mt-2">
+  {% if s.paste %}<button type="button" class="btn btn-sm btn-outline-primary" data-showdown-copy="{{ s.paste }}">Copy for Showdown</button>{% endif %}
+  {% if s.calc_url %}<a href="{{ s.calc_url }}" class="btn btn-sm btn-outline-secondary">Open in calculator</a>{% endif %}
+</div>
+{% endif %}

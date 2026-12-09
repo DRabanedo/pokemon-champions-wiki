@@ -14,6 +14,7 @@
     {% endif %}
   </div>
   <div class="d-flex gap-2">
+    {% if team.paste %}<button type="button" class="btn btn-sm btn-primary" data-showdown-copy="{{ team.paste }}">Copy team for Showdown</button>{% endif %}
     {% if team.source_url %}<a href="{{ team.source_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">View source</a>{% endif %}
     {% if team.paste_url %}<a href="{{ team.paste_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">View paste</a>{% endif %}
   </div>
@@ -114,4 +115,5 @@
     </div>
   </div>
 </div>
+{% include "_showdown_export.html" %}
 {% endblock %}
