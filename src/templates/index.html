@@ -1,24 +1,24 @@
 {% extends "base.html" %}
-{% block title %}Pokémon Champions - VGC Wiki, Calculator and Meta{% endblock %}
+{% block title %}{{ _("Pokémon Champions - VGC Wiki, Calculator and Meta") }}{% endblock %}
 
 {% block content %}
 <div class="text-center mb-4 mt-3">
-  <h1 class="display-5 fw-bold">Pokémon Champions PE</h1>
-  <p class="text-muted lead">Your competitive reference tool.</p>
+  <h1 class="display-5 fw-bold">{{ _("Pokémon Champions PE") }}</h1>
+  <p class="text-muted lead">{{ _("Your competitive reference tool.") }}</p>
 </div>
 
 {% if current %}
 <div class="card mb-4 border-success">
   <div class="card-body">
     <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
-      <span class="badge bg-success">Current regulation</span>
+      <span class="badge bg-success">{{ _("Current regulation") }}</span>
       <span class="badge bg-danger fs-6">{{ current.code }}</span>
       <span class="text-muted small">{{ current.date_start }} &ndash; {{ current.date_end }}</span>
-      <a href="{{ url_for('regulaciones') }}" class="ms-auto small">Compare regulations &rarr;</a>
+      <a href="{{ url_for('regulaciones') }}" class="ms-auto small">{{ _("Compare regulations →") }}</a>
     </div>
     <div class="row g-3 small">
       <div class="col-md-6">
-        <div class="fw-semibold text-muted mb-1">What's new</div>
+        <div class="fw-semibold text-muted mb-1">{{ _("What's new") }}</div>
         {% if current.new_megas %}
         <div class="d-flex flex-wrap gap-1 mb-2">
           {% for mega in current.new_megas %}
@@ -30,10 +30,10 @@
         {% if current.new_items %}
         <div class="d-flex flex-wrap gap-1">
           {% for item in current.new_items[:10] %}<span class="badge bg-light text-dark border">{{ item }}</span>{% endfor %}
-          {% if current.new_items|length > 10 %}<span class="text-muted">+{{ current.new_items|length - 10 }} more</span>{% endif %}
+          {% if current.new_items|length > 10 %}<span class="text-muted">{{ _("+%(new_items)s more", new_items=current.new_items|length - 10) }}</span>{% endif %}
         </div>
         {% endif %}
-        {% if not current.new_megas and not current.new_items %}<span class="text-muted">See Meta History.</span>{% endif %}
+        {% if not current.new_megas and not current.new_items %}<span class="text-muted">{{ _("See Meta History.") }}</span>{% endif %}
       </div>
       <div class="col-md-6 text-muted">{{ (current.description or '')|truncate(260) }}</div>
     </div>
@@ -44,69 +44,67 @@
 <div class="row g-3 mb-2">
   <div class="col-lg-6">
     <div class="card h-100">
-      <div class="card-header fw-semibold">Top 10 usage
-        {% if usage_period %}<span class="text-muted small fw-normal">({{ usage_period.regulation }}, {{ usage_period.month }}, Smogon ladder)</span>{% endif %}
+      <div class="card-header fw-semibold">{{ _("Top 10 usage") }}
+        {% if usage_period %}<span class="text-muted small fw-normal">{{ _("(%(regulation)s, %(month)s, Smogon ladder)", regulation=usage_period.regulation, month=usage_period.month) }}</span>{% endif %}
       </div>
       <div class="card-body py-2">
         {% if usage_is_fallback %}
-        <p class="small text-muted mb-2">No Smogon data for {{ current.code }} yet; showing the latest regulation with data ({{ usage_period.regulation }}).</p>
+        <p class="small text-muted mb-2">{{ _("No Smogon data for %(code)s yet; showing the latest regulation with data (%(regulation)s).", code=current.code, regulation=usage_period.regulation) }}</p>
         {% endif %}
         {% for u in top %}
         <div class="d-flex align-items-center gap-2 py-1">
           <span class="text-muted small" style="width:1.4rem">{{ loop.index }}</span>
           {% if u.sprite_url %}<img src="{{ u.sprite_url }}" alt="" width="32" height="32" style="image-rendering:pixelated">{% endif %}
-          <a href="{{ url_for('pokemon_detail', name=u.name) }}" class="text-capitalize">{{ u.name|replace('-', ' ') }}</a>
+          <a href="{{ url_for('pokemon_detail', name=u.name) }}" class="text-capitalize">{{ pname(u.name) }}</a>
           <span class="ms-auto small text-muted">{{ '%.1f'|format(u.usage_pct) }}%</span>
         </div>
-        {% else %}<p class="text-muted small mb-0">No usage data yet.</p>{% endfor %}
+        {% else %}<p class="text-muted small mb-0">{{ _("No usage data yet.") }}</p>{% endfor %}
       </div>
     </div>
   </div>
   <div class="col-lg-6">
     <div class="card h-100">
-      <div class="card-header fw-semibold">Latest tournament winners</div>
+      <div class="card-header fw-semibold">{{ _("Latest tournament winners") }}</div>
       <div class="card-body py-2">
         {% for t in winners %}
         <a href="{{ url_for('team_detail', team_id=t.id) }}" class="d-block text-decoration-none py-1">
           <div class="small fw-semibold">{{ t.tournament or t.title }}
             {% if t.regulation %}<span class="badge bg-danger">{{ t.regulation }}</span>{% endif %}</div>
           <div class="d-flex gap-1">
-            {% for m in t.members %}{% if m.sprite_url %}<img src="{{ m.sprite_url }}" alt="{{ m.name }}" title="{{ m.name|replace('-', ' ')|title }}" width="32" height="32" style="image-rendering:pixelated">{% endif %}{% endfor %}
+            {% for m in t.members %}{% if m.sprite_url %}<img src="{{ m.sprite_url }}" alt="{{ pname(m.name) }}" title="{{ pname(m.name) }}" width="32" height="32" style="image-rendering:pixelated">{% endif %}{% endfor %}
           </div>
         </a>
-        {% else %}<p class="text-muted small mb-0">No winners recorded yet.</p>{% endfor %}
+        {% else %}<p class="text-muted small mb-0">{{ _("No winners recorded yet.") }}</p>{% endfor %}
       </div>
     </div>
   </div>
 </div>
 
 <div class="card mb-2 mt-3">
-  <div class="card-header fw-semibold d-flex">Latest Champions balance changes
-    <a href="{{ url_for('history') }}" class="ms-auto small fw-normal">All changes &rarr;</a></div>
+  <div class="card-header fw-semibold d-flex">{{ _("Latest Champions balance changes") }}
+    <a href="{{ url_for('history') }}" class="ms-auto small fw-normal">{{ _("All changes →") }}</a></div>
   <div class="card-body py-2 small">
     {% if latest_rc %}
-    <p class="mb-2">Since {{ latest_rc.from_reg }} ({{ current.code }}):
-      {{ latest_rc.moves|length }} move changes, {{ latest_rc.items_added|length }} items added,
-      {{ latest_rc.items_removed|length }} removed, {{ latest_rc.learnsets }} learnset changes.</p>
+    <p class="mb-2">{{ _("Since %(from_reg)s (%(code)s): %(moves)s move changes, %(items_added)s items added, %(items_removed)s removed, %(learnsets)s learnset changes.", from_reg=latest_rc.from_reg, code=current.code, moves=latest_rc.moves|length, items_added=latest_rc.items_added|length, items_removed=latest_rc.items_removed|length, learnsets=latest_rc.learnsets) }}</p>
     {% endif %}
     <ul class="mb-1 ps-3">
       {% for c in balance %}
-      <li><a href="{{ url_for('move_detail', name=c.move) }}" class="text-capitalize">{{ c.move|replace('-', ' ') }}</a>:
+      <li><a href="{{ url_for('move_detail', name=c.move) }}" class="text-capitalize">{{ mname(c.move) }}</a>:
         {{ c.label }} {{ c.before }} &rarr; <strong>{{ c.after }}</strong></li>
       {% endfor %}
     </ul>
-    {% if balance_total > balance|length %}<a href="{{ url_for('history') }}">+{{ balance_total - balance|length }} more in Meta History</a>{% endif %}
+    {% if balance_total > balance|length %}<a href="{{ url_for('history') }}">{{ _("+%(balance)s more in Meta History", balance=balance_total - balance|length) }}</a>{% endif %}
   </div>
 </div>
 
-<h2 class="h5 text-muted mt-5 mb-3 text-center">Tools</h2>
+<h2 class="h5 text-muted mt-5 mb-3 text-center">{{ _("Tools") }}</h2>
 <div class="row g-3 justify-content-center">
   <div class="col-md-4">
     <a href="{{ url_for('mis_equipos') }}" class="text-decoration-none">
       <div class="card h-100 text-center p-4 border-danger">
         <div style="font-size:2.5rem">👥</div>
-        <h2 class="h4 mt-2 mb-1">My Teams</h2>
-        <p class="text-muted small mb-0">Create and manage your competitive teams with sets, speed orders and lead analysis.</p>
+        <h2 class="h4 mt-2 mb-1">{{ _("My Teams") }}</h2>
+        <p class="text-muted small mb-0">{{ _("Create and manage your competitive teams with sets, speed orders and lead analysis.") }}</p>
       </div>
     </a>
   </div>
@@ -114,8 +112,8 @@
     <a href="{{ url_for('calculadora') }}" class="text-decoration-none">
       <div class="card h-100 text-center p-4 border-danger">
         <div style="font-size:2.5rem">⚔️</div>
-        <h2 class="h4 mt-2 mb-1">Calculator</h2>
-        <p class="text-muted small mb-0">Calculate damage between Pokémon with doubles conditions: terrains, screens, tailwind and more.</p>
+        <h2 class="h4 mt-2 mb-1">{{ _("Calculator") }}</h2>
+        <p class="text-muted small mb-0">{{ _("Calculate damage between Pokémon with doubles conditions: terrains, screens, tailwind and more.") }}</p>
       </div>
     </a>
   </div>
@@ -123,20 +121,20 @@
     <a href="{{ url_for('teams_list') }}" class="text-decoration-none">
       <div class="card h-100 text-center p-4 border-danger">
         <div style="font-size:2.5rem">🏆</div>
-        <h2 class="h4 mt-2 mb-1">Meta Teams</h2>
-        <p class="text-muted small mb-0">Browse meta teams with their sets and strategies.</p>
+        <h2 class="h4 mt-2 mb-1">{{ _("Meta Teams") }}</h2>
+        <p class="text-muted small mb-0">{{ _("Browse meta teams with their sets and strategies.") }}</p>
       </div>
     </a>
   </div>
 </div>
 
-<h2 class="h5 text-muted mt-5 mb-3 text-center">Explore</h2>
+<h2 class="h5 text-muted mt-5 mb-3 text-center">{{ _("Explore") }}</h2>
 <div class="row g-3 justify-content-center">
   <div class="col-6 col-md-2">
     <a href="{{ url_for('pokedex') }}" class="text-decoration-none">
       <div class="card h-100 text-center p-3">
         <div style="font-size:1.75rem">📖</div>
-        <div class="small fw-semibold mt-1">Pokédex</div>
+        <div class="small fw-semibold mt-1">{{ _("Pokédex") }}</div>
       </div>
     </a>
   </div>
@@ -144,7 +142,7 @@
     <a href="{{ url_for('moves_list') }}" class="text-decoration-none">
       <div class="card h-100 text-center p-3">
         <div style="font-size:1.75rem">💥</div>
-        <div class="small fw-semibold mt-1">Moves</div>
+        <div class="small fw-semibold mt-1">{{ _("Moves") }}</div>
       </div>
     </a>
   </div>
@@ -152,7 +150,7 @@
     <a href="{{ url_for('objetos') }}" class="text-decoration-none">
       <div class="card h-100 text-center p-3">
         <div style="font-size:1.75rem">🎒</div>
-        <div class="small fw-semibold mt-1">Items</div>
+        <div class="small fw-semibold mt-1">{{ _("Items") }}</div>
       </div>
     </a>
   </div>
@@ -160,7 +158,7 @@
     <a href="{{ url_for('velocidad') }}" class="text-decoration-none">
       <div class="card h-100 text-center p-3">
         <div style="font-size:1.75rem">⚡</div>
-        <div class="small fw-semibold mt-1">Speed Comparator</div>
+        <div class="small fw-semibold mt-1">{{ _("Speed Comparator") }}</div>
       </div>
     </a>
   </div>
@@ -168,7 +166,7 @@
     <a href="{{ url_for('matchups') }}" class="text-decoration-none">
       <div class="card h-100 text-center p-3">
         <div style="font-size:1.75rem">🛡️</div>
-        <div class="small fw-semibold mt-1">Matchups</div>
+        <div class="small fw-semibold mt-1">{{ _("Matchups") }}</div>
       </div>
     </a>
   </div>
@@ -176,7 +174,7 @@
     <a href="{{ url_for('history') }}" class="text-decoration-none">
       <div class="card h-100 text-center p-3">
         <div style="font-size:1.75rem">📜</div>
-        <div class="small fw-semibold mt-1">Meta History</div>
+        <div class="small fw-semibold mt-1">{{ _("Meta History") }}</div>
       </div>
     </a>
   </div>
@@ -184,7 +182,7 @@
     <a href="{{ url_for('aleatorio') }}" class="text-decoration-none">
       <div class="card h-100 text-center p-3">
         <div style="font-size:1.75rem">🎲</div>
-        <div class="small fw-semibold mt-1">Random Pokémon</div>
+        <div class="small fw-semibold mt-1">{{ _("Random Pokémon") }}</div>
       </div>
     </a>
   </div>

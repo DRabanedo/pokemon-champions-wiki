@@ -97,6 +97,51 @@ def _apply_effect_chance(text, chance, flinch_chance=None):
     return _CHANCE_PHRASE.sub(repl, text)
 
 
+def _name_for_lang(names, lang="es"):
+    """Nombre localizado de un recurso de PokeAPI (`names[]`), o None."""
+    for entry in names or []:
+        if entry["language"]["name"] == lang and entry.get("name"):
+            return entry["name"]
+    return None
+
+
+def _flavor_for_lang(entries, lang="es"):
+    """Último texto descriptivo (flavor_text) del idioma pedido, o None."""
+    found = None
+    for entry in entries or []:
+        if entry["language"]["name"] == lang:
+            found = (entry.get("flavor_text") or "").replace("\n", " ").replace("\f", " ").strip() or found
+    return found
+
+
+# Sufijos de forma -> plantilla del nombre español cuando PokeAPI no trae el
+# nombre de la forma en español (p.ej. "charizard-mega-x" -> "Mega-Charizard X").
+_FORM_SUFFIXES = (
+    ("-mega-x", "Mega-{} X"), ("-mega-y", "Mega-{} Y"), ("-mega-z", "Mega-{} Z"), ("-mega", "Mega-{}"),
+    ("-primal", "{} Primigenio"),
+    ("-alola", "{} de Alola"), ("-galar", "{} de Galar"),
+    ("-hisui", "{} de Hisui"), ("-paldea", "{} de Paldea"),
+)
+
+
+def spanish_form_name(slug, species_es, form_names_es=None, species_slug=None):
+    """Nombre español de una forma de pokémon.
+
+    1) `form_names_es` si PokeAPI lo trae (pokemon-form `names`);
+    2) plantilla por sufijo (Mega, regionales...) sobre el nombre de especie;
+    3) "Especie (Forma)" con la forma en inglés.
+    """
+    if form_names_es:
+        return form_names_es
+    for suffix, template in _FORM_SUFFIXES:
+        if slug.endswith(suffix) or f"{suffix}-" in slug:
+            return template.format(species_es)
+    if species_slug and slug.startswith(species_slug + "-"):
+        form = " ".join(w.capitalize() for w in slug[len(species_slug) + 1:].split("-"))
+        return f"{species_es} ({form})"
+    return species_es
+
+
 def _english_flavor_text(entries):
     for entry in entries:
         if entry["language"]["name"] == "en":
@@ -114,7 +159,10 @@ def populate_types(conn, workers):
     details = [d for d in details if d["id"] < 10000]
 
     type_rows = [(d["id"], d["name"]) for d in details]
-    conn.executemany("INSERT OR REPLACE INTO types (id, name) VALUES (?, ?)", type_rows)
+    conn.executemany(
+        "INSERT OR REPLACE INTO types (id, name, name_es) VALUES (?, ?, ?)",
+        [(d["id"], d["name"], _name_for_lang(d.get("names"))) for d in details],
+    )
 
     effectiveness_rows = []
     for detail in details:
@@ -143,6 +191,19 @@ def populate_types(conn, workers):
     return {name: id_ for id_, name in type_rows}, len(failed)
 
 
+def populate_natures(conn, workers):
+    """Naturalezas con su nombre en español (para la interfaz en español)."""
+    list_data = api_client.get_json(f"{BASE_URL}/nature?limit=100", use_cache=False)
+    urls = [r["url"] for r in list_data["results"]]
+    details, failed = fetch_all(urls, workers, "Naturalezas")
+    conn.executemany(
+        "INSERT OR REPLACE INTO natures (id, name, name_es) VALUES (?, ?, ?)",
+        [(d["id"], d["name"], _name_for_lang(d.get("names"))) for d in details],
+    )
+    conn.commit()
+    return len(failed)
+
+
 def populate_abilities(conn, workers, limit):
     list_data = api_client.get_json(f"{BASE_URL}/ability?limit=10000", use_cache=False)
     results = list_data["results"][:limit] if limit else list_data["results"]
@@ -152,10 +213,12 @@ def populate_abilities(conn, workers, limit):
     rows = []
     for d in details:
         effect, short_effect = _english_effect(d.get("effect_entries", []))
-        rows.append((d["id"], d["name"], effect, short_effect, d["generation"]["name"]))
+        rows.append((d["id"], d["name"], effect, short_effect, d["generation"]["name"],
+                     _name_for_lang(d.get("names")), _flavor_for_lang(d.get("flavor_text_entries"))))
 
     conn.executemany(
-        "INSERT OR REPLACE INTO abilities (id, name, effect, short_effect, generation) VALUES (?, ?, ?, ?, ?)",
+        """INSERT OR REPLACE INTO abilities
+           (id, name, effect, short_effect, generation, name_es, flavor_es) VALUES (?, ?, ?, ?, ?, ?, ?)""",
         rows,
     )
     conn.commit()
@@ -188,12 +251,15 @@ def populate_moves(conn, workers, limit, type_name_to_id):
             short_effect,
             d["generation"]["name"],
             d["target"]["name"] if d.get("target") else None,
+            _name_for_lang(d.get("names")),
+            _flavor_for_lang(d.get("flavor_text_entries")),
         ))
 
     conn.executemany(
         """INSERT OR REPLACE INTO moves
-           (id, name, type_id, power, pp, accuracy, priority, damage_class, effect, short_effect, generation, target)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+           (id, name, type_id, power, pp, accuracy, priority, damage_class, effect, short_effect, generation, target,
+            name_es, flavor_es)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         rows,
     )
     conn.commit()
@@ -222,17 +288,28 @@ def populate_species(conn, workers, limit):
             _english_flavor_text(d.get("flavor_text_entries", [])),
             d["color"]["name"] if d.get("color") else None,
             d["habitat"]["name"] if d.get("habitat") else None,
+            _name_for_lang(d.get("names")),
         ))
 
     conn.executemany(
         """INSERT OR REPLACE INTO pokemon_species
            (id, name, generation, capture_rate, base_happiness, is_legendary, is_mythical,
-            evolves_from_species_id, flavor_text, color, habitat)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            evolves_from_species_id, flavor_text, color, habitat, name_es)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         rows,
     )
     conn.commit()
     return len(failed)
+
+
+def _pokemon_name_es(d, species_es, form_es):
+    base = species_es.get(id_from_url(d["species"]["url"]))
+    if not base:
+        return None
+    if d.get("is_default"):
+        return base
+    form_name = (d.get("forms") or [{}])[0].get("name")
+    return spanish_form_name(d["name"], base, form_es.get(form_name), d["species"]["name"])
 
 
 def populate_pokemon(conn, workers, limit, type_name_to_id):
@@ -245,6 +322,15 @@ def populate_pokemon(conn, workers, limit, type_name_to_id):
     type_rows = []
     ability_rows = []
     move_rows = []
+
+    # Nombres en español: la especie da el nombre base; las formas (Megas,
+    # regionales...) usan el `names` de su pokemon-form si PokeAPI lo trae y,
+    # si no, una plantilla por sufijo (ver spanish_form_name). El detalle de
+    # cada forma se cachea como el resto de recursos.
+    species_es = {r[0]: r[1] for r in conn.execute("SELECT id, name_es FROM pokemon_species")}
+    form_urls = [d["forms"][0]["url"] for d in details if not d.get("is_default") and d.get("forms")]
+    form_details, _form_failed = fetch_all(form_urls, workers, "Formas") if form_urls else ([], [])
+    form_es = {f["name"]: _name_for_lang(f.get("names")) for f in form_details}
 
     for d in details:
         stats = {STAT_NAME_TO_COLUMN[s["stat"]["name"]]: s["base_stat"] for s in d["stats"]}
@@ -273,6 +359,7 @@ def populate_pokemon(conn, workers, limit, type_name_to_id):
             stats.get("speed"),
             sprite_url,
             int(d.get("is_default", False)),
+            _pokemon_name_es(d, species_es, form_es),
         ))
 
         for t in d["types"]:
@@ -311,8 +398,8 @@ def populate_pokemon(conn, workers, limit, type_name_to_id):
     conn.executemany(
         """INSERT OR REPLACE INTO pokemon
            (id, name, species_id, height, weight, base_experience, hp, attack, defense,
-            special_attack, special_defense, speed, sprite_url, is_default)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            special_attack, special_defense, speed, sprite_url, is_default, name_es)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         pokemon_rows,
     )
     conn.executemany(
@@ -327,6 +414,10 @@ def populate_pokemon(conn, workers, limit, type_name_to_id):
         "INSERT OR REPLACE INTO pokemon_moves (pokemon_id, move_id, learn_method, level_learned_at) VALUES (?, ?, ?, ?)",
         move_rows,
     )
+    # Filas que PokeAPI no refrescó (o sin nombre de forma): al menos el nombre de la especie.
+    conn.execute(
+        """UPDATE pokemon SET name_es = (SELECT s.name_es FROM pokemon_species s WHERE s.id = pokemon.species_id)
+           WHERE name_es IS NULL""")
     conn.commit()
     inherit_base_form_moves(conn)
     return len(failed)
@@ -374,6 +465,7 @@ def main():
     db.create_schema(conn)
 
     type_name_to_id, failed = populate_types(conn, args.workers)
+    failed += populate_natures(conn, args.workers)
     failed += populate_abilities(conn, args.workers, args.limit)
     failed += populate_moves(conn, args.workers, args.limit, type_name_to_id)
     failed += populate_species(conn, args.workers, args.limit)

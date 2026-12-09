@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ code }} {{ title }} - Pokémon Champions{% endblock %}
+{% block title %}{{ _("%(code)s %(title)s - Pokémon Champions", code=code, title=title) }}{% endblock %}
 {% block meta_description %}{{ message }}{% endblock %}
 {% block head_extra %}<meta name="robots" content="noindex">{% endblock %}
 
@@ -9,10 +9,10 @@
   <h1 class="h3 mb-2">{{ title }}</h1>
   <p class="text-muted mb-4">{{ message }}</p>
   <div class="d-flex gap-2 justify-content-center flex-wrap">
-    <a href="{{ url_for('index') }}" class="btn btn-danger">Back to home</a>
-    <a href="{{ url_for('pokedex') }}" class="btn btn-outline-secondary">Pokédex</a>
-    <a href="{{ url_for('teams_list') }}" class="btn btn-outline-secondary">Meta Teams</a>
-    <a href="{{ url_for('aleatorio') }}" class="btn btn-outline-secondary">Random Pokémon</a>
+    <a href="{{ url_for('index') }}" class="btn btn-danger">{{ _("Back to home") }}</a>
+    <a href="{{ url_for('pokedex') }}" class="btn btn-outline-secondary">{{ _("Pokédex") }}</a>
+    <a href="{{ url_for('teams_list') }}" class="btn btn-outline-secondary">{{ _("Meta Teams") }}</a>
+    <a href="{{ url_for('aleatorio') }}" class="btn btn-outline-secondary">{{ _("Random Pokémon") }}</a>
   </div>
 </div>
 {% endblock %}

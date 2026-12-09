@@ -5,14 +5,14 @@
     <table class="table table-sm table-borderless mb-2">
       <tbody>
         {% if s.item_options %}
-        <tr><th class="text-muted text-nowrap pe-2">Item</th><td>{{ s.item_options|join(" / ") }}</td></tr>
+        <tr><th class="text-muted text-nowrap pe-2">{{ _("Item") }}</th><td>{% for o in s.item_options %}{{ iname(o|slugify, o) }}{% if not loop.last %} / {% endif %}{% endfor %}</td></tr>
         {% endif %}
         {% if s.abilities %}
         <tr>
-          <th class="text-muted text-nowrap pe-2">Ability</th>
+          <th class="text-muted text-nowrap pe-2">{{ _("Ability") }}</th>
           <td>
-            {% for a in s.abilities %}<a href="{{ url_for('ability_detail', name=a.slug) }}" class="text-capitalize">{{ a.name }}</a>{% if not loop.last %} / {% endif %}{% endfor %}
-            {% if s.base_ability %}<div class="text-muted small">Antes de megaevolucionar: {{ s.base_ability }}</div>{% endif %}
+            {% for a in s.abilities %}<a href="{{ url_for('ability_detail', name=a.slug) }}" class="text-capitalize">{{ aname(a.slug) }}</a>{% if not loop.last %} / {% endif %}{% endfor %}
+            {% if s.base_ability %}<div class="text-muted small">{{ _("Before Mega Evolution: %(base_ability)s", base_ability=s.base_ability) }}</div>{% endif %}
           </td>
         </tr>
         {% endif %}
@@ -30,7 +30,7 @@
     </table>
     {% if s.teratypes %}
     <div class="d-flex align-items-center gap-2 flex-wrap">
-      <span class="text-muted small">Tera type:</span>
+      <span class="text-muted small">{{ _("Tera type:") }}</span>
       {% for t in s.teratypes %}
         <a href="{{ url_for('type_detail', name=t|lower) }}" class="type-badge type-{{ t|lower }}">{{ t }}</a>
       {% endfor %}
@@ -38,12 +38,12 @@
     {% endif %}
   </div>
   <div class="col-sm-6">
-    <div class="text-muted small mb-1">Moves</div>
+    <div class="text-muted small mb-1">{{ _("Moves") }}</div>
     <ul class="list-unstyled mb-0">
       {% for options in s.moves %}
       <li>
         {% for opt in options %}
-          <a href="{{ url_for('move_detail', name=opt.slug) }}" class="text-capitalize">{{ opt.name }}</a>{% if not loop.last %} <span class="text-muted small">or</span> {% endif %}
+          <a href="{{ url_for('move_detail', name=opt.slug) }}" class="text-capitalize">{{ mname(opt.slug) }}</a>{% if not loop.last %} <span class="text-muted small">{{ _("or") }}</span> {% endif %}
         {% endfor %}
       </li>
       {% endfor %}
@@ -52,7 +52,7 @@
 </div>
 {% if s.paste or s.calc_url %}
 <div class="d-flex gap-2 flex-wrap mt-2">
-  {% if s.paste %}<button type="button" class="btn btn-sm btn-outline-primary" data-showdown-copy="{{ s.paste }}">Copy for Showdown</button>{% endif %}
-  {% if s.calc_url %}<a href="{{ s.calc_url }}" class="btn btn-sm btn-outline-secondary">Open in calculator</a>{% endif %}
+  {% if s.paste %}<button type="button" class="btn btn-sm btn-outline-primary" data-showdown-copy="{{ s.paste }}">{{ _("Copy for Showdown") }}</button>{% endif %}
+  {% if s.calc_url %}<a href="{{ s.calc_url }}" class="btn btn-sm btn-outline-secondary">{{ _("Open in calculator") }}</a>{% endif %}
 </div>
 {% endif %}

@@ -29,6 +29,8 @@ from flask import abort, jsonify, redirect, render_template, request, session, u
 from flask.sessions import SecureCookieSessionInterface
 from werkzeug.security import check_password_hash
 
+from .i18n import translate as tr
+
 log = logging.getLogger(__name__)
 
 INSTANCE_DIR = Path(__file__).resolve().parent.parent / "instance"
@@ -186,7 +188,7 @@ def init_app(app) -> None:
             if not _csrf_ok():
                 if _wants_json():
                     return jsonify({"ok": False, "error": "invalid CSRF token"}), 400
-                abort(400, "Token CSRF ausente o inválido; recarga la página e inténtalo de nuevo.")
+                abort(400, tr("Missing or invalid CSRF token; reload the page and try again."))
         elif request.path.startswith(PRIVATE_PREFIXES) and not is_logged_in():
             return _deny()
         return None
@@ -208,7 +210,7 @@ def init_app(app) -> None:
             ip = request.remote_addr or "?"
             wait = _locked_for(ip)
             if wait:
-                error = f"Demasiados intentos fallidos. Espera {wait // 60 + 1} min."
+                error = tr("Too many failed attempts. Wait %(minutes)s min.", minutes=wait // 60 + 1)
             elif configured and check_password_hash(
                 load_config()["password_hash"], request.form.get("password", "")
             ):
@@ -219,7 +221,7 @@ def init_app(app) -> None:
                 return redirect(next_url)
             else:
                 _register_failure(ip)
-                error = "Contraseña incorrecta." if configured else "El login no está configurado."
+                error = tr("Wrong password.") if configured else tr("Login is not configured.")
         status = 429 if error and _locked_for(request.remote_addr or "?") else (401 if error else 200)
         return render_template("login.html", error=error, next_url=next_url, configured=configured), status
 

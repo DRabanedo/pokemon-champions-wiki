@@ -6,11 +6,11 @@
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title" id="showdown-modal-title">Showdown paste</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <h5 class="modal-title" id="showdown-modal-title">{{ _("Showdown paste") }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ _('Close') }}"></button>
       </div>
       <div class="modal-body">
-        <p class="text-muted small mb-2">Select all and copy (Ctrl+C), then paste it into Pokémon Showdown's team builder.</p>
+        <p class="text-muted small mb-2">{{ _("Select all and copy (Ctrl+C), then paste it into Pokémon Showdown's team builder.") }}</p>
         <textarea id="showdown-modal-text" class="form-control font-monospace" rows="14" readonly></textarea>
       </div>
     </div>
@@ -28,7 +28,7 @@
   function flash(btn) {
     var old = btn.getAttribute('data-label') || btn.textContent;
     btn.setAttribute('data-label', old);
-    btn.textContent = 'Copied!';
+    btn.textContent = {{ _("Copied!")|tojson }};
     setTimeout(function () { btn.textContent = old; }, 1500);
   }
   document.addEventListener('click', function (ev) {

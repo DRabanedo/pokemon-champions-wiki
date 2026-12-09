@@ -6,53 +6,68 @@ import re
 
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, url_for
 
-from . import auth, damage_calc, db, showdown_paste, stats as smogon_stats, team_index, user_db
+from . import auth, damage_calc, db, i18n, names as gamenames, showdown_paste, stats as smogon_stats, team_index, user_db
 from .auth import login_required
+from .i18n import N_, translate as tr
 
 app = Flask(__name__)
 user_db.ensure(db.DB_PATH)  # crea user.db y migra datos legados de pokedex.db
+i18n.init_app(app, auth._safe_next)  # antes que auth: el 400 de CSRF también se traduce
 auth.init_app(app)
+app.jinja_env.globals.update(
+    pname=lambda x, en=None: gamenames.label("pokemon", x, en),
+    mname=lambda x, en=None: gamenames.label("move", x, en),
+    aname=lambda x, en=None: gamenames.label("ability", x, en),
+    tname=lambda x, en=None: gamenames.label("type", x, en),
+    iname=lambda x, en=None: gamenames.label("item", x, en),
+    nname=lambda x, en=None: gamenames.label("nature", x, en),
+    gname=gamenames.label,
+)
 
 # Asegura que las tablas nuevas (p.ej. "Mi equipo") existen sin tener que
 # re-ejecutar populate.py; create_schema usa CREATE TABLE/INDEX IF NOT EXISTS.
 db.create_schema(db.get_connection())
 
 STAT_LABELS = [
-    ("hp", "HP"),
-    ("attack", "Attack"),
-    ("defense", "Defense"),
-    ("special_attack", "Sp. Attack"),
-    ("special_defense", "Sp. Defense"),
-    ("speed", "Speed"),
+    ("hp", N_("HP")),
+    ("attack", N_("Attack")),
+    ("defense", N_("Defense")),
+    ("special_attack", N_("Sp. Attack")),
+    ("special_defense", N_("Sp. Defense")),
+    ("speed", N_("Speed")),
 ]
+
+# Valores de `moves.damage_class` que las plantillas traducen con `_(m.damage_class)`
+# (se marcan aquí para que scripts/check_translations.py los vea).
+N_("physical"), N_("special"), N_("status")
 
 STAT_MAX = 200  # referencia para las barras de estadísticas
 
 METHOD_LABELS = {
-    "level-up": "Level",
-    "machine": "TM/HM",
-    "egg": "Egg",
-    "tutor": "Tutor",
-    "form-change": "Form change",
-    "light-ball-egg": "Egg (Light Ball)",
-    "stadium-surfing-pikachu": "Stadium Surfing Pikachu",
-    "xd-purification": "Purification (XD)",
-    "zygarde-cube": "Zygarde Cube",
+    "level-up": N_("Level"),
+    "machine": N_("TM/HM"),
+    "egg": N_("Egg"),
+    "tutor": N_("Tutor"),
+    "form-change": N_("Form change"),
+    "light-ball-egg": N_("Egg (Light Ball)"),
+    "stadium-surfing-pikachu": N_("Stadium Surfing Pikachu"),
+    "xd-purification": N_("Purification (XD)"),
+    "zygarde-cube": N_("Zygarde Cube"),
 }
 
 VGC_FORMAT_LABELS = {
-    "champions": "Pokémon Champions",
-    "championsvgc2026": "VGC 2026",
-    "replica": "Victory Road",
-    "user": "Mis Sets",
+    "champions": N_("Pokémon Champions"),
+    "championsvgc2026": N_("VGC 2026"),
+    "replica": N_("Victory Road"),
+    "user": N_("My Sets"),
 }
 
 WEATHER_LABELS = {
-    "": "None",
-    "rain": "Rain",
-    "sun": "Harsh Sunlight",
-    "sand": "Sandstorm",
-    "snow": "Snow",
+    "": N_("None"),
+    "rain": N_("Rain"),
+    "sun": N_("Harsh Sunlight"),
+    "sand": N_("Sandstorm"),
+    "snow": N_("Snow"),
 }
 
 ITEM_CATEGORY_LABELS = {
@@ -175,17 +190,17 @@ def _is_nfe(conn, pokemon_name) -> bool:
 # Etiquetas y formato de move_changes (cambios de movimientos en Champions,
 # vienen de Pokémon Showdown vía populate_showdown.py).
 _CHANGE_LABELS = {
-    "basePower": "Poder", "accuracy": "Precisión", "pp": "PP", "priority": "Prioridad",
-    "type": "Tipo", "category": "Categoría", "target": "Objetivo",
-    "flags": "Flags", "secondary": "Efecto secundario",
+    "basePower": N_("Power"), "accuracy": N_("Accuracy"), "pp": "PP", "priority": N_("Priority"),
+    "type": N_("Type"), "category": N_("Category"), "target": N_("Target"),
+    "flags": "Flags", "secondary": N_("Side effect"),
 }
 
 
 def _fmt_change_value(field, value):
     if value in (None, ""):
-        return "—" if field != "secondary" else "sin efecto secundario"
+        return "—" if field != "secondary" else tr("no side effect")
     if field == "accuracy":
-        return "nunca falla" if value == "never" else f"{value}%"
+        return tr("never misses") if value == "never" else f"{value}%"
     if field == "secondary":
         parts = []
         for sec in json.loads(value):
@@ -197,7 +212,7 @@ def _fmt_change_value(field, value):
                 bits.append(", ".join(f"{st} {v:+d}" for st, v in sec["boosts"].items()))
             if sec.get("self"):
                 bits.append("(self)")
-            parts.append(" ".join(bits) or "sí")
+            parts.append(" ".join(bits) or tr("yes"))
         return "; ".join(parts)
     return str(value)
 
@@ -218,7 +233,7 @@ def _load_move_changes(conn, move_ids=None):
         grouped.setdefault(r["move_id"], []).append({
             "move": r["name"],
             "field": r["field"],
-            "label": _CHANGE_LABELS.get(r["field"], r["field"]),
+            "label": tr(_CHANGE_LABELS.get(r["field"], r["field"])),
             "before": _fmt_change_value(r["field"], r["base_value"]),
             "after": _fmt_change_value(r["field"], r["champions_value"]),
         })
@@ -240,14 +255,14 @@ def _load_regulation_changes(conn):
         if r["kind"] == "move":
             out["moves"].append({
                 "move": r["subject"], "field": r["field"],
-                "label": _CHANGE_LABELS.get(r["field"], r["field"]),
+                "label": tr(_CHANGE_LABELS.get(r["field"], r["field"])),
                 "before": _fmt_change_value(r["field"], r["before"]),
                 "after": _fmt_change_value(r["field"], r["after"]),
             })
         elif r["kind"] == "item":
             it = item_rows.get(r["subject"])
             entry = {"slug": r["subject"],
-                     "label": (it and (it["display_name_es"] or it["display_name"])) or r["subject"].replace("-", " "),
+                     "label": gamenames.label("item", r["subject"]),
                      "known": it is not None}
             (out["items_added"] if r["after"] == "legal" else out["items_removed"]).append(entry)
         elif r["kind"] == "learnset":
@@ -310,12 +325,12 @@ _ITEM_STAT_MULT: dict[str, dict[str, float]] = {
 }
 
 STAT_SPREAD_LABELS = [
-    ("hp", "HP"),
-    ("atk", "Atk"),
-    ("def", "Def"),
-    ("spa", "SpA"),
-    ("spd", "SpD"),
-    ("spe", "Spe"),
+    ("hp", N_("HP")),
+    ("atk", N_("Atk")),
+    ("def", N_("Def")),
+    ("spa", N_("SpA")),
+    ("spd", N_("SpD")),
+    ("spe", N_("Spe")),
 ]
 
 # En Pokémon Champions las estadísticas se entrenan con Puntos de Esfuerzo
@@ -347,6 +362,10 @@ CATEGORIES = {
 _LEARNABLE_MOVE_SQL = "EXISTS (SELECT 1 FROM pokemon_moves pm WHERE pm.move_id = m.id)"
 
 
+def current_lang_is_es():
+    return i18n.current_lang() == "es"
+
+
 def _item_label(item):
     """Nombre visible de un objeto; si falta display_name, deriva del slug."""
     return item["display_name"] or item["name"].replace("-", " ").title()
@@ -376,7 +395,7 @@ DATA_SOURCES = [
 ]
 
 SITE_NAME = "Pokémon Champions Wiki"
-DEFAULT_DESCRIPTION = (
+DEFAULT_DESCRIPTION = N_(
     "Competitive reference for Pokémon Champions (VGC doubles): Pokédex, moves, "
     "damage calculator, meta teams, Smogon usage stats and regulation history."
 )
@@ -393,27 +412,27 @@ def _page_meta(conn):
             p = conn.execute("SELECT id, name, sprite_url FROM pokemon WHERE name = ?", (name,)).fetchone()
             if p:
                 types = "/".join(t.capitalize() for t in _pokemon_types(conn, p["id"]))
-                label = p["name"].replace("-", " ").title()
-                return {"description": f"{label} ({types}) in Pokémon Champions: base stats, abilities, "
-                                       "learnset, competitive sets and usage.",
+                label = gamenames.label("pokemon", p["name"])
+                return {"description": tr("%(label)s (%(types)s) in Pokémon Champions: base stats, abilities, "
+                                          "learnset, competitive sets and usage.", label=label, types=types),
                         "image": p["sprite_url"], "title": f"{label} - {SITE_NAME}"}
         elif ep == "move_detail":
             m = conn.execute("SELECT name, short_effect FROM moves WHERE name = ?", (name,)).fetchone()
             if m:
-                label = m["name"].replace("-", " ").title()
-                return {"description": f"{label} in Pokémon Champions: " + (m["short_effect"] or "power, accuracy, "
-                        "PP and the Pokémon that learn it."), "title": f"{label} - {SITE_NAME}"}
+                label = gamenames.label("move", m["name"])
+                return {"description": tr("%(label)s in Pokémon Champions: ", label=label) + (m["short_effect"] or tr("power, accuracy, "
+                        "PP and the Pokémon that learn it.")), "title": f"{label} - {SITE_NAME}"}
         elif ep == "ability_detail":
             a = conn.execute("SELECT name, short_effect FROM abilities WHERE name = ?", (name,)).fetchone()
             if a:
-                label = a["name"].replace("-", " ").title()
-                return {"description": f"{label} in Pokémon Champions: " + (a["short_effect"] or "effect and "
-                        "Pokémon that can have it."), "title": f"{label} - {SITE_NAME}"}
+                label = gamenames.label("ability", a["name"])
+                return {"description": tr("%(label)s in Pokémon Champions: ", label=label) + (a["short_effect"] or tr("effect and "
+                        "Pokémon that can have it.")), "title": f"{label} - {SITE_NAME}"}
         elif ep == "team_detail":
             t = conn.execute("SELECT title FROM teams WHERE id = ?", (args.get("team_id"),)).fetchone()
             if t:
-                return {"description": f"Pokémon Champions team: {_clean_team_title(t['title'])}. "
-                                       "Six sets, speed order and coverage analysis."}
+                return {"description": tr("Pokémon Champions team: %(title)s. Six sets, speed order and coverage analysis.",
+                                          title=_clean_team_title(t["title"]))}
     except Exception:
         pass
     return {}
@@ -429,7 +448,7 @@ def inject_globals():
         ctx["page_meta"] = _page_meta(conn)
     except Exception:
         pass  # una página de error no debe fallar por la BD
-    ctx["page_meta"].setdefault("description", DEFAULT_DESCRIPTION)
+    ctx["page_meta"].setdefault("description", tr(DEFAULT_DESCRIPTION))
     return ctx
 
 
@@ -443,16 +462,28 @@ def _find_one(conn, table, name):
     row = conn.execute(f"SELECT * FROM {table} WHERE name = ?", (name,)).fetchone()
     if row:
         return row, []
+    # Nombre en español (o inglés con otra grafía) exacto: "lanzallamas".
+    slug = gamenames.resolve(table, name)
+    if slug:
+        row = conn.execute(f"SELECT * FROM {table} WHERE name = ?", (slug,)).fetchone()
+        if row:
+            return row, []
     matches = conn.execute(
         f"SELECT * FROM {table} WHERE name LIKE ? ORDER BY name LIMIT 25", (f"%{name}%",)
     ).fetchall()
+    if not matches:  # parcial en español ("lanzall"), sin tildes
+        slugs = gamenames.search(table, name)
+        if slugs:
+            matches = conn.execute(
+                f"SELECT * FROM {table} WHERE name IN ({','.join('?' * len(slugs))}) ORDER BY name", slugs
+            ).fetchall()
     if len(matches) == 1:
         return matches[0], []
     return None, matches
 
 
 def _format_method(method, level):
-    label = METHOD_LABELS.get(method, method.replace("-", " ").capitalize())
+    label = tr(METHOD_LABELS.get(method, method.replace("-", " ").capitalize()))
     if method == "level-up" and level:
         return f"{label} {level}"
     return label
@@ -466,6 +497,9 @@ def _stat_color(pct):
 
 def _slugify(name):
     return name.lower().replace(".", "").replace("'", "").replace(" ", "-")
+
+
+app.jinja_env.filters["slugify"] = lambda text: _slugify(text or "")
 
 
 def _as_options(value):
@@ -483,7 +517,7 @@ def _format_spread(values, default):
     for key, label in STAT_SPREAD_LABELS:
         value = values.get(key, default)
         if value != default:
-            parts.append(f"{value} {label}")
+            parts.append(f"{value} {tr(label)}")
     return " / ".join(parts)
 
 
@@ -569,7 +603,7 @@ def _build_set(row, set_name_override=None, team_ids=None, mega_ability=None):
     if team_ids is None:
         team_ids = [row["team_id"]] if row["team_id"] is not None else []
     return {
-        "format_label": VGC_FORMAT_LABELS.get(row["format"], row["format"]),
+        "format_label": tr(VGC_FORMAT_LABELS.get(row["format"], row["format"])),
         "set_name": set_name_override or row["set_name"],
         "item_options": _as_options(json.loads(row["item"])),
         "abilities": abilities,
@@ -881,12 +915,12 @@ def _type_effectiveness(conn, attacking_type_name, defending_type_names):
 
 def _effectiveness_label(multiplier):
     if multiplier == 0:
-        return "No effect (immune)"
+        return tr("No effect (immune)")
     if multiplier < 1:
-        return f"Resisted (x{multiplier:g})"
+        return tr("Resisted (x%(m)s)", m=f"{multiplier:g}")
     if multiplier > 1:
-        return f"Super effective (x{multiplier:g})"
-    return "Normal (x1)"
+        return tr("Super effective (x%(m)s)", m=f"{multiplier:g}")
+    return tr("Normal (x1)")
 
 
 def _int_arg(args, key, default, lo, hi):
@@ -1090,10 +1124,10 @@ def _set_options_for_pokemon(conn, pokemon_id):
                 grouped_order.append(key)
             grouped[key]["count"] += 1
         elif row["format"] == "user":
-            parsed["label"] = f"{row['set_name']} ({VGC_FORMAT_LABELS['user']})"
+            parsed["label"] = f"{row['set_name']} ({tr(VGC_FORMAT_LABELS['user'])})"
             user_options.append(parsed)
         else:
-            parsed["label"] = f"{row['set_name']} ({VGC_FORMAT_LABELS.get(row['format'], row['format'])})"
+            parsed["label"] = f"{row['set_name']} ({tr(VGC_FORMAT_LABELS.get(row['format'], row['format']))})"
             other_options.append(parsed)
 
     grouped_order.sort(key=lambda k: -grouped[k]["count"])
@@ -1105,7 +1139,7 @@ def _set_options_for_pokemon(conn, pokemon_id):
             parsed["item_options"], parsed["nature"].capitalize(), _format_spread(parsed["evs"], 0)
         )
         ability_prefix = f"{parsed['ability']} · " if parsed.get("ability") else ""
-        parsed["label"] = f"{ability_prefix}{summary} ({VGC_FORMAT_LABELS['champions']})"
+        parsed["label"] = f"{ability_prefix}{summary} ({tr(VGC_FORMAT_LABELS['champions'])})"
         champions_options.append(parsed)
 
     # Los sets "champions" almacenan los EVs ya en PE (0-32) tal como los
@@ -1194,7 +1228,7 @@ def _run_matchup_checker(conn, args):
             continue
         rival, _ = _find_one(conn, "pokemon", name)
         if rival is None:
-            errors.append(f"Pokémon «{name}» not found.")
+            errors.append(tr("Pokémon «%(name)s» not found.", name=name))
             continue
         rival_types = _pokemon_types(conn, rival["id"])
         rivals.append({
@@ -1411,7 +1445,7 @@ def _parse_team_form(conn, form):
             continue
         pokemon, _ = _find_one(conn, "pokemon", pokemon_name)
         if pokemon is None:
-            errors.append(f"Pokémon «{pokemon_name}» not found (slot {i}).")
+            errors.append(tr("Pokémon «%(name)s» not found (slot %(slot)s).", name=pokemon_name, slot=i))
             continue
         moves = [form.get(f"p{i}_move{j}", "").strip() for j in range(1, 5)]
         members.append({
@@ -1427,7 +1461,7 @@ def _parse_team_form(conn, form):
         })
 
     if not members:
-        errors.append("Add at least one Pokémon to the team.")
+        errors.append(tr("Add at least one Pokémon to the team."))
 
     return name, members, errors
 
@@ -1629,13 +1663,14 @@ _STRATEGY_BADGE_CLASS = {
     "Sand":       "bg-secondary",
     "Hail":       "bg-light text-dark border",
 }
-_WEATHER_LABEL = {"sun": "Sun", "rain": "Rain", "sand": "Sand", "hail": "Hail"}
+_WEATHER_LABEL = {"sun": "Sun", "rain": "Rain", "sand": "Sand", "hail": "Hail"}  # claves de _STRATEGY_BADGE_CLASS
+_WEATHER_TEXT = {"sun": N_("Sun"), "rain": N_("Rain"), "sand": N_("Sand"), "hail": N_("Hail")}
 _SYNERGY_BADGE = {
-    "trick_room":  ("bg-primary",          "Trick Room"),
-    "tailwind":    ("bg-info text-dark",    "Tailwind"),
-    "weather":     ("bg-warning text-dark", "Weather"),
-    "redirection": ("bg-success",           "Redirection"),
-    "type_cover":  ("bg-secondary",         "Coverage"),
+    "trick_room":  ("bg-primary",          N_("Trick Room")),
+    "tailwind":    ("bg-info text-dark",    N_("Tailwind")),
+    "weather":     ("bg-warning text-dark", N_("Weather")),
+    "redirection": ("bg-success",           N_("Redirection")),
+    "type_cover":  ("bg-secondary",         N_("Coverage")),
 }
 _SLOW_NATURES = {n for n, (up, down) in damage_calc.NATURES.items() if down == "speed"}
 _FAST_NATURES = {n for n, (up, down) in damage_calc.NATURES.items() if up == "speed"}
@@ -1678,17 +1713,17 @@ def _analyze_team_strategy(conn, members):
 
         # Roles de control/soporte
         if "trick_room_setter" in e["roles"]:
-            display.append(("TR Setter", "bg-primary"))
+            display.append((tr("TR Setter"), "bg-primary"))
         if "tailwind_setter" in e["roles"]:
-            display.append(("Tailwind", "bg-info text-dark"))
+            display.append((tr("Tailwind"), "bg-info text-dark"))
         if "redirector" in e["roles"]:
-            display.append(("Redirector", "bg-success"))
+            display.append((tr("Redirector"), "bg-success"))
         if "fake_out_user" in e["roles"]:
-            display.append(("Fake Out", "bg-success"))
+            display.append((tr("Fake Out"), "bg-success"))
         if "weather_setter" in e["roles"] and not (
             "trick_room_setter" in e["roles"] or "tailwind_setter" in e["roles"]
         ):
-            display.append(("Weather", "bg-warning text-dark"))
+            display.append((tr("Weather"), "bg-warning text-dark"))
 
         # Offensive type: moves first, EVs/nature as tiebreaker
         phys = sum(1 for mv in slug_moves if move_dc.get(mv) == "physical")
@@ -1728,11 +1763,12 @@ def _analyze_team_strategy(conn, members):
             is_bulky = max_def_ev >= main_off_ev
 
         if atk_type:
-            role_prefix = "Tank" if is_bulky else "Attacker"
+            role_prefix = tr("Tank") if is_bulky else tr("Attacker")
+            type_word = {"physical": tr("physical"), "special": tr("special"), "mixed": tr("mixed")}[atk_type]
             badge = "bg-secondary" if is_bulky else "bg-danger"
-            display.append((f"{role_prefix} {atk_type}", badge))
+            display.append((tr("%(role)s %(type)s", role=role_prefix, type=type_word), badge))
         elif not display:
-            display.append(("Support", "bg-secondary"))
+            display.append((tr("Support"), "bg-secondary"))
 
         return display
 
@@ -1801,12 +1837,12 @@ def _analyze_team_strategy(conn, members):
     # Badges de estrategia
     strategies = []
     if has_tr:
-        strategies.append(("Trick Room", _STRATEGY_BADGE_CLASS["Trick Room"]))
+        strategies.append((tr("Trick Room"), _STRATEGY_BADGE_CLASS["Trick Room"]))
     if has_tw:
-        strategies.append(("Tailwind", _STRATEGY_BADGE_CLASS["Tailwind"]))
+        strategies.append((tr("Tailwind"), _STRATEGY_BADGE_CLASS["Tailwind"]))
     if weather != "none":
         lbl = _WEATHER_LABEL[weather]
-        strategies.append((lbl, _STRATEGY_BADGE_CLASS[lbl]))
+        strategies.append((tr(lbl), _STRATEGY_BADGE_CLASS[lbl]))
 
     # Construir sinergias (máx 5)
     synergies = []
@@ -1824,7 +1860,7 @@ def _analyze_team_strategy(conn, members):
             "b_name":    b["pokemon"]["name"],
             "b_sprite":  b["pokemon"]["sprite_url"],
             "badge_class": badge_class,
-            "label":     label,
+            "label":     tr(label),
             "desc":      desc,
         })
 
@@ -1834,10 +1870,10 @@ def _analyze_team_strategy(conn, members):
                 if o is e or "trick_room_setter" in o["roles"]:
                     continue
                 if "tr_attacker" in o["roles"]:
-                    reason = "speed-reducing nature" if o["nature"] in _SLOW_NATURES else "low base speed"
+                    reason = tr("speed-reducing nature") if o["nature"] in _SLOW_NATURES else tr("low base speed")
                     add_syn(e, o, "trick_room",
-                            f"{e['pokemon']['name'].capitalize()} sets up Trick Room favouring "
-                            f"{o['pokemon']['name'].capitalize()} ({reason})")
+                            tr("%(setter)s sets up Trick Room favouring %(attacker)s (%(reason)s)",
+                               setter=gamenames.label("pokemon", e["pokemon"]["name"]), attacker=gamenames.label("pokemon", o["pokemon"]["name"]), reason=reason))
 
     for e in enriched:
         if "tailwind_setter" in e["roles"]:
@@ -1846,8 +1882,8 @@ def _analyze_team_strategy(conn, members):
                     continue
                 if "fast_attacker" in o["roles"]:
                     add_syn(e, o, "tailwind",
-                            f"{e['pokemon']['name'].capitalize()} sets up Tailwind boosting the speed of "
-                            f"{o['pokemon']['name'].capitalize()}")
+                            tr("%(setter)s sets up Tailwind boosting the speed of %(ally)s",
+                               setter=gamenames.label("pokemon", e["pokemon"]["name"]), ally=gamenames.label("pokemon", o["pokemon"]["name"])))
 
     for e in enriched:
         if "weather_setter" in e["roles"]:
@@ -1858,10 +1894,10 @@ def _analyze_team_strategy(conn, members):
                     abuser_moves = sorted(
                         o["slug_moves"] & _WEATHER_ABUSER_MOVES.get(weather, set())
                     )
-                    moves_txt = ", ".join(m.replace("-", " ").title() for m in abuser_moves)
+                    moves_txt = ", ".join(gamenames.label("move", m) for m in abuser_moves)
                     add_syn(e, o, "weather",
-                            f"{e['pokemon']['name'].capitalize()} activates weather boosting "
-                            f"{o['pokemon']['name'].capitalize()}'s {moves_txt}")
+                            tr("%(setter)s activates weather boosting %(ally)s's %(moves)s",
+                               setter=gamenames.label("pokemon", e["pokemon"]["name"]), ally=gamenames.label("pokemon", o["pokemon"]["name"]), moves=moves_txt))
 
     for e in enriched:
         if "redirector" in e["roles"]:
@@ -1869,8 +1905,8 @@ def _analyze_team_strategy(conn, members):
                        ("fast_attacker" in o["roles"] or o["evs"].get("spa", 0) >= 128)]
             for o in (targets or [o for o in enriched if o is not e])[:2]:
                 add_syn(e, o, "redirection",
-                        f"{e['pokemon']['name'].capitalize()} redirects attacks to protect "
-                        f"{o['pokemon']['name'].capitalize()}")
+                        tr("%(setter)s redirects attacks to protect %(ally)s",
+                           setter=gamenames.label("pokemon", e["pokemon"]["name"]), ally=gamenames.label("pokemon", o["pokemon"]["name"])))
 
     # Cobertura de tipos (rellena huecos hasta 5)
     if len(synergies) < 5:
@@ -1883,8 +1919,8 @@ def _analyze_team_strategy(conn, members):
                 covered = [t for t in b_weak if eff(t, a["types"]) < 1]
                 if len(covered) >= 2:
                     add_syn(a, b, "type_cover",
-                            f"{a['pokemon']['name'].capitalize()} resists the {', '.join(covered[:3])} "
-                            f"types that threaten {b['pokemon']['name'].capitalize()}")
+                            tr("%(a)s resists the %(types)s types that threaten %(b)s",
+                               a=gamenames.label("pokemon", a["pokemon"]["name"]), types=', '.join(gamenames.label("type", c) for c in covered[:3]), b=gamenames.label("pokemon", b["pokemon"]["name"])))
             if len(synergies) >= 5:
                 break
 
@@ -1895,31 +1931,27 @@ def _analyze_team_strategy(conn, members):
     parts = []
 
     if speed_control == "dual":
-        parts.append(
-            f"Team with dual speed control: "
-            f"{' and '.join(c.capitalize() for c in tr_setters)} can set up Trick Room "
-            f"to favour slower attackers, while "
-            f"{' and '.join(c.capitalize() for c in tw_setters)} offers Tailwind as a fast alternative."
-        )
+        parts.append(tr(
+            "Team with dual speed control: %(tr_setters)s can set up Trick Room to favour slower attackers, "
+            "while %(tw_setters)s offers Tailwind as a fast alternative.",
+            tr_setters=tr(" and ").join(gamenames.label("pokemon", c) for c in tr_setters), tw_setters=tr(" and ").join(gamenames.label("pokemon", c) for c in tw_setters)))
     elif speed_control == "trick_room":
-        parts.append(
-            f"Trick Room team with {' and '.join(c.capitalize() for c in tr_setters)} as setter. "
-            f"Under Trick Room, slower Pokémon move first, giving an advantage to the team's powerful attackers."
-        )
+        parts.append(tr(
+            "Trick Room team with %(setters)s as setter. Under Trick Room, slower Pokémon move first, "
+            "giving an advantage to the team's powerful attackers.", setters=tr(" and ").join(gamenames.label("pokemon", c) for c in tr_setters)))
     elif speed_control == "tailwind":
-        parts.append(
-            f"Tailwind team with {' and '.join(c.capitalize() for c in tw_setters)} as setter. "
-            f"Tailwind doubles the side's speed for 4 turns, allowing you to attack before the opponent."
-        )
+        parts.append(tr(
+            "Tailwind team with %(setters)s as setter. Tailwind doubles the side's speed for 4 turns, "
+            "allowing you to attack before the opponent.", setters=tr(" and ").join(gamenames.label("pokemon", c) for c in tw_setters)))
     else:
-        parts.append("The team has no explicit speed control and relies on each Pokémon's base speed.")
+        parts.append(tr("The team has no explicit speed control and relies on each Pokémon's base speed."))
 
-    _weather_label_en = {"sun": "sun", "rain": "rain", "sand": "sandstorm", "hail": "hail"}
+    _weather_label_en = {"sun": tr("sun"), "rain": tr("rain"), "sand": tr("sandstorm"), "hail": tr("hail")}
     _weather_generic = {
-        "sun":  "boosting the team's Fire-type attacks.",
-        "rain": "boosting the team's Water-type attacks.",
-        "sand": "dealing passive damage to non-Rock, Steel, or Ground types.",
-        "hail": "dealing passive damage to the opposing team.",
+        "sun":  tr("boosting the team's Fire-type attacks."),
+        "rain": tr("boosting the team's Water-type attacks."),
+        "sand": tr("dealing passive damage to non-Rock, Steel, or Ground types."),
+        "hail": tr("dealing passive damage to the opposing team."),
     }
     if weather != "none" and weather_setter_name:
         # Only mention moves actually present in the team
@@ -1929,23 +1961,19 @@ def _analyze_team_strategy(conn, members):
                 abuser_moves_in_team |= (e["slug_moves"] & _WEATHER_ABUSER_MOVES.get(weather, set()))
         if abuser_moves_in_team:
             moves_txt = ", ".join(
-                m.replace("-", " ").title() for m in sorted(abuser_moves_in_team)
+                gamenames.label("move", m) for m in sorted(abuser_moves_in_team)
             )
-            parts.append(
-                f"{weather_setter_name.capitalize()} sets up {_weather_label_en[weather]}, "
-                f"powering up moves like {moves_txt} on the team."
-            )
+            parts.append(tr("%(setter)s sets up %(weather)s, powering up moves like %(moves)s on the team.",
+                            setter=gamenames.label("pokemon", weather_setter_name),
+                            weather=_weather_label_en[weather], moves=moves_txt))
         else:
-            parts.append(
-                f"{weather_setter_name.capitalize()} sets up {_weather_label_en[weather]}, "
-                f"{_weather_generic[weather]}"
-            )
+            parts.append(tr("%(setter)s sets up %(weather)s, %(effect)s",
+                            setter=gamenames.label("pokemon", weather_setter_name),
+                            weather=_weather_label_en[weather], effect=_weather_generic[weather]))
 
     if redirectors:
-        parts.append(
-            f"{' and '.join(c.capitalize() for c in redirectors)} can redirect opposing attacks "
-            f"to protect allies at key moments."
-        )
+        parts.append(tr("%(redirectors)s can redirect opposing attacks to protect allies at key moments.",
+                        redirectors=tr(" and ").join(gamenames.label("pokemon", c) for c in redirectors)))
 
     return {
         "strategies":   strategies,
@@ -2020,11 +2048,11 @@ def _analyze_leads(conn, my_members, rival_names):
                     best = max(best, type_mult(atk_type, rival["types"]) * 1.5)
             if best >= 3.0:
                 score += 2
-                se_rivals.append(rival["name"].capitalize())
+                se_rivals.append(gamenames.label("pokemon", rival["name"]))
             elif best >= 1.5:
                 score += 0.5
         if se_rivals:
-            parts.append(f"Super-effective coverage vs {', '.join(se_rivals)}")
+            parts.append(tr("Super-effective coverage vs %(rivals)s", rivals=", ".join(se_rivals)))
 
         # Defensive safety: penalise if lead members are easily threatened
         threatened = []
@@ -2032,35 +2060,35 @@ def _analyze_leads(conn, my_members, rival_names):
             for member in (a, b):
                 for atk_type in rival["types"]:
                     if type_mult(atk_type, member["types"]) >= 2:
-                        threatened.append(rival["name"].capitalize())
+                        threatened.append(gamenames.label("pokemon", rival["name"]))
                         score -= 0.5
                         break
         if not threatened:
-            parts.append("No type weaknesses exposed")
+            parts.append(tr("No type weaknesses exposed"))
         elif len(threatened) >= 3:
-            names = list(dict.fromkeys(threatened))
-            parts.append(f"Caution: weak vs {', '.join(names[:3])}")
+            weak_names = list(dict.fromkeys(threatened))
+            parts.append(tr("Caution: weak vs %(rivals)s", rivals=", ".join(weak_names[:3])))
 
         # Strategic role bonuses
         role_labels = []
         for member in (a, b):
             if "fake_out_user" in member["roles"]:
-                score += 2; role_labels.append("Fake Out")
+                score += 2; role_labels.append(tr("Fake Out"))
             if "redirector" in member["roles"]:
-                score += 1; role_labels.append("Redirection")
+                score += 1; role_labels.append(tr("Redirection"))
             if "trick_room_setter" in member["roles"]:
-                score += 1; role_labels.append("Trick Room")
+                score += 1; role_labels.append(tr("Trick Room"))
             if "tailwind_setter" in member["roles"]:
-                score += 1; role_labels.append("Tailwind")
+                score += 1; role_labels.append(tr("Tailwind"))
             if "weather_setter" in member["roles"]:
-                score += 1; role_labels.append("Weather")
+                score += 1; role_labels.append(tr("Weather"))
         if role_labels:
-            parts.append(f"Strategic roles: {', '.join(dict.fromkeys(role_labels))}")
+            parts.append(tr("Strategic roles: %(roles)s", roles=", ".join(dict.fromkeys(role_labels))))
 
         results.append({
             "a": a, "b": b,
             "score": round(score, 1),
-            "reason": ". ".join(parts) if parts else "Neutral matchup.",
+            "reason": ". ".join(parts) if parts else tr("Neutral matchup."),
         })
 
     results.sort(key=lambda x: x["score"], reverse=True)
@@ -2403,13 +2431,13 @@ def _ko_info(calc, dfn, terrain):
     recovery, texts = 0, []
     if terrain == "grassy" and damage_calc.is_grounded(dfn["types"], d_ab, d_it):
         recovery += max_hp // 16
-        texts.append("Grassy Terrain recovery")
+        texts.append(tr("Grassy Terrain recovery"))
     if d_it == "leftovers":
         recovery += max_hp // 16
-        texts.append("Leftovers recovery")
+        texts.append(tr("Leftovers recovery"))
     elif d_it == "black-sludge" and "poison" in dfn["types"]:
         recovery += max_hp // 16
-        texts.append("Black Sludge recovery")
+        texts.append(tr("Black Sludge recovery"))
     return damage_calc.ko_summary(
         calc["hit_rolls"], calc["later_hit_rolls"], cur_hp, max_hp,
         sitrus=(d_it == "sitrus-berry"), recovery=recovery,
@@ -2468,21 +2496,21 @@ def _run_damage_calc(conn, args):
     errors = []
     attacker, _ = _find_one(conn, "pokemon", atk_name)
     if attacker is None:
-        errors.append(f"Attacker Pokémon «{atk_name}» not found.")
+        errors.append(tr("Attacker Pokémon «%(name)s» not found.", name=atk_name))
     defender, _ = _find_one(conn, "pokemon", def_name)
     if defender is None:
-        errors.append(f"Defender Pokémon «{def_name}» not found.")
+        errors.append(tr("Defender Pokémon «%(name)s» not found.", name=def_name))
     move, _ = _find_one(conn, "moves", move_name)
     if move is None:
-        errors.append(f"Move «{move_name}» not found.")
+        errors.append(tr("Move «%(name)s» not found.", name=move_name))
 
     if errors:
         return None, errors
 
     if move["damage_class"] == "status" or _calc_power(move) is None:
         errors.append(
-            f"«{move['name'].replace('-', ' ').title()}» no causa daño directo "
-            "(es un movimiento de estado o de potencia variable)."
+            tr("«%(name)s» does not deal direct damage (it is a status move or has variable power).",
+               name=gamenames.label("move", move))
         )
         return None, errors
 
@@ -2547,8 +2575,8 @@ def _run_damage_calc(conn, args):
         "move_type": move_type,
         "power": power,
         "is_physical": is_physical,
-        "atk_stat_label": "Ataque" if is_physical else "At. Especial",
-        "def_stat_label": "Defensa" if is_physical else "Def. Especial",
+        "atk_stat_label": tr("Attack") if is_physical else tr("Sp. Attack"),
+        "def_stat_label": tr("Defense") if is_physical else tr("Sp. Defense"),
         "attack_stat": attack_stat,
         "defense_stat": defense_stat,
         "hp_stat": hp_stat,
@@ -2582,6 +2610,12 @@ def _parse_json_list(text):
         return []
 
 
+def _localized_item_display(display_name):
+    """Nombre de objeto scrapeado ("Assault Vest") -> nombre localizado si el objeto existe."""
+    slug = gamenames.resolve("items", display_name)
+    return gamenames.label("item", slug, display_name) if slug else display_name
+
+
 def _regulation_rows(conn):
     """Regulaciones (de la más antigua a la más reciente) con megas/objetos ya
     parseados. Cada mega lleva `slug` si existe en `pokemon`, si no None."""
@@ -2591,12 +2625,13 @@ def _regulation_rows(conn):
         for display_name in _parse_json_list(r["new_megas"]):
             slug = _mega_display_to_slug(display_name)
             exists = conn.execute("SELECT 1 FROM pokemon WHERE name = ?", (slug,)).fetchone()
-            megas.append({"name": display_name, "slug": slug if exists else None})
+            megas.append({"name": gamenames.label("pokemon", slug, display_name) if exists else display_name,
+                          "slug": slug if exists else None})
         out.append({
             "code": r["code"], "date_start": r["date_start"], "date_end": r["date_end"],
             "description": r["description"],
             "pokemon_additions_count": r["pokemon_additions_count"],
-            "new_megas": megas, "new_items": _parse_json_list(r["new_items"]),
+            "new_megas": megas, "new_items": [_localized_item_display(i) for i in _parse_json_list(r["new_items"])],
             "tournaments": _parse_json_list(r["tournaments"]),
         })
     return out
@@ -2621,7 +2656,7 @@ def _regulation_changes_by_reg(conn):
                                               "items_added": [], "items_removed": [], "learnsets": 0})
         if r["kind"] == "move":
             g_["moves"].append({
-                "move": r["subject"], "label": _CHANGE_LABELS.get(r["field"], r["field"]),
+                "move": r["subject"], "label": tr(_CHANGE_LABELS.get(r["field"], r["field"])),
                 "before": _fmt_change_value(r["field"], r["before"]),
                 "after": _fmt_change_value(r["field"], r["after"])})
         elif r["kind"] == "item":
@@ -2703,14 +2738,14 @@ def sitemap_xml():
 
 @app.errorhandler(404)
 def not_found(_e):
-    return render_template("error.html", code=404, title="Page not found",
-                           message="That page does not exist (or the Pokémon fled)."), 404
+    return render_template("error.html", code=404, title=tr("Page not found"),
+                           message=tr("That page does not exist (or the Pokémon fled).")), 404
 
 
 @app.errorhandler(500)
 def server_error(_e):
-    return render_template("error.html", code=500, title="Something went wrong",
-                           message="The server hit an unexpected error. Try again in a moment."), 500
+    return render_template("error.html", code=500, title=tr("Something went wrong"),
+                           message=tr("The server hit an unexpected error. Try again in a moment.")), 500
 
 
 @app.route("/buscar")
@@ -2738,12 +2773,20 @@ def buscar():
             )
         nq = q.lower().replace(" ", "-")
         row = conn.execute("SELECT name FROM moves WHERE name = ?", (nq,)).fetchone()
+        if row is None and gamenames.resolve("moves", q):  # nombre en español exacto
+            row = conn.execute("SELECT name FROM moves WHERE name = ?", (gamenames.resolve("moves", q),)).fetchone()
         if row:
             return redirect(url_for(endpoint, name=row["name"]))
         rows = conn.execute(
             f"SELECT name FROM moves m WHERE name LIKE ? AND {_LEARNABLE_MOVE_SQL} ORDER BY name LIMIT 25",
             (f"%{nq}%",),
         ).fetchall()
+        if not rows:  # parcial en español, sin tildes
+            es_slugs = gamenames.search("moves", q)
+            if es_slugs:
+                rows = conn.execute(
+                    f"SELECT name FROM moves m WHERE name IN ({','.join('?' * len(es_slugs))}) "
+                    f"AND {_LEARNABLE_MOVE_SQL} ORDER BY name", es_slugs).fetchall()
         if len(rows) == 1:
             return redirect(url_for(endpoint, name=rows[0]["name"]))
         return render_template(
@@ -2923,7 +2966,7 @@ def pokemon_detail(name):
     for key, label in STAT_LABELS:
         value = pokemon[key]
         pct = min(100, round(value / STAT_MAX * 100, 1))
-        stats.append((label, value, pct, _stat_color(pct)))
+        stats.append((tr(label), value, pct, _stat_color(pct)))
 
     competitive_sets = _load_competitive_sets(conn, pokemon["id"])
     tournament_teammates, tournament_team_total = _tournament_teammates(conn, pokemon["id"])
@@ -2963,7 +3006,7 @@ def _finder_pokemon_args(args):
         raw.extend(value.split(","))
     slugs = []
     for item in raw:
-        slug = re.sub(r"\s+", "-", item.strip().lower())
+        slug = gamenames.resolve("pokemon", item) or re.sub(r"\s+", "-", item.strip().lower())
         if slug and slug not in slugs:
             slugs.append(slug)
     return slugs[:_FINDER_MAX_POKEMON]
@@ -3145,7 +3188,7 @@ def team_detail(team_id):
 
     team = {
         "title": team_row["title"],
-        "format_label": VGC_FORMAT_LABELS.get(team_row["format"], team_row["format"]),
+        "format_label": tr(VGC_FORMAT_LABELS.get(team_row["format"], team_row["format"])),
         "source_url": team_row["source_url"],
         "paste_url": team_row["paste_url"],
         "team_code": team_row["team_code"],
@@ -3584,7 +3627,7 @@ def calculadora_calc():
         if calc["immune"]:
             hp = d_info["stats"]["hp"]
             return {
-                "name": move["name"], "label": move["name"].replace("-", " ").title(),
+                "name": move["name"], "label": gamenames.label("move", move["name"]),
                 "type": move_type, "damage_class": move["damage_class"],
                 "stab": False, "type_eff": 0.0,
                 "pct_min": 0, "pct_max": 0, "dmg_min": 0, "dmg_max": 0,
@@ -3607,7 +3650,7 @@ def calculadora_calc():
             "cur_hp": d_cur_hp,
             "crit": bool(calc["will_crit"]),
             "name": move["name"],
-            "label": move["name"].replace("-", " ").title(),
+            "label": gamenames.label("move", move["name"]),
             "type": move_type,
             "damage_class": move["damage_class"],
             "stab": stab > 1,
@@ -3674,11 +3717,11 @@ def calculadora_parse_paste():
     text = request.args.get("text", "")[:4000]
     members = _parse_pokepaste(text) if text.strip() else []
     if not members:
-        return jsonify({"ok": False, "error": "No Pokémon found in the pasted text."}), 400
+        return jsonify({"ok": False, "error": tr("No Pokémon found in the pasted text.")}), 400
     m = members[0]
     row = _find_pokemon_for_paste(conn, m["name"])
     if row is None:
-        return jsonify({"ok": False, "error": f"Pokémon «{m['name']}» not found."}), 404
+        return jsonify({"ok": False, "error": tr("Pokémon «%(name)s» not found.", name=m["name"])}), 404
     return jsonify({
         "ok": True,
         "pokemon": row["name"],
@@ -3699,21 +3742,27 @@ def api_names(categoria):
     conn = get_db()
     if categoria == "item":
         rows = conn.execute("SELECT display_name, name FROM items").fetchall()
-        return jsonify(sorted(_item_label(r) for r in rows))
+        out = [{"value": _item_label(r), "label": gamenames.label("item", r["name"], _item_label(r))} for r in rows]
+        return jsonify(sorted(out, key=lambda e: e["label"].lower()))
     table, _ = CATEGORIES[categoria]
     rows = conn.execute(f"SELECT name FROM {table} ORDER BY name").fetchall()
     if categoria == "move":
         rows = conn.execute(
             f"SELECT name FROM moves m WHERE {_LEARNABLE_MOVE_SQL} ORDER BY name"
         ).fetchall()
-    names = [row["name"] for row in rows]
-    return jsonify(names)
+    # `value` es el slug inglés (lo que entienden las URL y el servidor); `label`
+    # el nombre en el idioma activo. Si coinciden (inglés) el JS no los distingue.
+    out = [{"value": row["name"], "label": gamenames.label(categoria, row["name"])
+            if current_lang_is_es() else row["name"]} for row in rows]
+    if current_lang_is_es():
+        out.sort(key=lambda e: e["label"].lower())
+    return jsonify(out)
 
 
 @app.route("/api/sprite/<name>")
 def api_sprite(name):
     conn = get_db()
-    row = conn.execute("SELECT sprite_url FROM pokemon WHERE name = ?", (name,)).fetchone()
+    row, _ = _find_one(conn, "pokemon", name)
     if row is None:
         abort(404)
     return jsonify({"sprite_url": row["sprite_url"]})
@@ -3799,14 +3848,14 @@ def sets_input():
         prefill_paste = request.form.get("paste", "").strip()
 
         if not prefill_name:
-            errors.append("Ponle un nombre al set.")
+            errors.append(tr("Give the set a name."))
         if not prefill_paste:
-            errors.append("El paste está vacío.")
+            errors.append(tr("The paste is empty."))
 
         if not errors:
             parsed = _parse_pokepaste(prefill_paste)
             if not parsed:
-                errors.append("No se reconoció ningún Pokémon. Comprueba que el formato es correcto (Showdown / Pokepaste).")
+                errors.append(tr("No Pokémon were recognised. Check that the format is correct (Showdown / Pokepaste)."))
             else:
                 saved = 0
                 not_found = []
@@ -3889,8 +3938,9 @@ def velocidad():
             continue
         tiers[r["regulation"]] = {
             "month": period["month"],
-            "rows": [{k: v for k, v in t.items() if k in (
-                "name", "usage_pct", "spread", "spread_pct", "nature", "speed_sp", "speed", "base_speed")}
+            "rows": [{**{k: v for k, v in t.items() if k in (
+                "name", "usage_pct", "spread", "spread_pct", "nature", "speed_sp", "speed", "base_speed")},
+                "label": gamenames.label("pokemon", t["name"])}
                 for t in smogon_stats.speed_tiers(conn, r["regulation"], top_pokemon=24)],
         }
     return render_template(
@@ -3975,22 +4025,22 @@ def mi_equipo_importar():
         prefill_paste = request.form.get("paste", "").strip()
 
         if not prefill_name:
-            errors.append("Team name is required.")
+            errors.append(tr("Team name is required."))
         if not prefill_paste:
-            errors.append("The paste is empty.")
+            errors.append(tr("The paste is empty."))
 
         if not errors:
             parsed = _parse_pokepaste(prefill_paste)
             if not parsed:
-                errors.append("No Pokémon were recognised in the paste. Check the format.")
+                errors.append(tr("No Pokémon were recognised in the paste. Check the format."))
             else:
                 members = []
                 for slot, pm in enumerate(parsed[:6], 1):
                     pokemon, matches = _find_one(conn, "pokemon", pm["name"])
                     if pokemon is None:
                         candidates = ", ".join(r["name"] for r in matches[:5])
-                        hint = f" Did you mean: {candidates}?" if candidates else ""
-                        errors.append(f"«{pm['name']}» not found in the database.{hint}")
+                        hint = tr(" Did you mean: %(candidates)s?", candidates=candidates) if candidates else ""
+                        errors.append(tr("«%(name)s» not found in the database.%(hint)s", name=pm["name"], hint=hint))
                     else:
                         members.append({
                             "slot": slot,
@@ -4011,7 +4061,7 @@ def mi_equipo_importar():
                     _save_team_members(conn, team_id, members)
                     return redirect(url_for("mi_equipo_detail", team_id=team_id))
                 elif not members:
-                    errors.append("The paste contains no valid Pokémon.")
+                    errors.append(tr("The paste contains no valid Pokémon."))
 
     return render_template(
         "mi_equipo_importar.html",
@@ -4132,10 +4182,10 @@ def _tm_best_hit(conn, atk, dfn, moves):
     hp = dfn["stats"]["hp"]
     n, pct = damage_calc.nhko_prob(best["rolls"], hp)
     if n is None:
-        label, turns = "6+ hits", 7
+        label, turns = tr("6+ hits"), 7
     else:
         suffix = "OHKO" if n == 1 else f"{n}HKO"
-        label = suffix if pct >= 100.0 else f"{pct:g}% {suffix}"
+        label = suffix if pct >= 100.0 else tr("%(pct)s%% %(ko)s", pct=f"{pct:g}", ko=suffix)
         turns = n if pct >= 50.0 else n + 1  # "más probable que no" cuenta como el siguiente
     return {
         "move": best["move"]["name"].replace("-", " ").title(),
@@ -4399,8 +4449,8 @@ def objetos():
 
     where_parts, params = [], []
     if q:
-        where_parts.append("(name LIKE ? OR display_name LIKE ?)")
-        params += [f"%{q}%", f"%{q}%"]
+        where_parts.append("(name LIKE ? OR display_name LIKE ? OR display_name_es LIKE ?)")
+        params += [f"%{q}%", f"%{q}%", f"%{q}%"]
 
     where = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
 
@@ -4408,7 +4458,7 @@ def objetos():
     offset = (page - 1) * per_page
     rows = conn.execute(
         f"SELECT * FROM items {where} "
-        f"ORDER BY COALESCE(display_name, name) LIMIT ? OFFSET ?",
+        f"ORDER BY COALESCE({'display_name_es' if current_lang_is_es() else 'NULL'}, display_name, name) LIMIT ? OFFSET ?",
         params + [per_page, offset],
     ).fetchall()
 
@@ -4651,7 +4701,8 @@ def history():
         for display_name in json.loads(r["new_megas"]):
             slug = _mega_display_to_slug(display_name)
             exists = conn.execute("SELECT 1 FROM pokemon WHERE name = ?", (slug,)).fetchone()
-            megas.append({"name": display_name, "slug": slug if exists else None})
+            megas.append({"name": gamenames.label("pokemon", slug, display_name) if exists else display_name,
+                          "slug": slug if exists else None})
         regulations.append({
             "code": r["code"],
             "date_start": r["date_start"],

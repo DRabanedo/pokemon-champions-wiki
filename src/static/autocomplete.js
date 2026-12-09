@@ -49,10 +49,11 @@
     _pos(input);
     _activeInput = input;
     _activeIdx = -1;
-    _currentNames = names;
+    _currentNames = names.map(function (e) { return e.label; });
     dd.innerHTML = '';
     var q = input.value.trim();
-    names.forEach(function (name) {
+    names.forEach(function (entry) {
+      var name = entry.label;
       var li = document.createElement('li');
       li.innerHTML = '<strong>' + _esc(name.substring(0, q.length)) + '</strong>' + _esc(name.substring(q.length));
       li.addEventListener('mousedown', function (e) {
@@ -73,13 +74,21 @@
     if (_cache[cat]) { cb(_cache[cat]); return; }
     fetch('/api/names/' + cat)
       .then(function (r) { return r.json(); })
-      .then(function (ns) { _cache[cat] = ns; cb(ns); });
+      .then(function (ns) {
+        /* API: [{value: english slug/name, label: localized name}] (older shape: plain strings) */
+        _cache[cat] = ns.map(function (e) { return typeof e === 'string' ? { value: e, label: e } : e; });
+        cb(_cache[cat]);
+      });
   }
 
   function _filter(cat, q, cb) {
     load(cat, function (names) {
+      var ql = q.toLowerCase();
+      function fold(t) { return t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+      var qf = fold(q);
+      /* match the localized label (accent-insensitive) or the English value */
       cb(names.filter(function (n) {
-        return n.toLowerCase().startsWith(q.toLowerCase());
+        return fold(n.label).startsWith(qf) || n.value.toLowerCase().startsWith(ql);
       }).slice(0, 28));
     });
   }

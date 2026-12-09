@@ -1,14 +1,11 @@
 {% extends "base.html" %}
 
-{% block title %}{% if team %}Edit Team{% else %}New Team{% endif %} - Pokémon Champions{% endblock %}
+{% block title %}{% if team %}{{ _("Edit Team") }}{% else %}{{ _("New Team") }}{% endif %} {{ _("- Pokémon Champions") }}{% endblock %}
 
 {% block content %}
-<h1 class="h3 mb-2">{% if team %}Edit «{{ team.name }}»{% else %}New Team{% endif %}</h1>
+<h1 class="h3 mb-2">{% if team %}{{ _("Edit «%(name)s»", name=team.name) }}{% else %}{{ _("New Team") }}{% endif %}</h1>
 <p class="text-muted mb-4">
-  Create a team of up to 6 Pokémon with their item, ability, nature, EPs
-  (Effort Points, 0-32 per stat; IVs are always 31) and moves. Type a Pokémon
-  and choose one of its saved competitive sets to fill the rest with one click.
-  Empty slots are ignored when saving.
+  {{ _("Create a team of up to 6 Pokémon with their item, ability, nature, EPs (Effort Points, 0-32 per stat; IVs are always 31) and moves. Type a Pokémon and choose one of its saved competitive sets to fill the rest with one click. Empty slots are ignored when saving.") }}
 </p>
 
 {% if errors %}
@@ -22,8 +19,8 @@
 <form method="post">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="card card-body mb-3">
-    <label class="form-label">Team name</label>
-    <input type="text" name="name" class="form-control" value="{{ prefill.name }}" placeholder="e.g. My Champions Team" required>
+    <label class="form-label">{{ _("Team name") }}</label>
+    <input type="text" name="name" class="form-control" value="{{ prefill.name }}" placeholder="{{ _('e.g. My Champions Team') }}" required>
   </div>
 
   <div class="row g-3">
@@ -31,32 +28,32 @@
     {% set slot = prefill.slots[i - 1] %}
     <div class="col-lg-6">
       <div class="card card-body h-100">
-        <h2 class="h6">Slot {{ i }}</h2>
+        <h2 class="h6">{{ _("Slot %(i)s", i=i) }}</h2>
         <div class="row g-2">
           <div class="col-8">
-            <label class="form-label">Pokémon</label>
-            <input type="text" name="p{{ i }}_name" id="p{{ i }}_name" class="form-control" autocomplete="off" value="{{ slot.pokemon_name }}" placeholder="e.g. amoonguss">
+            <label class="form-label">{{ _("Pokémon") }}</label>
+            <input type="text" name="p{{ i }}_name" id="p{{ i }}_name" class="form-control" autocomplete="off" value="{{ slot.pokemon_name }}" placeholder="{{ _('e.g. amoonguss') }}">
           </div>
           <div class="col-4">
-            <label class="form-label">Level</label>
+            <label class="form-label">{{ _("Level") }}</label>
             <input type="number" name="p{{ i }}_level" class="form-control" min="1" max="100" value="{{ slot.level }}">
           </div>
           <div class="col-12">
-            <label class="form-label">Competitive set</label>
+            <label class="form-label">{{ _("Competitive set") }}</label>
             <select id="p{{ i }}_set" class="form-select">
-              <option value="">Custom</option>
+              <option value="">{{ _("Custom") }}</option>
             </select>
           </div>
           <div class="col-6">
-            <label class="form-label">Item</label>
-            <input type="text" name="p{{ i }}_item" id="p{{ i }}_item" class="form-control" value="{{ slot.item }}" placeholder="e.g. choice-scarf">
+            <label class="form-label">{{ _("Item") }}</label>
+            <input type="text" name="p{{ i }}_item" id="p{{ i }}_item" class="form-control" value="{{ slot.item }}" placeholder="{{ _('e.g. choice-scarf') }}">
           </div>
           <div class="col-6">
-            <label class="form-label">Ability</label>
+            <label class="form-label">{{ _("Ability") }}</label>
             <input type="text" name="p{{ i }}_ability" id="p{{ i }}_ability" class="form-control" autocomplete="off" value="{{ slot.ability }}">
           </div>
           <div class="col-12">
-            <label class="form-label mb-1">EPs</label>
+            <label class="form-label mb-1">{{ _("EPs") }}</label>
             <div class="row g-1">
               {% for key, label in stat_spread_labels %}
               <div class="col">
@@ -67,15 +64,15 @@
             </div>
           </div>
           <div class="col-6">
-            <label class="form-label">Nature</label>
+            <label class="form-label">{{ _("Nature") }}</label>
             <select name="p{{ i }}_nature" id="p{{ i }}_nature" class="form-select">
               {% for n in natures %}
-              <option value="{{ n }}" {% if slot.nature == n %}selected{% endif %}>{{ n|capitalize }}</option>
+              <option value="{{ n }}" {% if slot.nature == n %}selected{% endif %}>{{ nname(n) }}</option>
               {% endfor %}
             </select>
           </div>
           <div class="col-12">
-            <label class="form-label mb-1">Moves</label>
+            <label class="form-label mb-1">{{ _("Moves") }}</label>
             <div class="row g-1">
               {% for j in range(1, 5) %}
               <div class="col-6">
@@ -91,11 +88,11 @@
   </div>
 
   <div class="mt-3">
-    <button type="submit" class="btn btn-primary">Save</button>
+    <button type="submit" class="btn btn-primary">{{ _("Save") }}</button>
     {% if team %}
-    <a href="{{ url_for('mi_equipo_detail', team_id=team.id) }}" class="btn btn-outline-secondary">Cancel</a>
+    <a href="{{ url_for('mi_equipo_detail', team_id=team.id) }}" class="btn btn-outline-secondary">{{ _("Cancel") }}</a>
     {% else %}
-    <a href="{{ url_for('mis_equipos') }}" class="btn btn-outline-secondary">Cancel</a>
+    <a href="{{ url_for('mis_equipos') }}" class="btn btn-outline-secondary">{{ _("Cancel") }}</a>
     {% endif %}
   </div>
 </form>
@@ -146,7 +143,7 @@
       setSelect.innerHTML = "";
       var custom = document.createElement("option");
       custom.value = "";
-      custom.textContent = "Custom";
+      custom.textContent = {{ _("Custom")|tojson }};
       setSelect.appendChild(custom);
       if (!name) return;
       fetch("/calculadora/sets?pokemon=" + encodeURIComponent(name))

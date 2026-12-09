@@ -1,31 +1,31 @@
 {% extends "base.html" %}
 
-{% block title %}{{ team.title }} - Pokémon Champions{% endblock %}
+{% block title %}{{ _("%(title)s - Pokémon Champions", title=team.title) }}{% endblock %}
 
 {% block content %}
-<a href="{{ url_for('teams_list') }}" class="d-inline-block mb-3">&larr; Back to teams</a>
+<a href="{{ url_for('teams_list') }}" class="d-inline-block mb-3">{{ _("← Back to teams") }}</a>
 
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4">
   <div>
     <h1 class="h3 mb-1">{{ team.title }}</h1>
     {% if player %}
-    <div class="mb-1">Player: <a href="{{ url_for('player', name=player) }}">{{ player }}</a>
-      {% if regulation %}<span class="badge bg-secondary ms-1">Reg {{ regulation }}</span>{% endif %}</div>
+    <div class="mb-1">{{ _("Player:") }} <a href="{{ url_for('player', name=player) }}">{{ player }}</a>
+      {% if regulation %}<span class="badge bg-secondary ms-1">{{ _("Reg %(regulation)s", regulation=regulation) }}</span>{% endif %}</div>
     {% endif %}
     <span class="badge bg-danger">{{ team.format_label }}</span>
     {% if team.team_code %}
-    <span class="badge bg-info text-dark ms-1">Code: <code>{{ team.team_code }}</code></span>
+    <span class="badge bg-info text-dark ms-1">{{ _("Code:") }} <code>{{ team.team_code }}</code></span>
     {% endif %}
   </div>
   <div class="d-flex gap-2">
-    {% if team.paste %}<button type="button" class="btn btn-sm btn-primary" data-showdown-copy="{{ team.paste }}">Copy team for Showdown</button>{% endif %}
-    {% if team.source_url %}<a href="{{ team.source_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">View source</a>{% endif %}
-    {% if team.paste_url %}<a href="{{ team.paste_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">View paste</a>{% endif %}
+    {% if team.paste %}<button type="button" class="btn btn-sm btn-primary" data-showdown-copy="{{ team.paste }}">{{ _("Copy team for Showdown") }}</button>{% endif %}
+    {% if team.source_url %}<a href="{{ team.source_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">{{ _("View source") }}</a>{% endif %}
+    {% if team.paste_url %}<a href="{{ team.paste_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">{{ _("View paste") }}</a>{% endif %}
   </div>
 </div>
 {% if team.team_code %}
 <p class="text-muted small">
-  In-game replica code — enter it in Pokémon Champions to download this exact team: <code>{{ team.team_code }}</code>
+  {{ _("In-game replica code — enter it in Pokémon Champions to download this exact team:") }} <code>{{ team.team_code }}</code>
 </p>
 {% endif %}
 
@@ -36,8 +36,8 @@
     <div class="card h-100">
       <div class="card-header">
         <a href="{{ url_for('pokemon_detail', name=m.pokemon.name) }}" class="fw-bold text-capitalize text-decoration-none d-flex align-items-center gap-2">
-          {% if m.pokemon.sprite_url %}<img src="{{ m.pokemon.sprite_url }}" alt="{{ m.pokemon.name }}" width="32" height="32">{% endif %}
-          {{ m.pokemon.name }}
+          {% if m.pokemon.sprite_url %}<img src="{{ m.pokemon.sprite_url }}" alt="{{ pname(m.pokemon.name) }}" width="32" height="32">{% endif %}
+          {{ pname(m.pokemon.name) }}
         </a>
       </div>
       <div class="card-body">
@@ -54,19 +54,19 @@
   <div class="col-lg-6">
     <div class="card card-body h-100">
       <div class="d-flex justify-content-between align-items-center mb-2">
-        <h2 class="h5 mb-0">Speed order</h2>
+        <h2 class="h5 mb-0">{{ _("Speed order") }}</h2>
         {% if trick_room %}
-        <a href="{{ url_for('team_detail', team_id=team_id) }}" class="btn btn-sm btn-outline-secondary">Remove Trick Room</a>
+        <a href="{{ url_for('team_detail', team_id=team_id) }}" class="btn btn-sm btn-outline-secondary">{{ _("Remove Trick Room") }}</a>
         {% else %}
-        <a href="{{ url_for('team_detail', team_id=team_id, trick_room=1) }}" class="btn btn-sm btn-outline-secondary">Trick Room</a>
+        <a href="{{ url_for('team_detail', team_id=team_id, trick_room=1) }}" class="btn btn-sm btn-outline-secondary">{{ _("Trick Room") }}</a>
         {% endif %}
       </div>
       {% if trick_room %}
-      <p class="text-muted small">Ascending order (Trick Room): slowest first.</p>
+      <p class="text-muted small">{{ _("Ascending order (Trick Room): slowest first.") }}</p>
       {% endif %}
       <table class="table table-sm align-middle mb-0">
         <thead>
-          <tr><th>#</th><th>Pokémon</th><th>Speed</th></tr>
+          <tr><th>#</th><th>{{ _("Pokémon") }}</th><th>{{ _("Speed") }}</th></tr>
         </thead>
         <tbody>
           {% for row in speed_rows %}
@@ -75,7 +75,7 @@
             <td>
               <a href="{{ url_for('pokemon_detail', name=row.member.pokemon.name) }}" class="d-flex align-items-center gap-2 text-capitalize">
                 {% if row.member.pokemon.sprite_url %}<img src="{{ row.member.pokemon.sprite_url }}" width="28" height="28" alt="">{% endif %}
-                {{ row.member.pokemon.name }}
+                {{ pname(row.member.pokemon.name) }}
               </a>
             </td>
             <td class="fw-bold">{{ row.speed }}</td>
@@ -88,25 +88,23 @@
 
   <div class="col-lg-6">
     <div class="card card-body h-100">
-      <h2 class="h5 mb-2">Type coverage</h2>
+      <h2 class="h5 mb-2">{{ _("Type coverage") }}</h2>
       <p class="text-muted small">
-        "Best attack" is the best multiplier any member achieves (with STAB)
-        against that type; "Shared weakness" counts how many members are weak
-        to attacks of that type.
+        {{ _("\"Best attack\" is the best multiplier any member achieves (with STAB) against that type; \"Shared weakness\" counts how many members are weak to attacks of that type.") }}
       </p>
       <div class="table-responsive">
         <table class="table table-sm align-middle mb-0">
           <thead>
-            <tr><th>Type</th><th>Best attack</th><th>Shared weakness</th></tr>
+            <tr><th>{{ _("Type") }}</th><th>{{ _("Best attack") }}</th><th>{{ _("Shared weakness") }}</th></tr>
           </thead>
           <tbody>
             {% for entry in coverage %}
             <tr>
-              <td><span class="type-badge type-{{ entry.type }} text-capitalize">{{ entry.type }}</span></td>
+              <td><span class="type-badge type-{{ entry.type }} text-capitalize">{{ tname(entry.type) }}</span></td>
               <td><span class="badge {{ entry.offense_badge }}">{{ entry.offense_label }}</span></td>
               <td>
                 {% if entry.weak_count %}
-                <span class="badge {{ entry.weak_badge }}">{{ entry.weak_count }} Pokémon</span>
+                <span class="badge {{ entry.weak_badge }}">{{ _("%(weak_count)s Pokémon", weak_count=entry.weak_count) }}</span>
                 {% else %}
                 <span class="text-muted">-</span>
                 {% endif %}

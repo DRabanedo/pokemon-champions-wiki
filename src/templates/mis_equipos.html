@@ -1,22 +1,21 @@
 {% extends "base.html" %}
 
-{% block title %}My Teams - Pokémon Champions{% endblock %}
+{% block title %}{{ _("My Teams - Pokémon Champions") }}{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-2">
-  <h1 class="h3 mb-0">My Teams</h1>
+  <h1 class="h3 mb-0">{{ _("My Teams") }}</h1>
   <div class="d-flex gap-2">
-    <a href="{{ url_for('mi_equipo_importar') }}" class="btn btn-outline-primary">Import paste</a>
-    <a href="{{ url_for('mi_equipo_nuevo') }}" class="btn btn-primary">New team</a>
+    <a href="{{ url_for('mi_equipo_importar') }}" class="btn btn-outline-primary">{{ _("Import paste") }}</a>
+    <a href="{{ url_for('mi_equipo_nuevo') }}" class="btn btn-primary">{{ _("New team") }}</a>
   </div>
 </div>
 <p class="text-muted mb-4">
-  Save your own teams (up to 6 Pokémon with item, ability, nature, EPs (Effort Points)
-  and moves) to view them, check their speed order and type coverage.
+  {{ _("Save your own teams (up to 6 Pokémon with item, ability, nature, EPs (Effort Points) and moves) to view them, check their speed order and type coverage.") }}
 </p>
 
 {% if not teams %}
-<p class="text-muted">You haven't saved any custom team yet.</p>
+<p class="text-muted">{{ _("You haven't saved any custom team yet.") }}</p>
 {% endif %}
 
 <div class="row g-3 mb-5">
@@ -28,18 +27,18 @@
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;" class="mb-2">
           {% for member in team.members %}
           <div class="text-center">
-            {% if member.sprite_url %}<img src="{{ member.sprite_url }}" width="48" height="48" alt="{{ member.name }}" title="{{ member.name }}" style="image-rendering:pixelated;">{% endif %}
-            <div class="text-capitalize" style="font-size:.6rem;line-height:1.2;">{{ member.name|replace("-"," ") }}</div>
+            {% if member.sprite_url %}<img src="{{ member.sprite_url }}" width="48" height="48" alt="{{ pname(member.name) }}" title="{{ pname(member.name) }}" style="image-rendering:pixelated;">{% endif %}
+            <div class="text-capitalize" style="font-size:.6rem;line-height:1.2;">{{ pname(member.name) }}</div>
           </div>
           {% endfor %}
         </div>
-        <div class="text-muted small mb-3">Created: {{ team.created_at }}</div>
+        <div class="text-muted small mb-3">{{ _("Created: %(created_at)s", created_at=team.created_at) }}</div>
         <div class="d-flex gap-2">
-          <a href="{{ url_for('mi_equipo_detail', team_id=team.id) }}" class="btn btn-sm btn-primary">View</a>
-          <a href="{{ url_for('mi_equipo_editar', team_id=team.id) }}" class="btn btn-sm btn-outline-secondary">Edit</a>
-          <form method="post" action="{{ url_for('mi_equipo_eliminar', team_id=team.id) }}" onsubmit="return confirm('Delete this team?');">
+          <a href="{{ url_for('mi_equipo_detail', team_id=team.id) }}" class="btn btn-sm btn-primary">{{ _("View") }}</a>
+          <a href="{{ url_for('mi_equipo_editar', team_id=team.id) }}" class="btn btn-sm btn-outline-secondary">{{ _("Edit") }}</a>
+          <form method="post" action="{{ url_for('mi_equipo_eliminar', team_id=team.id) }}" onsubmit='return confirm({{ _("Delete this team?")|tojson }});'>
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+            <button type="submit" class="btn btn-sm btn-outline-danger">{{ _("Delete") }}</button>
           </form>
         </div>
       </div>
@@ -49,20 +48,19 @@
 </div>
 
 <div class="card card-body mb-5">
-  <h2 class="h5 mb-3">My Notes</h2>
+  <h2 class="h5 mb-3">{{ _("My Notes") }}</h2>
   <form method="post" action="{{ url_for('mis_equipos_notas') }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <textarea name="notes" class="form-control mb-2" rows="6" placeholder="Write here anything you want: combos that work, tough matchups, ideas to improve the team…">{{ notes }}</textarea>
-    <button type="submit" class="btn btn-sm btn-primary">Save notes</button>
+    <textarea name="notes" class="form-control mb-2" rows="6" placeholder="{{ _('Write here anything you want: combos that work, tough matchups, ideas to improve the team…') }}">{{ notes }}</textarea>
+    <button type="submit" class="btn btn-sm btn-primary">{{ _("Save notes") }}</button>
   </form>
 </div>
 
 <div class="d-flex justify-content-between align-items-center mb-2">
-  <h2 class="h4 mb-0">Tournament Teams</h2>
+  <h2 class="h4 mb-0">{{ _("Tournament Teams") }}</h2>
 </div>
 <p class="text-muted mb-3">
-  Select a real team to view its full analysis: competitive sets,
-  speed order and type coverage.
+  {{ _("Select a real team to view its full analysis: competitive sets, speed order and type coverage.") }}
 </p>
 
 <div class="row g-3">
@@ -80,12 +78,12 @@
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;" class="mb-3">
           {% for m in team.members %}
           <div class="text-center">
-            {% if m.sprite_url %}<img src="{{ m.sprite_url }}" alt="{{ m.name }}" width="48" height="48" title="{{ m.name|capitalize }}" style="image-rendering:pixelated;">{% endif %}
-            <div class="text-capitalize" style="font-size:.6rem;line-height:1.2;">{{ m.name|replace("-"," ") }}</div>
+            {% if m.sprite_url %}<img src="{{ m.sprite_url }}" alt="{{ pname(m.name) }}" width="48" height="48" title="{{ pname(m.name) }}" style="image-rendering:pixelated;">{% endif %}
+            <div class="text-capitalize" style="font-size:.6rem;line-height:1.2;">{{ pname(m.name) }}</div>
           </div>
           {% endfor %}
         </div>
-        <a href="{{ url_for('team_detail', team_id=team.id) }}" class="btn btn-sm btn-primary">Analyze</a>
+        <a href="{{ url_for('team_detail', team_id=team.id) }}" class="btn btn-sm btn-primary">{{ _("Analyze") }}</a>
       </div>
     </div>
   </div>

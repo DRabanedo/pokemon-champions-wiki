@@ -1,23 +1,23 @@
 {% extends "base.html" %}
 
-{% block title %}Team Finder - Pokémon Champions{% endblock %}
+{% block title %}{{ _("Team Finder - Pokémon Champions") }}{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
-  <h1 class="h3 mb-0">Team Finder</h1>
-  <a href="{{ url_for('players_list') }}" class="btn btn-sm btn-outline-secondary">Players ranking</a>
+  <h1 class="h3 mb-0">{{ _("Team Finder") }}</h1>
+  <a href="{{ url_for('players_list') }}" class="btn btn-sm btn-outline-secondary">{{ _("Players ranking") }}</a>
 </div>
 
 {% if not filtered %}
 {# ── Team finder: a plain GET form, so every filter state is a shareable URL ── #}
 <form method="get" action="{{ url_for('teams_list') }}" id="finder-form" class="card mb-4">
   <div class="card-body">
-    <div class="small text-muted fw-semibold mb-1">Contains Pokémon (up to {{ max_pokemon }})</div>
+    <div class="small text-muted fw-semibold mb-1">{{ _("Contains Pokémon (up to %(max_pokemon)s)", max_pokemon=max_pokemon) }}</div>
     <div class="row g-2 mb-3">
       {% for i in range(max_pokemon) %}
       <div class="col-6 col-md-3">
         <input type="text" name="p" class="form-control form-control-sm poke-input"
-               placeholder="Pokémon {{ i + 1 }}" autocomplete="off"
+               placeholder="{{ _('Pokémon %(i)s', i=i + 1) }}" autocomplete="off"
                value="{{ pokemon_filter[i] if i < pokemon_filter|length else '' }}">
       </div>
       {% endfor %}
@@ -25,75 +25,74 @@
 
     <div class="row g-3 mb-3">
       <div class="col-6 col-md-3">
-        <label class="form-label small text-muted fw-semibold mb-1" for="f-reg">Regulation</label>
+        <label class="form-label small text-muted fw-semibold mb-1" for="f-reg">{{ _("Regulation") }}</label>
         <select id="f-reg" name="reg" class="form-select form-select-sm">
-          <option value="">Any</option>
+          <option value="">{{ _("Any") }}</option>
           {% for code in regulations %}
           <option value="{{ code }}" {{ 'selected' if reg_filter == code }}>{{ code }}</option>
           {% endfor %}
         </select>
       </div>
       <div class="col-6 col-md-3">
-        <label class="form-label small text-muted fw-semibold mb-1" for="f-place">Placement</label>
+        <label class="form-label small text-muted fw-semibold mb-1" for="f-place">{{ _("Placement") }}</label>
         <select id="f-place" name="place" class="form-select form-select-sm">
-          <option value="">Any</option>
-          <option value="winner" {{ 'selected' if place_filter == 'winner' }}>Winner</option>
-          <option value="top4" {{ 'selected' if place_filter == 'top4' }}>Top 4</option>
-          <option value="top8" {{ 'selected' if place_filter == 'top8' }}>Top 8</option>
+          <option value="">{{ _("Any") }}</option>
+          <option value="winner" {{ 'selected' if place_filter == 'winner' }}>{{ _("Winner") }}</option>
+          <option value="top4" {{ 'selected' if place_filter == 'top4' }}>{{ _("Top 4") }}</option>
+          <option value="top8" {{ 'selected' if place_filter == 'top8' }}>{{ _("Top 8") }}</option>
         </select>
       </div>
       <div class="col-12 col-md-6">
-        <label class="form-label small text-muted fw-semibold mb-1" for="f-tournament">Tournament</label>
+        <label class="form-label small text-muted fw-semibold mb-1" for="f-tournament">{{ _("Tournament") }}</label>
         <select id="f-tournament" name="tournament" class="form-select form-select-sm">
-          <option value="">Any</option>
+          <option value="">{{ _("Any") }}</option>
           {% for t in tournaments %}
           <option value="{{ t.tournament }}" {{ 'selected' if tournament_filter == t.tournament }}>{{ t.tournament }} ({{ t.n }})</option>
           {% endfor %}
         </select>
       </div>
       <div class="col-12 col-md-4">
-        <label class="form-label small text-muted fw-semibold mb-1" for="f-player">Player</label>
+        <label class="form-label small text-muted fw-semibold mb-1" for="f-player">{{ _("Player") }}</label>
         <input type="text" id="f-player" name="player" class="form-control form-control-sm"
-               placeholder="Search player..." autocomplete="off" value="{{ player_filter }}">
+               placeholder="{{ _('Search player...') }}" autocomplete="off" value="{{ player_filter }}">
       </div>
       <div class="col-6 col-md-4">
-        <label class="form-label small text-muted fw-semibold mb-1" for="f-src">Source</label>
+        <label class="form-label small text-muted fw-semibold mb-1" for="f-src">{{ _("Source") }}</label>
         <select id="f-src" name="src" class="form-select form-select-sm">
-          <option value="">Any</option>
+          <option value="">{{ _("Any") }}</option>
           <option value="metavgc" {{ 'selected' if src_filter == 'metavgc' }}>metavgc</option>
-          <option value="victoryroad" {{ 'selected' if src_filter == 'victoryroad' }}>Victory Road</option>
+          <option value="victoryroad" {{ 'selected' if src_filter == 'victoryroad' }}>{{ _("Victory Road") }}</option>
           {% if community_count > 0 or src_filter == 'Community' %}
-          <option value="Community" {{ 'selected' if src_filter == 'Community' }}>Community</option>
+          <option value="Community" {{ 'selected' if src_filter == 'Community' }}>{{ _("Community") }}</option>
           {% endif %}
         </select>
       </div>
       <div class="col-6 col-md-4">
-        <label class="form-label small text-muted fw-semibold mb-1" for="f-sort">Sort by</label>
+        <label class="form-label small text-muted fw-semibold mb-1" for="f-sort">{{ _("Sort by") }}</label>
         <select id="f-sort" name="sort" class="form-select form-select-sm">
-          <option value="">Default</option>
-          <option value="place" {{ 'selected' if sort == 'place' }}>Best placement</option>
+          <option value="">{{ _("Default") }}</option>
+          <option value="place" {{ 'selected' if sort == 'place' }}>{{ _("Best placement") }}</option>
         </select>
       </div>
     </div>
     {% if search %}<input type="hidden" name="q" value="{{ search }}">{% endif %}
 
     <div class="d-flex gap-2 align-items-center">
-      <button type="submit" class="btn btn-danger btn-sm px-4">Search</button>
-      <a href="{{ url_for('teams_list') }}" class="btn btn-outline-secondary btn-sm">Clear all</a>
-      <span class="text-muted small">{{ total_teams }} team{{ 's' if total_teams != 1 }}</span>
+      <button type="submit" class="btn btn-danger btn-sm px-4">{{ _("Search") }}</button>
+      <a href="{{ url_for('teams_list') }}" class="btn btn-outline-secondary btn-sm">{{ _("Clear all") }}</a>
+      <span class="text-muted small">{{ ngettext('%(n)s team', '%(n)s teams', total_teams) }}</span>
     </div>
   </div>
 </form>
 {% else %}
 <p class="text-muted">
-  Tournament teams using the set shown on the Pokémon's page
-  ({{ total_teams }} team{{ 's' if total_teams != 1 }}).
-  <a href="{{ url_for('teams_list') }}">View all teams</a>.
+  {{ _("Tournament teams using the set shown on the Pokémon's page (%(teams)s).", teams=ngettext('%(n)s team', '%(n)s teams', total_teams)) }}
+  <a href="{{ url_for('teams_list') }}">{{ _("View all teams") }}</a>.
 </p>
 {% endif %}
 
 {% if not teams %}
-<p class="text-muted">No teams found.</p>
+<p class="text-muted">{{ _("No teams found.") }}</p>
 {% endif %}
 
 <div class="row">
@@ -113,13 +112,13 @@
         </div>
         {% if team.player %}
         <div class="small mt-1">
-          <span class="text-muted">Player:</span>
+          <span class="text-muted">{{ _("Player:") }}</span>
           <a href="{{ url_for('player', name=team.player) }}">{{ team.player }}</a>
         </div>
         {% endif %}
         {% if team.team_code %}
         <div class="small mt-1">
-          <span class="text-muted">Code:</span>
+          <span class="text-muted">{{ _("Code:") }}</span>
           <code>{{ team.team_code }}</code>
         </div>
         {% endif %}
@@ -127,13 +126,13 @@
       <div class="card-body">
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;" class="mb-3">
           {% for m in team.members %}
-            <a href="{{ url_for('pokemon_detail', name=m.name) }}" class="text-center text-decoration-none" title="{{ m.name|replace('-',' ')|capitalize }}">
-              {% if m.sprite_url %}<img src="{{ m.sprite_url }}" alt="{{ m.name }}" width="48" height="48" style="image-rendering:pixelated;">{% endif %}
-              <div class="text-capitalize" style="font-size:.6rem;line-height:1.2;">{{ m.name|replace("-", " ") }}</div>
+            <a href="{{ url_for('pokemon_detail', name=m.name) }}" class="text-center text-decoration-none" title="{{ pname(m.name) }}">
+              {% if m.sprite_url %}<img src="{{ m.sprite_url }}" alt="{{ pname(m.name) }}" width="48" height="48" style="image-rendering:pixelated;">{% endif %}
+              <div class="text-capitalize" style="font-size:.6rem;line-height:1.2;">{{ pname(m.name) }}</div>
             </a>
           {% endfor %}
         </div>
-        <a href="{{ url_for('team_detail', team_id=team.id) }}" class="btn btn-sm btn-outline-secondary">View full team</a>
+        <a href="{{ url_for('team_detail', team_id=team.id) }}" class="btn btn-sm btn-outline-secondary">{{ _("View full team") }}</a>
       </div>
     </div>
   </div>
@@ -144,15 +143,15 @@
 {% set args = request.args.to_dict(flat=false) %}
 <nav class="d-flex justify-content-center align-items-center gap-3 mt-2 mb-5">
   {% if page > 1 %}
-    <a href="{{ url_for('teams_list', **dict(args, page=page - 1)) }}" class="btn btn-sm btn-outline-secondary">&laquo; Prev</a>
+    <a href="{{ url_for('teams_list', **dict(args, page=page - 1)) }}" class="btn btn-sm btn-outline-secondary">{{ _("« Prev") }}</a>
   {% else %}
-    <span class="btn btn-sm btn-outline-secondary disabled">&laquo; Prev</span>
+    <span class="btn btn-sm btn-outline-secondary disabled">{{ _("« Prev") }}</span>
   {% endif %}
-  <span class="text-muted small">Page {{ page }} of {{ total_pages }}</span>
+  <span class="text-muted small">{{ _("Page %(page)s of %(total_pages)s", page=page, total_pages=total_pages) }}</span>
   {% if page < total_pages %}
-    <a href="{{ url_for('teams_list', **dict(args, page=page + 1)) }}" class="btn btn-sm btn-outline-secondary">Next &raquo;</a>
+    <a href="{{ url_for('teams_list', **dict(args, page=page + 1)) }}" class="btn btn-sm btn-outline-secondary">{{ _("Next »") }}</a>
   {% else %}
-    <span class="btn btn-sm btn-outline-secondary disabled">Next &raquo;</span>
+    <span class="btn btn-sm btn-outline-secondary disabled">{{ _("Next »") }}</span>
   {% endif %}
 </nav>
 {% endif %}

@@ -9,6 +9,8 @@ El pipeline `damage_rolls` sigue el orden y los redondeos de Pokémon Showdown
 (Gen 9); las reglas de habilidades/objetos/terreno las arma `web.py`.
 """
 
+from .i18n import translate as tr
+
 # Columna de `pokemon` correspondiente a cada estadística corta (hp/atk/def/spa/spd/spe).
 STAT_COLUMNS = {
     "hp": "hp",
@@ -293,8 +295,8 @@ def ko_chance_by_turn(turn1_hits, later_hits, cur_hp, max_hp, *,
 def _serialize_text(parts):
     """['a'] -> 'a'; ['a','b'] -> 'a and b'; 3+ -> 'a, b, and c' (como Showdown)."""
     if len(parts) <= 2:
-        return " and ".join(parts)
-    return ", ".join(parts[:-1]) + ", and " + parts[-1]
+        return tr(" and ").join(parts)
+    return ", ".join(parts[:-1]) + tr(", and ") + parts[-1]
 
 
 def _round_chance(p):
@@ -317,13 +319,13 @@ def ko_summary(turn1_hits, later_hits, cur_hp, max_hp, *, sitrus=False,
         if n >= 2:
             after.extend(recovery_texts)
         if sitrus and (n >= 2 or multihit):
-            after.insert(0, "Sitrus Berry recovery")
+            after.insert(0, tr("Sitrus Berry recovery"))
         label = "OHKO" if n == 1 else f"{n}HKO"
-        tail = f" after {_serialize_text(after)}" if after else ""
+        tail = tr(" after %(what)s", what=_serialize_text(after)) if after else ""
         if p >= 1:
-            return {"n": n, "chance": 1.0, "text": f"guaranteed {label}{tail}"}
+            return {"n": n, "chance": 1.0, "text": tr("guaranteed %(label)s%(tail)s", label=label, tail=tail)}
         return {"n": n, "chance": float(p),
-                "text": f"{_round_chance(float(p))}% chance to {label}{tail}"}
+                "text": tr("%(p)s%% chance to %(label)s%(tail)s", p=_round_chance(float(p)), label=label, tail=tail)}
     # 5..9 usos: sin probabilidades exactas, solo "garantizado" / "posible".
     min1 = sum(min(r) for r in turn1_hits)
     max1 = sum(max(r) for r in turn1_hits)
@@ -331,7 +333,7 @@ def ko_summary(turn1_hits, later_hits, cur_hp, max_hp, *, sitrus=False,
     maxl = sum(max(r) for r in later_hits)
     for n in range(5, 10):
         if min1 + (n - 1) * (minl - recovery) >= cur_hp:
-            return {"n": n, "chance": 1.0, "text": f"guaranteed {n}HKO"}
+            return {"n": n, "chance": 1.0, "text": tr("guaranteed %(label)s", label=f"{n}HKO")}
         if max1 + (n - 1) * (maxl - recovery) >= cur_hp:
-            return {"n": n, "chance": None, "text": f"possible {n}HKO"}
+            return {"n": n, "chance": None, "text": tr("possible %(label)s", label=f"{n}HKO")}
     return {"n": None, "chance": 0.0, "text": ""}

@@ -267,6 +267,22 @@ local (con backup previo). Ruta alternativa: variable `USER_DB_PATH`.
   Megas y objetos nuevos como listas JSON, torneos), poblada por
   `populate_regulations.py`; se muestra en `/history` junto a los ganadores
 
+## Idiomas
+
+La interfaz está en inglés y español (selector **EN | ES** en la barra; ruta `GET /lang/<en|es>?next=...`).
+Idioma: cookie `lang` (1 año) > cabecera `Accept-Language` > inglés. El inglés es el idioma fuente:
+todo texto visible va en `_("English text")` (plantillas y `.py`) y su traducción en
+`src/translations/es.json` (clave = texto inglés; marcadores `%(nombre)s`). Plurales con `ngettext`.
+`python scripts/check_translations.py` lista claves que faltan / sobran (debe dar 0 FALTAN).
+
+Nombres de datos del juego (Pokémon, movimientos, habilidades, objetos, tipos, naturalezas) en español:
+columnas `name_es` / `display_name_es` rellenadas desde PokeAPI (`names[]`, idioma `es`) por
+`populate.py` / `populate_items.py`; las formas (Megas, regionales) salen del `names` de `pokemon-form`
+o, si falta, de la especie + sufijo. En plantillas: `pname()`, `mname()`, `aname()`, `tname()`, `iname()`,
+`nname()` (con respaldo inglés). Las URL y slugs siguen en inglés; buscadores y calculadora aceptan ambos.
+En español, movimientos y habilidades muestran la descripción de PokeAPI (`flavor_es`) y debajo la
+descripción inglesa de Showdown (refleja los cambios de Champions).
+
 ## Tests
 
 ```

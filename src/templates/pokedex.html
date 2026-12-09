@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Pokédex - Pokémon Champions{% endblock %}
-{% block meta_description %}Pokémon Champions Pokédex: filter by type, resistances, moves learned and base stats. {{ total }} Pokémon.{% endblock %}
+{% block title %}{{ _("Pokédex - Pokémon Champions") }}{% endblock %}
+{% block meta_description %}{{ _("Pokémon Champions Pokédex: filter by type, resistances, moves learned and base stats. %(total)s Pokémon.", total=total) }}{% endblock %}
 
 {% block content %}
 {% set TYPE_COLOR = {
@@ -16,71 +16,71 @@
 <input type="hidden" name="resist" id="f-resist" value="{{ resist_f }}">
 
 <div class="d-flex justify-content-between align-items-center mb-3">
-  <h1 class="h3 mb-0">Pokédex
+  <h1 class="h3 mb-0">{{ _("Pokédex") }}
     <span class="badge bg-secondary fw-normal ms-1" id="visible-count">{{ total }}</span>
   </h1>
   <div class="d-flex align-items-center gap-2">
-    <label class="small text-muted mb-0 text-nowrap" for="sort-select">Sort by</label>
+    <label class="small text-muted mb-0 text-nowrap" for="sort-select">{{ _("Sort by") }}</label>
     <select id="sort-select" name="sort" class="form-select form-select-sm" style="width:auto">
-      {% for key, label in [('usage','Usage %'),('name','Name'),('id','Pokédex #'),('bst','BST'),('hp','HP'),('atk','Attack'),('def','Defense'),('spa','Sp. Atk'),('spd','Sp. Def'),('spe','Speed')] %}
+      {% for key, label in [('usage',_('Usage %')),('name',_('Name')),('id',_('Pokédex #')),('bst','BST'),('hp','HP'),('atk',_('Attack')),('def',_('Defense')),('spa',_('Sp. Atk')),('spd',_('Sp. Def')),('spe',_('Speed'))] %}
       <option value="{{ key }}" {{ 'selected' if sort == key }}>{{ label }}</option>
       {% endfor %}
     </select>
-    <a href="{{ url_for('database') }}" class="btn btn-sm btn-outline-secondary">&larr; Database</a>
+    <a href="{{ url_for('database') }}" class="btn btn-sm btn-outline-secondary">{{ _("← Database") }}</a>
   </div>
 </div>
 
 <input type="search" name="q" id="poke-filter" class="form-control mb-3" value="{{ q }}"
-       placeholder="Filter by name…" autocomplete="off">
+       placeholder="{{ _('Filter by name…') }}" autocomplete="off">
 
 <div class="d-flex flex-wrap gap-1 mb-2 align-items-center">
-  <span class="small text-muted me-1" style="width:4.2rem">Type:</span>
+  <span class="small text-muted me-1" style="width:4.2rem">{{ _("Type:") }}</span>
   <button type="button" class="btn btn-sm filter-btn {{ 'active' if not type_f }}" data-target="f-type" data-value=""
-          style="font-size:.72rem;padding:2px 8px">All</button>
+          style="font-size:.72rem;padding:2px 8px">{{ _("All") }}</button>
   {% for t in all_types %}
   <button type="button" class="btn btn-sm filter-btn {{ 'active' if type_f == t }}" data-target="f-type" data-value="{{ t }}"
           style="font-size:.72rem;padding:2px 8px;background:{{ TYPE_COLOR.get(t,'#888') }};color:#fff;border:none;opacity:{{ 1 if type_f == t else 0.5 }}">
-    {{ t|capitalize }}
+    {{ tname(t) }}
   </button>
   {% endfor %}
 </div>
 
 <div class="d-flex flex-wrap gap-1 mb-3 align-items-center">
-  <span class="small text-muted me-1" style="width:4.2rem">Resists:</span>
+  <span class="small text-muted me-1" style="width:4.2rem">{{ _("Resists:") }}</span>
   <button type="button" class="btn btn-sm filter-btn {{ 'active' if not resist_f }}" data-target="f-resist" data-value=""
-          style="font-size:.72rem;padding:2px 8px">All</button>
+          style="font-size:.72rem;padding:2px 8px">{{ _("All") }}</button>
   {% for t in all_types %}
   <button type="button" class="btn btn-sm filter-btn {{ 'active' if resist_f == t }}" data-target="f-resist" data-value="{{ t }}"
           style="font-size:.72rem;padding:2px 8px;background:{{ TYPE_COLOR.get(t,'#888') }};color:#fff;border:none;opacity:{{ 1 if resist_f == t else 0.5 }}">
-    {{ t|capitalize }}
+    {{ tname(t) }}
   </button>
   {% endfor %}
 </div>
 
 <div class="card card-body py-2 mb-2">
   <div class="d-flex align-items-center gap-2 flex-wrap">
-    <span class="small text-muted text-nowrap">Learns:</span>
+    <span class="small text-muted text-nowrap">{{ _("Learns:") }}</span>
     {% for i in range(1, 5) %}
     <input type="text" name="m{{ i }}" id="move-filter-{{ i }}" value="{{ move_values[i-1] }}"
            class="form-control form-control-sm move-filter-input"
-           autocomplete="off" placeholder="Move {{ i }}…" style="max-width:160px">
+           autocomplete="off" placeholder="{{ _('Move %(i)s…', i=i) }}" style="max-width:160px">
     {% endfor %}
-    <a href="#" id="reset-moves" class="btn btn-sm btn-outline-secondary" style="font-size:.75rem">Reset</a>
-    <button type="submit" class="btn btn-sm btn-danger" style="font-size:.75rem">Apply</button>
+    <a href="#" id="reset-moves" class="btn btn-sm btn-outline-secondary" style="font-size:.75rem">{{ _("Reset") }}</a>
+    <button type="submit" class="btn btn-sm btn-danger" style="font-size:.75rem">{{ _("Apply") }}</button>
   </div>
 </div>
 
 <div class="card card-body py-2 mb-3">
   <div class="d-flex align-items-center gap-2 flex-wrap">
-    <span class="small text-muted text-nowrap">Min stats:</span>
-    {% for key, label in [('hp','HP'),('atk','Atk'),('def','Def'),('spa','SpA'),('spd','SpD'),('spe','Spe')] %}
+    <span class="small text-muted text-nowrap">{{ _("Min stats:") }}</span>
+    {% for key, label in [('hp','HP'),('atk',_('Atk')),('def',_('Def')),('spa',_('SpA')),('spd',_('SpD')),('spe',_('Spe'))] %}
     <div class="d-flex align-items-center gap-1">
       <label class="small text-muted mb-0 text-nowrap" for="min-{{ key }}">{{ label }} ≥</label>
       <input type="number" name="min_{{ key }}" id="min-{{ key }}" class="form-control form-control-sm stat-filter text-center"
              min="0" max="255" value="{{ min_stats[key] }}" style="width:56px">
     </div>
     {% endfor %}
-    <a href="{{ url_for('pokedex') }}" class="btn btn-sm btn-outline-secondary ms-1" style="font-size:.75rem">Reset all</a>
+    <a href="{{ url_for('pokedex') }}" class="btn btn-sm btn-outline-secondary ms-1" style="font-size:.75rem">{{ _("Reset all") }}</a>
   </div>
 </div>
 </form>
@@ -96,16 +96,16 @@
           style="font-size:.6rem">{{ p.usage_pct }}%</span>
         {% endif %}
         {% if p.sprite_url %}
-        <img src="{{ p.sprite_url }}" alt="{{ p.name }}" width="64" height="64" loading="lazy"
+        <img src="{{ p.sprite_url }}" alt="{{ pname(p.name) }}" width="64" height="64" loading="lazy"
              class="mx-auto" style="image-rendering:pixelated;">
         {% else %}
         <div style="width:64px;height:64px" class="mx-auto"></div>
         {% endif %}
-        <div class="small fw-semibold text-capitalize mt-1 lh-sm" style="font-size:.75rem">{{ p.name | replace('-', ' ') }}</div>
+        <div class="small fw-semibold text-capitalize mt-1 lh-sm" style="font-size:.75rem">{{ pname(p.name) }}</div>
         {% if p.types %}
         <div class="d-flex gap-1 justify-content-center flex-wrap mt-1">
           {% for type_name in p.types.split('/') %}
-          <span class="type-badge type-{{ type_name }} text-capitalize" style="font-size:.55rem;padding:1px 4px">{{ type_name }}</span>
+          <span class="type-badge type-{{ type_name }} text-capitalize" style="font-size:.55rem;padding:1px 4px">{{ tname(type_name) }}</span>
           {% endfor %}
         </div>
         {% endif %}
@@ -115,10 +115,10 @@
   {% endfor %}
 </div>
 
-{% if total == 0 %}<p class="text-muted mt-3">No Pokémon match the current filters.</p>{% endif %}
+{% if total == 0 %}<p class="text-muted mt-3">{{ _("No Pokémon match the current filters.") }}</p>{% endif %}
 
 {% if pages > 1 %}
-<nav class="mt-4" aria-label="Pokédex pages">
+<nav class="mt-4" aria-label="{{ _('Pokédex pages') }}">
   <ul class="pagination pagination-sm justify-content-center flex-wrap">
     <li class="page-item {{ 'disabled' if page <= 1 }}"><a class="page-link" href="{{ url_for('pokedex', page=page-1, **qargs) }}" rel="prev">&laquo;</a></li>
     {% for n in page_numbers %}

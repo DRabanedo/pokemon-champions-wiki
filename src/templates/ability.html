@@ -1,25 +1,28 @@
 {% extends "base.html" %}
 
-{% block title %}{{ ability.name|capitalize }} - Pokémon Champions{% endblock %}
+{% block title %}{{ _("%(name)s - Pokémon Champions", name=aname(ability.name)) }}{% endblock %}
 
 {% block content %}
 <div class="card mb-4">
   <div class="card-body">
-    <h1 class="text-capitalize">{{ ability.name }}</h1>
-    <div class="text-muted text-capitalize mb-3">Generation: {{ ability.generation }}</div>
-    {% if ability.effect %}<p style="white-space: pre-line;">{{ ability.effect }}</p>{% endif %}
+    <h1 class="text-capitalize">{{ aname(ability.name) }}</h1>
+    <div class="text-muted text-capitalize mb-3">{{ _("Generation: %(generation)s", generation=ability.generation) }}</div>
+    {% if lang == 'es' and ability.flavor_es %}
+      <p class="mb-1">{{ ability.flavor_es }} <span class="text-muted small">{{ _("(PokeAPI)") }}</span></p>
+      {% if ability.effect %}<p class="text-muted small" style="white-space: pre-line;"><strong>{{ _("Champions (English, Showdown):") }}</strong> {{ ability.effect }}</p>{% endif %}
+    {% elif ability.effect %}<p style="white-space: pre-line;">{{ ability.effect }}</p>{% endif %}
   </div>
 </div>
 
-<h5>Pokémon with this ability ({{ pokemons|length }})</h5>
+<h5>{{ _("Pokémon with this ability (%(pokemons)s)", pokemons=pokemons|length) }}</h5>
 <div class="table-responsive border rounded" style="max-height: 420px; overflow-y: auto;">
   <table class="table table-sm table-striped mb-0">
-    <thead><tr><th>Pokémon</th><th>Hidden</th></tr></thead>
+    <thead><tr><th>{{ _("Pokémon") }}</th><th>{{ _("Hidden") }}</th></tr></thead>
     <tbody>
       {% for p in pokemons %}
       <tr>
-        <td><a href="{{ url_for('pokemon_detail', name=p.name) }}" class="text-capitalize">{{ p.name }}</a></td>
-        <td>{{ "Yes" if p.is_hidden else "No" }}</td>
+        <td><a href="{{ url_for('pokemon_detail', name=p.name) }}" class="text-capitalize">{{ pname(p.name) }}</a></td>
+        <td>{{ _("Yes") if p.is_hidden else _("No") }}</td>
       </tr>
       {% endfor %}
     </tbody>

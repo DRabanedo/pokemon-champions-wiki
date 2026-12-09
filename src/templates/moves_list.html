@@ -1,42 +1,42 @@
 {% extends "base.html" %}
-{% block title %}Moves - Pokémon Champions{% endblock %}
-{% block meta_description %}All {{ total }} moves usable in Pokémon Champions with type, class, power, accuracy and PP.{% endblock %}
+{% block title %}{{ _("Moves - Pokémon Champions") }}{% endblock %}
+{% block meta_description %}{{ _("All %(total)s moves usable in Pokémon Champions with type, class, power, accuracy and PP.", total=total) }}{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-2">
-  <h1 class="h3 mb-0">Moves <span class="text-muted small fw-normal">{{ total }} moves</span></h1>
-  <a href="{{ url_for('database') }}" class="btn btn-sm btn-outline-secondary">&larr; Database</a>
+  <h1 class="h3 mb-0">{{ _("Moves") }} <span class="text-muted small fw-normal">{{ _("%(total)s moves", total=total) }}</span></h1>
+  <a href="{{ url_for('database') }}" class="btn btn-sm btn-outline-secondary">{{ _("← Database") }}</a>
 </div>
 
 <form method="get" class="mb-3 d-flex gap-2">
-  <input type="search" name="q" id="move-filter" class="form-control" value="{{ q }}" placeholder="Filter by name…" autocomplete="off">
-  <button type="submit" class="btn btn-danger">Search</button>
-  {% if q %}<a href="{{ url_for('moves_list') }}" class="btn btn-outline-secondary">Clear</a>{% endif %}
+  <input type="search" name="q" id="move-filter" class="form-control" value="{{ q }}" placeholder="{{ _('Filter by name…') }}" autocomplete="off">
+  <button type="submit" class="btn btn-danger">{{ _("Search") }}</button>
+  {% if q %}<a href="{{ url_for('moves_list') }}" class="btn btn-outline-secondary">{{ _("Clear") }}</a>{% endif %}
 </form>
 
 <div class="table-responsive">
   <table class="table table-sm table-striped align-middle" id="moves-table">
     <thead class="sticky-top">
       <tr>
-        <th>Move</th>
-        <th>Type</th>
-        <th>Class</th>
-        <th class="text-center">Power</th>
-        <th class="text-center">Acc</th>
-        <th class="text-center">PP</th>
-        <th>Description</th>
+        <th>{{ _("Move") }}</th>
+        <th>{{ _("Type") }}</th>
+        <th>{{ _("Class") }}</th>
+        <th class="text-center">{{ _("Power") }}</th>
+        <th class="text-center">{{ _("Acc") }}</th>
+        <th class="text-center">{{ _("PP") }}</th>
+        <th>{{ _("Description") }}</th>
       </tr>
     </thead>
     <tbody>
       {% for m in moves %}
       <tr>
-        <td><a href="{{ url_for('move_detail', name=m.name) }}" class="text-capitalize">{{ m.name | replace('-', ' ') }}</a></td>
+        <td><a href="{{ url_for('move_detail', name=m.name) }}" class="text-capitalize">{{ mname(m.name) }}</a></td>
         <td>
           {% if m.type_name %}
-          <span class="type-badge type-{{ m.type_name }} text-capitalize">{{ m.type_name }}</span>
+          <span class="type-badge type-{{ m.type_name }} text-capitalize">{{ tname(m.type_name) }}</span>
           {% else %}<span class="text-muted">—</span>{% endif %}
         </td>
-        <td class="text-capitalize text-muted small">{{ m.damage_class or '—' }}</td>
+        <td class="text-capitalize text-muted small">{{ _(m.damage_class) if m.damage_class else '—' }}</td>
         <td class="text-center">{{ m.power if m.power is not none else '—' }}</td>
         <td class="text-center">{{ m.accuracy if m.accuracy is not none else '—' }}</td>
         <td class="text-center">{{ m.pp if m.pp is not none else '—' }}</td>
@@ -47,10 +47,10 @@
   </table>
 </div>
 
-{% if total == 0 %}<p class="text-muted">No moves found.</p>{% endif %}
+{% if total == 0 %}<p class="text-muted">{{ _("No moves found.") }}</p>{% endif %}
 
 {% if pages > 1 %}
-<nav aria-label="Move pages">
+<nav aria-label="{{ _('Move pages') }}">
   <ul class="pagination pagination-sm justify-content-center flex-wrap">
     <li class="page-item {{ 'disabled' if page <= 1 }}"><a class="page-link" href="{{ url_for('moves_list', page=page-1, **qargs) }}" rel="prev">&laquo;</a></li>
     {% for n in page_numbers %}

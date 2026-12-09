@@ -1,22 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Database - Pokémon Champions{% endblock %}
+{% block title %}{{ _("Database - Pokémon Champions") }}{% endblock %}
 
 {% block content %}
-<h1 class="h3 mb-4">Database</h1>
+<h1 class="h3 mb-4">{{ _("Database") }}</h1>
 
 <!-- Search -->
 <div class="card mb-4">
   <div class="card-body">
     <form class="d-flex gap-2" action="{{ url_for('buscar') }}" method="get">
       <select name="categoria" id="db-search-cat" class="form-select" style="max-width:140px">
-        <option value="pokemon">Pokémon</option>
-        <option value="move">Move</option>
-        <option value="ability">Ability</option>
-        <option value="type">Type</option>
+        <option value="pokemon">{{ _("Pokémon") }}</option>
+        <option value="move">{{ _("Move") }}</option>
+        <option value="ability">{{ _("Ability") }}</option>
+        <option value="type">{{ _("Type") }}</option>
       </select>
       <input class="form-control" type="search" id="db-search-input" name="q"
-             placeholder="Search…" autocomplete="off" required>
-      <button class="btn btn-danger" type="submit">Search</button>
+             placeholder="{{ _('Search…') }}" autocomplete="off" required>
+      <button class="btn btn-danger" type="submit">{{ _("Search") }}</button>
     </form>
   </div>
 </div>
@@ -27,8 +27,8 @@
     <a href="{{ url_for('pokedex') }}" class="text-decoration-none">
       <div class="card text-center p-3 h-100">
         <div style="font-size:2rem">🔵</div>
-        <div class="fw-semibold mt-1">Pokédex</div>
-        <div class="text-muted small">Browse all Pokémon</div>
+        <div class="fw-semibold mt-1">{{ _("Pokédex") }}</div>
+        <div class="text-muted small">{{ _("Browse all Pokémon") }}</div>
       </div>
     </a>
   </div>
@@ -36,8 +36,8 @@
     <a href="{{ url_for('objetos') }}" class="text-decoration-none">
       <div class="card text-center p-3 h-100">
         <div style="font-size:2rem">🎒</div>
-        <div class="fw-semibold mt-1">Items</div>
-        <div class="text-muted small">Competitive items</div>
+        <div class="fw-semibold mt-1">{{ _("Items") }}</div>
+        <div class="text-muted small">{{ _("Competitive items") }}</div>
       </div>
     </a>
   </div>
@@ -45,8 +45,8 @@
     <a href="{{ url_for('moves_list') }}" class="text-decoration-none">
       <div class="card text-center p-3 h-100">
         <div style="font-size:2rem">💥</div>
-        <div class="fw-semibold mt-1">Moves</div>
-        <div class="text-muted small">Browse all moves</div>
+        <div class="fw-semibold mt-1">{{ _("Moves") }}</div>
+        <div class="text-muted small">{{ _("Browse all moves") }}</div>
       </div>
     </a>
   </div>
@@ -54,8 +54,8 @@
     <a href="{{ url_for('velocidad') }}" class="text-decoration-none">
       <div class="card text-center p-3 h-100">
         <div style="font-size:2rem">⚡</div>
-        <div class="fw-semibold mt-1">Speed</div>
-        <div class="text-muted small">Speed comparator</div>
+        <div class="fw-semibold mt-1">{{ _("Speed") }}</div>
+        <div class="text-muted small">{{ _("Speed comparator") }}</div>
       </div>
     </a>
   </div>
