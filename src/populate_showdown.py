@@ -28,14 +28,24 @@ import urllib.request
 from pathlib import Path
 
 TOOL_DIR = Path(__file__).resolve().parent.parent / "tools" / "showdown"
-VENDOR_DIR = TOOL_DIR / "vendor" / "pokemon-showdown"
 
 # Pokémon Showdown se usa desde su repo (no desde npm: el paquete npm va por
 # detrás de las regulaciones de Champions) fijado a un commit concreto para que
 # los datos sean reproducibles. PARA ACTUALIZAR: poner aquí el SHA de un commit
 # reciente de smogon/pokemon-showdown (master) y volver a correr el pipeline;
-# se descarga y compila solo (tools/showdown/vendor/, ignorado por git).
+# se descarga y compila solo, una carpeta por SHA (ver _vendor_dir).
 SHOWDOWN_SHA = "59d1ddf8aa3d01bb54ad3a5a0721b8543f5ceeb4"  # master, 2026-12-08
+
+
+def _vendor_dir():
+    """Dónde se compila Showdown. FUERA del proyecto a propósito: el proyecto
+    vive en OneDrive, que bloquea ficheros al sincronizar (EPERM en npm) y no
+    debe subir miles de ficheros de node_modules. Override: SHOWDOWN_DIR."""
+    import os
+    if os.environ.get("SHOWDOWN_DIR"):
+        return Path(os.environ["SHOWDOWN_DIR"])
+    base = os.environ.get("LOCALAPPDATA") or str(Path.home() / ".cache")
+    return Path(base) / "pokemon-champions-wiki" / "showdown" / SHOWDOWN_SHA[:12]
 
 # Campos de combate que se comparan Gen 9 base vs Champions.
 DIFF_FIELDS = ("basePower", "accuracy", "pp", "priority", "type", "category", "target", "flags", "secondary")
@@ -71,44 +81,56 @@ def _node():
 
 
 def ensure_showdown(node, npm):
-    """Descarga y compila Pokémon Showdown en el commit SHOWDOWN_SHA (una vez)."""
-    stamp = VENDOR_DIR / ".sha"
-    if stamp.exists() and stamp.read_text().strip() == SHOWDOWN_SHA and (VENDOR_DIR / "dist" / "sim").exists():
-        return
-    print(f"  Descargando pokemon-showdown @ {SHOWDOWN_SHA[:10]} desde GitHub...")
-    if VENDOR_DIR.exists():
-        shutil.rmtree(VENDOR_DIR)
+    """Descarga y compila Pokémon Showdown en el commit SHOWDOWN_SHA (una vez).
+
+    Se compila en una carpeta temporal hermana y solo se renombra a la final
+    si todo fue bien: una instalación a medias nunca queda como "buena"."""
+    vendor = _vendor_dir()
+    stamp = vendor / ".sha"
+    if stamp.exists() and stamp.read_text().strip() == SHOWDOWN_SHA and (vendor / "dist" / "sim").exists():
+        return vendor
+    print(f"  Descargando pokemon-showdown @ {SHOWDOWN_SHA[:10]} desde GitHub -> {vendor}")
+    work = vendor.with_name(vendor.name + ".tmp")
+    for d in (work, vendor):
+        if d.exists():
+            shutil.rmtree(d, ignore_errors=True)
     url = f"https://codeload.github.com/smogon/pokemon-showdown/tar.gz/{SHOWDOWN_SHA}"
     with urllib.request.urlopen(url, timeout=180) as resp:
         blob = resp.read()
-    VENDOR_DIR.mkdir(parents=True)
+    work.mkdir(parents=True)
     with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tf:
         for member in tf.getmembers():
             parts = Path(member.name).parts[1:]  # quita la carpeta raíz del tarball
             if not parts or ".." in parts or member.islnk() or member.issym():
                 continue
             member.name = "/".join(parts)
-            tf.extract(member, VENDOR_DIR)
-    print("  Instalando dependencias y compilando (npm install + node build)...")
-    r = subprocess.run([npm, "install", "--omit=dev", "--omit=optional", "--no-audit", "--no-fund"],
-                       cwd=str(VENDOR_DIR))
+            tf.extract(member, work)
+    # npm ci: versiones exactas del package-lock de Showdown. Sin --omit: el
+    # binario de esbuild (necesario para `node build`) es dependencia opcional.
+    print("  Instalando dependencias y compilando (npm ci + node build)...")
+    install = [npm, "ci" if (work / "package-lock.json").exists() else "install", "--no-audit", "--no-fund"]
+    r = subprocess.run(install, cwd=str(work))
     if r.returncode != 0:
-        raise RuntimeError("npm install falló en tools/showdown/vendor/pokemon-showdown")
-    r = subprocess.run([node, "build"], cwd=str(VENDOR_DIR))
+        raise RuntimeError(f"npm falló compilando Showdown en {work}")
+    r = subprocess.run([node, "build"], cwd=str(work))
     if r.returncode != 0:
-        raise RuntimeError("node build falló en tools/showdown/vendor/pokemon-showdown")
-    stamp.write_text(SHOWDOWN_SHA)
+        raise RuntimeError(f"node build falló compilando Showdown en {work}")
+    (work / ".sha").write_text(SHOWDOWN_SHA)
+    work.rename(vendor)
+    return vendor
 
 
 def run_exporter():
     """Ejecuta tools/showdown/export_moves.js y devuelve el JSON parseado."""
+    import os
     node, npm = _node()
-    ensure_showdown(node, npm)
+    vendor = ensure_showdown(node, npm)
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "moves.json"
         r = subprocess.run(
             [node, str(TOOL_DIR / "export_moves.js"), str(out)],
             cwd=str(TOOL_DIR), capture_output=True, text=True, encoding="utf-8",
+            env={**os.environ, "SHOWDOWN_DIR": str(vendor)},
         )
         if r.returncode != 0:
             raise RuntimeError(f"export_moves.js falló: {r.stderr.strip() or r.stdout.strip()}")

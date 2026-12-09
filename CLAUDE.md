@@ -69,7 +69,8 @@ regla — anotadas aquí para no repetir el error:
   que no casan con el id de Showdown → `SPECIES_ID_REMAPS` en
   `populate_showdown.py`.
 - **Showdown viene de GitHub, no de npm.** `SHOWDOWN_SHA` en `populate_showdown.py`
-  fija el commit; se descarga/compila solo en `tools/showdown/vendor/` (gitignored).
+  fija el commit; se descarga/compila solo en `%LOCALAPPDATA%/pokemon-champions-wiki/showdown/<sha>`
+  (fuera de OneDrive a propósito: OneDrive bloquea `node_modules` y npm falla con EPERM).
   Para subir de versión: cambiar el SHA y re-correr el pipeline. El mod vigente
   sale del formato `[Gen 9 Champions] VGC 2026 Reg M-?` más alto de
   `formats.ts` (hoy M-D = `champions`; M-B = `championsregmb`). Las diferencias

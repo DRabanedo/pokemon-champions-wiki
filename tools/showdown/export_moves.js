@@ -5,10 +5,10 @@
 // Uso: node export_moves.js <salida.json> [mod] [baseMod=gen9]
 //
 // Showdown NO viene de npm: lo descarga/compila src/populate_showdown.py en
-// tools/showdown/vendor/pokemon-showdown, fijado al commit SHOWDOWN_SHA de ese
+// %LOCALAPPDATA%/pokemon-champions-wiki/showdown/<sha> (fuera de OneDrive), fijado al commit SHOWDOWN_SHA de ese
 // fichero (el paquete npm va por detrás de las regulaciones). Para subir de
 // versión basta cambiar ese SHA en populate_showdown.py y re-ejecutar el
-// pipeline; el vendor se rehace solo. Otra copia: variable SHOWDOWN_DIR.
+// pipeline; se recompila solo. populate_showdown pasa la ruta en SHOWDOWN_DIR.
 //
 // Mod actual: se deduce de config/formats.ts (vía Dex.formats), cogiendo el
 // formato "[Gen 9 Champions] VGC 2026 Reg M-<letra>" de letra más alta; su
