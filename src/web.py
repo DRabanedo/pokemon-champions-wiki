@@ -2771,10 +2771,12 @@ def team_detail(team_id):
     speed_rows = _team_speed_order(conn, analysis_members, trick_room=trick_room)
     coverage = _team_coverage(conn, analysis_members)
     strategy = _analyze_team_strategy(conn, analysis_members)
+    team_meta = team_index.build_index(conn).get(team_id) or {}
     return render_template(
         "team.html", team=team, members=members,
         trick_room=trick_room, speed_rows=speed_rows, coverage=coverage,
         strategy=strategy, team_id=team_id,
+        player=team_meta.get("player"), regulation=team_meta.get("regulation"),
     )
 
 
