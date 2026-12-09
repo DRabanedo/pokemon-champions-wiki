@@ -6,7 +6,7 @@
      (-6..+6) como botones. El valor del cambio vive en un input oculto
      <prefix>-stage-<stat>, que es lo que lee el cálculo. -->
 <div class="mb-2">
-  <div class="row g-2">
+  <div class="row g-1">
     {% for key, label_en in stat_spread_labels %}
     {% set label = _(label_en) %}
     {% set pe = args.get(prefix ~ '_pe_' ~ key, 0)|int %}
@@ -56,8 +56,10 @@
 
 {% block head_extra %}
 <style>
-  .stat-cell { padding: .35rem .45rem .4rem; border-radius: .5rem; background: var(--bs-tertiary-bg); }
-  .pe-range { height: 1rem; padding: 0; }
+  .stat-cell { padding: .25rem .4rem .3rem; border-radius: .5rem; background: var(--bs-tertiary-bg); }
+  #atk-panel .card-body, #def-panel .card-body { padding: .6rem .7rem; }
+  #results-section .card-body { padding: .5rem .7rem; }
+  .pe-range { height: .85rem; padding: 0; display: block; }
   .pe-stepper { display: inline-flex; align-items: stretch; border: 1px solid var(--bs-border-color);
                 border-radius: 999px; overflow: hidden; background: var(--bs-body-bg); }
   .pe-step { border: 0; background: transparent; width: 1.5rem; line-height: 1; font-weight: 700;
@@ -92,8 +94,13 @@
 
 {% block content %}
 {# Extras per Pokémon panel: current HP %, Intimidate received, Showdown paste import #}
-{% macro side_extras(p) %}
+{% macro side_extras(p, burn_id, burn_arg) %}
 <div class="d-flex align-items-center gap-3 flex-wrap mb-2">
+  <div class="form-check mb-0">
+    <input class="form-check-input" type="checkbox" id="{{ burn_id }}"
+           {% if args.get(burn_arg)=='1' %}checked{% endif %}>
+    <label class="form-check-label small" for="{{ burn_id }}">{{ _("Burned") }}</label>
+  </div>
   <div class="d-flex align-items-center gap-1">
     <label class="small mb-0" for="{{ p }}-hp-pct">{{ _("HP %") }}</label>
     <input type="number" id="{{ p }}-hp-pct" class="form-control form-control-sm text-center px-1" style="width:4.4rem"
@@ -140,6 +147,40 @@
 </div>
 {% endif %}
 
+<!-- ═══ Results ═══ -->
+<div class="row g-2 mb-2" id="results-section">
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header py-2">
+        <span id="atk-res-title" class="fw-semibold">{{ _("Attacker's moves") }}</span>
+        <span class="text-muted small"> {{ _("→ defender") }}</span>
+      </div>
+      <div class="card-body" id="atk-results">
+        <p class="text-muted small mb-0">{{ _("Enter both Pokémon and their moves to see the calculation.") }}</p>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header py-2">
+        <span id="def-res-title" class="fw-semibold">{{ _("Defender's moves") }}</span>
+        <span class="text-muted small"> {{ _("→ attacker") }}</span>
+      </div>
+      <div class="card-body" id="def-results">
+        <p class="text-muted small mb-0">{{ _("Enter both Pokémon and their moves to see the calculation.") }}</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if logged_in %}
+<div class="d-flex justify-content-end mb-2">
+  <button id="save-calc-btn" type="button" class="btn btn-sm btn-primary" disabled>
+    {{ _("Save calculation") }}
+  </button>
+</div>
+{% endif %}
+
 <!-- ═══ Main panel: Attacker | Conditions | Defender ═══ -->
 <div class="row g-2 mb-3">
 
@@ -149,14 +190,15 @@
       <div class="card-header fw-semibold py-2">{{ _("Attacker") }}</div>
       <div class="card-body">
 
-        <!-- Sprite + name -->
+        <!-- Sprite + name + types -->
         <div class="d-flex align-items-center gap-2 mb-2">
-          <img id="atk-sprite" src="" width="52" height="52" alt="" style="display:none; object-fit:contain">
+          <img id="atk-sprite" src="" width="44" height="44" alt="" style="display:none; object-fit:contain">
           <div class="flex-grow-1">
             <input type="text" id="atk-name" class="form-control form-control-sm"
                    autocomplete="off" placeholder="{{ _('Attacker Pokémon…') }}"
                    value="{{ args.get('atk','') }}">
           </div>
+          <div id="atk-types" class="d-flex gap-1 flex-wrap justify-content-end"></div>
         </div>
 
         <!-- Pre-mega toggle (shown only for mega Pokémon) -->
@@ -167,28 +209,6 @@
           </div>
         </div>
 
-        <!-- Types -->
-        <div id="atk-types" class="mb-2 d-flex gap-1 flex-wrap" style="min-height:22px"></div>
-
-        <!-- Ability -->
-        <select id="atk-ability" class="form-select form-select-sm mb-2"
-                data-init="{{ args.get('atk_ability', '') }}">
-          <option value="">{{ _("— ability —") }}</option>
-        </select>
-
-        <!-- Competitive set -->
-        <select id="atk-set" class="form-select form-select-sm mb-2">
-          <option value="">{{ _("— competitive set —") }}</option>
-        </select>
-
-        <!-- Item -->
-        <input type="text" id="atk-item" class="form-control form-control-sm mb-2"
-               autocomplete="off" placeholder="{{ _('Item…') }}"
-               value="{{ args.get('atk_item', '') }}">
-
-        {{ stat_grid('atk') }}
-
-        <!-- Nature -->
         {% set _nat_fx = {
           'lonely':'+Atk/-Def','brave':'+Atk/-Spe','adamant':'+Atk/-SpA','naughty':'+Atk/-SpD',
           'bold':'+Def/-Atk','relaxed':'+Def/-Spe','impish':'+Def/-SpA','lax':'+Def/-SpD',
@@ -196,33 +216,48 @@
           'modest':'+SpA/-Atk','mild':'+SpA/-Def','quiet':'+SpA/-Spe','rash':'+SpA/-SpD',
           'calm':'+SpD/-Atk','gentle':'+SpD/-Def','sassy':'+SpD/-Spe','careful':'+SpD/-SpA'
         } %}
-        <div class="mb-2">
-          <select id="atk-nature" class="form-select form-select-sm">
-            {% for n in natures %}
-            <option value="{{ n }}" {% if args.get('atk_nature','hardy')==n %}selected{% endif %}>{{ nname(n) }}{% if _nat_fx[n] is defined %} ({{ _nat_fx[n] }}){% endif %}</option>
-            {% endfor %}
-          </select>
-        </div>
-
-        <!-- Burned + stats -->
-        <div class="d-flex align-items-center gap-3 mb-1">
-          <div class="form-check mb-0">
-            <input class="form-check-input" type="checkbox" id="burn-atk"
-                   {% if args.get('burn_atk')=='1' %}checked{% endif %}>
-            <label class="form-check-label small" for="burn-atk">{{ _("Burned") }}</label>
+        <!-- Ability | Item  /  Set | Nature -->
+        <div class="row g-1 mb-2">
+          <div class="col-6">
+            <select id="atk-ability" class="form-select form-select-sm" title="{{ _('Ability') }}"
+                    data-init="{{ args.get('atk_ability', '') }}">
+              <option value="">{{ _("— ability —") }}</option>
+            </select>
+          </div>
+          <div class="col-6">
+            <input type="text" id="atk-item" class="form-control form-control-sm"
+                   autocomplete="off" placeholder="{{ _('Item…') }}" title="{{ _('Item') }}"
+                   value="{{ args.get('atk_item', '') }}">
+          </div>
+          <div class="col-6">
+            <select id="atk-set" class="form-select form-select-sm" title="{{ _('Competitive set') }}">
+              <option value="">{{ _("— competitive set —") }}</option>
+            </select>
+          </div>
+          <div class="col-6">
+            <select id="atk-nature" class="form-select form-select-sm" title="{{ _('Nature') }}">
+              {% for n in natures %}
+              <option value="{{ n }}" {% if args.get('atk_nature','hardy')==n %}selected{% endif %}>{{ nname(n) }}{% if _nat_fx[n] is defined %} ({{ _nat_fx[n] }}){% endif %}</option>
+              {% endfor %}
+            </select>
           </div>
         </div>
-        {{ side_extras('atk') }}
-        <div id="atk-stats" class="d-flex gap-2 justify-content-between text-center mb-3 px-1"></div>
+
+        {{ stat_grid('atk') }}
+
+        {{ side_extras('atk', 'burn-atk', 'burn_atk') }}
+        <div id="atk-stats" class="d-flex gap-2 justify-content-between text-center mb-2 px-1"></div>
 
         <!-- Moves -->
         <div class="small fw-semibold text-muted mb-1">{{ _("Moves") }}</div>
-        <div class="d-flex flex-column gap-1">
+        <div class="row g-1">
           {% for i in range(1,5) %}
-          <input type="text" id="atk-move{{ i }}" class="form-control form-control-sm atk-move"
-                 autocomplete="off"
-                 placeholder="{{ _('Move %(i)s', i=i) }}"
-                 value="{{ args.get('atk_move'~i, '') }}">
+          <div class="col-6">
+            <input type="text" id="atk-move{{ i }}" class="form-control form-control-sm atk-move"
+                   autocomplete="off"
+                   placeholder="{{ _('Move %(i)s', i=i) }}"
+                   value="{{ args.get('atk_move'~i, '') }}">
+          </div>
           {% endfor %}
         </div>
 
@@ -315,12 +350,13 @@
       <div class="card-body">
 
         <div class="d-flex align-items-center gap-2 mb-2">
-          <img id="def-sprite" src="" width="52" height="52" alt="" style="display:none; object-fit:contain">
+          <img id="def-sprite" src="" width="44" height="44" alt="" style="display:none; object-fit:contain">
           <div class="flex-grow-1">
             <input type="text" id="def-name" class="form-control form-control-sm"
                    autocomplete="off" placeholder="{{ _('Defender Pokémon…') }}"
                    value="{{ args.get('def','') }}">
           </div>
+          <div id="def-types" class="d-flex gap-1 flex-wrap justify-content-end"></div>
         </div>
 
         <!-- Pre-mega toggle -->
@@ -331,28 +367,6 @@
           </div>
         </div>
 
-        <div id="def-types" class="mb-2 d-flex gap-1 flex-wrap" style="min-height:22px"></div>
-
-        <!-- Ability -->
-        <select id="def-ability" class="form-select form-select-sm mb-2"
-                data-init="{{ args.get('def_ability', '') }}">
-          <option value="">{{ _("— ability —") }}</option>
-        </select>
-
-        <!-- Quadruplet selector (Ability · Item · Nature · PEs) — ordered by usage % -->
-        <select id="def-triplet" class="form-select form-select-sm mb-2">
-          <option value="">{{ _("— ability · item · nature · PEs (usage %) —") }}</option>
-        </select>
-
-        <!-- Item -->
-        <input type="text" id="def-item" class="form-control form-control-sm mb-1"
-               autocomplete="off" placeholder="{{ _('Item…') }}"
-               value="{{ args.get('def_item', '') }}">
-        <div id="def-item-hints" class="d-flex gap-1 flex-wrap mb-1" style="min-height:0"></div>
-
-        {{ stat_grid('def') }}
-
-        <!-- Nature -->
         {% set _nat_fx = {
           'lonely':'+Atk/-Def','brave':'+Atk/-Spe','adamant':'+Atk/-SpA','naughty':'+Atk/-SpD',
           'bold':'+Def/-Atk','relaxed':'+Def/-Spe','impish':'+Def/-SpA','lax':'+Def/-SpD',
@@ -360,35 +374,53 @@
           'modest':'+SpA/-Atk','mild':'+SpA/-Def','quiet':'+SpA/-Spe','rash':'+SpA/-SpD',
           'calm':'+SpD/-Atk','gentle':'+SpD/-Def','sassy':'+SpD/-Spe','careful':'+SpD/-SpA'
         } %}
-        <div class="mb-2">
-          <select id="def-nature" class="form-select form-select-sm">
-            {% for n in natures %}
-            <option value="{{ n }}" {% if args.get('def_nature','hardy')==n %}selected{% endif %}>{{ nname(n) }}{% if _nat_fx[n] is defined %} ({{ _nat_fx[n] }}){% endif %}</option>
-            {% endfor %}
-          </select>
-        </div>
-
-        <!-- Burned + stats -->
-        <div class="d-flex align-items-center gap-3 mb-1">
-          <div class="form-check mb-0">
-            <input class="form-check-input" type="checkbox" id="burn-def"
-                   {% if args.get('burn_def')=='1' %}checked{% endif %}>
-            <label class="form-check-label small" for="burn-def">{{ _("Burned") }}</label>
+        <!-- Ability | Item  /  Usage spread | Nature -->
+        <div class="row g-1 mb-1">
+          <div class="col-6">
+            <select id="def-ability" class="form-select form-select-sm" title="{{ _('Ability') }}"
+                    data-init="{{ args.get('def_ability', '') }}">
+              <option value="">{{ _("— ability —") }}</option>
+            </select>
+          </div>
+          <div class="col-6">
+            <input type="text" id="def-item" class="form-control form-control-sm"
+                   autocomplete="off" placeholder="{{ _('Item…') }}" title="{{ _('Item') }}"
+                   value="{{ args.get('def_item', '') }}">
+          </div>
+          <div class="col-6">
+            <!-- Quadruplet selector (Ability · Item · Nature · PEs) — ordered by usage % -->
+            <select id="def-triplet" class="form-select form-select-sm" title="{{ _('Competitive set') }}">
+              <option value="">{{ _("— ability · item · nature · PEs (usage %) —") }}</option>
+            </select>
+          </div>
+          <div class="col-6">
+            <select id="def-nature" class="form-select form-select-sm" title="{{ _('Nature') }}">
+              {% for n in natures %}
+              <option value="{{ n }}" {% if args.get('def_nature','hardy')==n %}selected{% endif %}>{{ nname(n) }}{% if _nat_fx[n] is defined %} ({{ _nat_fx[n] }}){% endif %}</option>
+              {% endfor %}
+            </select>
           </div>
         </div>
-        {{ side_extras('def') }}
-        <div id="def-stats" class="d-flex gap-2 justify-content-between text-center mb-3 px-1"></div>
+        <div id="def-item-hints" class="d-flex gap-1 flex-wrap mb-1" style="min-height:0"></div>
+
+        {{ stat_grid('def') }}
+
+        {{ side_extras('def', 'burn-def', 'burn_def') }}
+        <div id="def-stats" class="d-flex gap-2 justify-content-between text-center mb-2 px-1"></div>
 
         <div class="small fw-semibold text-muted mb-1">{{ _("Moves") }} <span id="def-moves-label" class="text-muted" style="font-size:.75rem;font-weight:normal"></span></div>
-        <div class="d-flex flex-column gap-1" id="def-moves-wrap">
+        <div class="row g-1" id="def-moves-wrap">
           {% for i in range(1, 11) %}
-          <div class="d-flex align-items-center gap-1" id="def-move{{ i }}-row"
+          <!-- El display:none de JS va en el col (sin d-flex, que lleva !important). -->
+          <div class="col-6" id="def-move{{ i }}-row"
                {% if i > 4 and not args.get('def_move'~i) %}style="display:none"{% endif %}>
-            <input type="text" id="def-move{{ i }}" class="form-control form-control-sm def-move flex-grow-1"
-                   autocomplete="off"
-                   placeholder="{{ _('Move %(i)s', i=i) }}"
-                   value="{{ args.get('def_move'~i, '') }}">
-            <span id="def-move{{ i }}-pct" class="badge bg-secondary" style="display:none;font-size:.62rem;min-width:3.2rem;text-align:center"></span>
+            <div class="d-flex align-items-center gap-1">
+              <input type="text" id="def-move{{ i }}" class="form-control form-control-sm def-move flex-grow-1"
+                     autocomplete="off"
+                     placeholder="{{ _('Move %(i)s', i=i) }}"
+                     value="{{ args.get('def_move'~i, '') }}">
+              <span id="def-move{{ i }}-pct" class="badge bg-secondary" style="display:none;font-size:.62rem;min-width:3.2rem;text-align:center"></span>
+            </div>
           </div>
           {% endfor %}
         </div>
@@ -398,40 +430,6 @@
   </div>
 
 </div><!-- /row main panel -->
-
-<!-- ═══ Results ═══ -->
-<div class="row g-2 mb-2" id="results-section">
-  <div class="col-lg-6">
-    <div class="card">
-      <div class="card-header py-2">
-        <span id="atk-res-title" class="fw-semibold">{{ _("Attacker's moves") }}</span>
-        <span class="text-muted small"> {{ _("→ defender") }}</span>
-      </div>
-      <div class="card-body" id="atk-results">
-        <p class="text-muted small mb-0">{{ _("Enter both Pokémon and their moves to see the calculation.") }}</p>
-      </div>
-    </div>
-  </div>
-  <div class="col-lg-6">
-    <div class="card">
-      <div class="card-header py-2">
-        <span id="def-res-title" class="fw-semibold">{{ _("Defender's moves") }}</span>
-        <span class="text-muted small"> {{ _("→ attacker") }}</span>
-      </div>
-      <div class="card-body" id="def-results">
-        <p class="text-muted small mb-0">{{ _("Enter both Pokémon and their moves to see the calculation.") }}</p>
-      </div>
-    </div>
-  </div>
-</div>
-
-{% if logged_in %}
-<div class="d-flex justify-content-end mb-4">
-  <button id="save-calc-btn" type="button" class="btn btn-sm btn-primary" disabled>
-    {{ _("Save calculation") }}
-  </button>
-</div>
-{% endif %}
 
 <!-- ═══ Saved Calculations ═══ -->
 <div id="saved-calcs-section">
