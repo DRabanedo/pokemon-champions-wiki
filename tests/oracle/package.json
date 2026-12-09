@@ -1,0 +1,9 @@
+{
+  "name": "calc-oracle",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Oraculo @smogon/calc para regenerar tests/fixtures/calc_cases.json",
+  "dependencies": {
+    "@smogon/calc": "0.12.0"
+  }
+}

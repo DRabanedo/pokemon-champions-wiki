@@ -9,3 +9,8 @@ _subir_a_github/
 .pa_api_token
 .deploy_last_commit
 tools/showdown/node_modules/
+tests/oracle/node_modules/
+logs/
+.pytest_cache/
+*.db-shm
+*.db-wal

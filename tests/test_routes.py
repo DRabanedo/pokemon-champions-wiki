@@ -1,0 +1,53 @@
+"""Humo de las páginas públicas: 200 en las buenas, 404 (nunca 500) en las falsas.
+
+No se comprueba el texto de las páginas, solo códigos de estado, para que
+cambios de interfaz o la futura pantalla de login no rompan estos tests.
+"""
+import pytest
+
+PUBLIC_PAGES = [
+    "/", "/pokedex", "/moves-list", "/objetos", "/velocidad", "/matchups",
+    "/calculadora", "/history", "/equipos",
+    "/pokemon/garchomp", "/pokemon/incineroar", "/pokemon/charizard",
+    "/move/earthquake", "/move/flamethrower", "/move/protect",
+    "/ability/intimidate", "/ability/levitate", "/ability/sharpness",
+    "/type/fire", "/type/water", "/type/fairy",
+]
+
+# Rutas que deben dar 404 estricto.
+BOGUS_PAGES = ["/equipos/999999999", "/ruta-inexistente"]
+
+# Nombres inexistentes: la web responde con una página de "sin resultados"
+# (200) o 404, según la ruta; lo que nunca debe ocurrir es un 500.
+BOGUS_NAMES = [
+    "/pokemon/zzz-no-existe", "/move/zzz-no-existe", "/ability/zzz-no-existe",
+    "/type/zzz-no-existe", "/pokemon/%00", "/move/" + "a" * 500, "/pokemon/<script>",
+    "/pokemon/' OR 1=1 --", "/move/%25", "/ability/_",
+]
+
+
+@pytest.mark.parametrize("path", PUBLIC_PAGES)
+def test_public_page_ok(client, path):
+    assert client.get(path).status_code == 200
+
+
+def test_existing_team_page_ok(client, conn):
+    row = conn.execute("SELECT id FROM teams ORDER BY id LIMIT 1").fetchone()
+    assert row is not None, "no hay equipos en la base de datos"
+    assert client.get(f"/equipos/{row['id']}").status_code == 200
+
+
+@pytest.mark.parametrize("path", BOGUS_PAGES)
+def test_bogus_input_is_404_not_500(client, path):
+    assert client.get(path).status_code == 404
+
+
+@pytest.mark.parametrize("path", BOGUS_NAMES)
+def test_bogus_name_never_500(client, path):
+    assert client.get(path).status_code in (200, 404)
+
+
+def test_calc_endpoint_survives_garbage(client):
+    for qs in ("", "?atk=zzz&def=zzz", "?atk=garchomp", "?atk=garchomp&def=incineroar&atk_move1=zzz",
+               "?atk=garchomp&def=incineroar&atk_move1=earthquake&atk_pe_hp=abc&level=x"):
+        assert client.get("/calculadora/calc" + qs).status_code < 500, qs

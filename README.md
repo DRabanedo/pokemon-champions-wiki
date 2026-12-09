@@ -242,6 +242,50 @@ Para detener el servidor, pulsa `Ctrl+C` en la terminal donde se ejecuta.
   Megas y objetos nuevos como listas JSON, torneos), poblada por
   `populate_regulations.py`; se muestra en `/history` junto a los ganadores
 
+## Tests
+
+```
+pip install -r requirements-dev.txt
+pytest
+```
+
+Usan la `pokedex.db` real (si falta, se saltan con un aviso). Cubren:
+
+- `tests/test_damage_calc.py` — 58 casos de la calculadora comparados con
+  `@smogon/calc` (resultados precalculados en `tests/fixtures/calc_cases.json`,
+  campo `expected: [min, max]`; no hace falta Node para correrlos) y los
+  helpers de `damage_calc`. Un caso con campo `known_difference` se salta y
+  documenta dónde Champions se aparta legítimamente de Gen 9.
+- `tests/test_routes.py` — las páginas públicas devuelven 200 y las entradas
+  falsas nunca dan 500.
+- `tests/test_data_integrity.py` — invariantes de los datos (sin pokémon sin
+  tipos/habilidades/movimientos, sets con `pokemon_id` válido, tabla de
+  tipos, `move_changes` no vacía...).
+
+**Regenerar las expectativas del oráculo** (solo si cambias a propósito el
+comportamiento de la calculadora o añades casos; requiere Node):
+`python tests/oracle/regen_expected.py`. Un test rojo no se arregla
+regenerando: significa que la calculadora se ha desviado de Showdown.
+
+## Actualización automática
+
+`scripts/scheduled_update.py` hace el refresco semanal sin supervisión:
+`update_all.py --skip-full-pokemon` (o completo con `--full`) → aborta si
+el código de salida no es 0 o falta "Todo OK" → `pytest -q` → aborta si
+falla → `deploy.py`. Todo queda en `logs/update-AAAAmmdd-HHMM.log` (se
+guardan los 20 últimos). Si algo falla **no se despliega** y el script
+termina con código distinto de 0. `--no-deploy` solo actualiza y prueba.
+
+Para programarlo en Windows (lunes 07:00, solo con la sesión iniciada):
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\install_scheduled_task.ps1
+powershell -ExecutionPolicy Bypass -File scripts\install_scheduled_task.ps1 -Uninstall
+```
+
+`deploy.py` sube el último commit de código y `pokedex.db`; cambios de
+código sin commitear no se despliegan.
+
 ## Próximos pasos posibles
 
 - Encontrar una fuente para nerfs/cambios de equilibrio por regulación
