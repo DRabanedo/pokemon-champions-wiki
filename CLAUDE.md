@@ -41,9 +41,12 @@ regla — anotadas aquí para no repetir el error:
   relevante en Champions justo después. Si falta un pokémon/objeto que
   debería existir, **no lo insertes a mano** — o bien ya tiene datos reales y
   basta con re-correr el pipeline completo, o bien es legal pero sin uso
-  todavía y hay que añadirlo a `src/champions_roster_seed.json` (no hay
-  lista equivalente para objetos; `prune_items.py` se basa en categoría de
-  PokeAPI + uso real, ver `BATTLE_CATEGORIES` ahí).
+  todavía y hay que añadirlo a `src/champions_roster_seed.json`. Para
+  objetos, `prune_items.py` conserva los legales en Champions según
+  Showdown (`champions_items`), los que tienen uso real y los de categorías
+  de combate de PokeAPI (`BATTLE_CATEGORIES`). Ojo: Showdown marca como no
+  legales objetos que sí aparecen en sets de torneo (Assault Vest, Choice
+  Band/Specs) — por eso la lista de Showdown solo **añade**, nunca poda.
 - **Precedencia de datos de movimientos: Showdown (mod Champions) > PokeAPI.**
   `populate_showdown.py` es un overlay que corre justo después de `populate`
   (y también con `--skip-full-pokemon`): sobrescribe poder, precisión, PP,

@@ -172,7 +172,23 @@ def populate_showdown(conn):
 
     _overlay_species(conn, data.get("species") or [])
     _overlay_ability_texts(conn, data.get("abilities") or [])
+    _store_champions_items(conn, data.get("items") or [])
     return overlaid
+
+
+def _store_champions_items(conn, items):
+    """Lista de objetos legales en Champions (la usa prune_items.py, que corre
+    después de populate_items, para no borrar los que no tienen uso aún)."""
+    if not items:
+        print("  AVISO: Showdown no devolvió objetos; se conserva la lista anterior.")
+        return
+    conn.execute("DELETE FROM champions_items")
+    conn.executemany(
+        "INSERT OR IGNORE INTO champions_items (id, name) VALUES (?, ?)",
+        [(i["id"], i["name"]) for i in items],
+    )
+    conn.commit()
+    print(f"  Objetos legales en Champions según Showdown: {len(items)}")
 
 
 # Nombres de Pokémon de PokeAPI cuyo id en Showdown no es "quitar guiones".

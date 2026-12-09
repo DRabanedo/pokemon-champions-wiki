@@ -83,6 +83,12 @@ for (const a of champ.abilities.all()) {
   abilities.push({ id: a.id, name: a.name, desc: a.desc || '', shortDesc: a.shortDesc || '' });
 }
 
+// Objetos legales en Champions según Showdown (sin isNonstandard). Sirve a
+// prune_items.py para no borrar objetos legales sin uso registrado (bayas...).
+const items = champ.items.all()
+  .filter(i => i.num > 0 && !i.isNonstandard)
+  .map(i => ({ id: i.id, name: i.name }));
+
 fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
 fs.writeFileSync(outPath, JSON.stringify({
   mod: champMod,
@@ -91,5 +97,6 @@ fs.writeFileSync(outPath, JSON.stringify({
   moves,
   species,
   abilities,
+  items,
 }));
 console.log(`${moves.length} movimientos, ${species.length} especies y ${abilities.length} habilidades exportados (mod '${champMod}') -> ${outPath}`);

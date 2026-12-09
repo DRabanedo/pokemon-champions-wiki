@@ -5,8 +5,10 @@
 TMs, caramelos, ingredientes de sándwich, objetos de trama de los juegos
 principales...), no solo los que tienen sentido en un combate competitivo de
 Champions. Igual que con el roster de pokémon (ver prune_roster.py), no hay
-ninguna lista oficial fiable de "objetos legales en Champions", así que se
-conserva un objeto si:
+ninguna lista oficial de "objetos legales en Champions", así que se conserva
+un objeto si:
+  - Pokémon Showdown (mod Champions) lo da por legal (`champions_items`, que
+    rellena populate_showdown.py — p. ej. bayas sin uso registrado aún), o
   - aparece de verdad en algún set competitivo guardado (champions o
     championsvgc2026 — la señal más fuerte de que es legal y se usa), o
   - su categoría de PokeAPI es de las relevantes en combate (bayas, objetos
@@ -49,11 +51,27 @@ def main():
             if opt:
                 used_names.add(opt.lower().replace(" ", "-").replace("'", ""))
 
+    # Objetos legales en Champions según Showdown (los guarda populate_showdown
+    # en `champions_items`, con id de Showdown = nombre sin guiones).
+    try:
+        champions_legal = {r["id"] for r in conn.execute("SELECT id FROM champions_items")}
+    except sqlite3.OperationalError:
+        champions_legal = set()
+    if not champions_legal:
+        print("AVISO: `champions_items` vacía (¿falló populate_showdown?): solo se usa uso + categoría.")
+
     all_items = conn.execute("SELECT id, name, category FROM items").fetchall()
     to_delete = [
         row["id"] for row in all_items
-        if row["name"] not in used_names and row["category"] not in BATTLE_CATEGORIES
+        if row["name"] not in used_names
+        and row["category"] not in BATTLE_CATEGORIES
+        and row["name"].replace("-", "") not in champions_legal
     ]
+
+    missing_legal = sorted(champions_legal - {row["name"].replace("-", "") for row in all_items})
+    if missing_legal:
+        print(f"Legales en Champions (Showdown) que PokeAPI no tiene ({len(missing_legal)}): "
+              f"{', '.join(missing_legal)}")
 
     print(f"Total objetos antes: {len(all_items)}")
     print(f"Con uso real o categoría de combate (se conservan): {len(all_items) - len(to_delete)}")

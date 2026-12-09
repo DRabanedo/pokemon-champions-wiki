@@ -43,6 +43,13 @@ CREATE TABLE IF NOT EXISTS moves (
     secondaries TEXT
 );
 
+-- Objetos legales en Pokémon Champions según Showdown (id de Showdown, sin
+-- guiones). prune_items.py conserva cualquier objeto que esté aquí.
+CREATE TABLE IF NOT EXISTS champions_items (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL
+);
+
 -- Cambios de movimientos de Pokémon Champions respecto a Gen 9 base (fuente:
 -- Pokémon Showdown, ver populate_showdown.py). Se reconstruye en cada refresco.
 CREATE TABLE IF NOT EXISTS move_changes (
