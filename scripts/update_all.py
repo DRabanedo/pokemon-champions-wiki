@@ -7,14 +7,16 @@ se hayan vuelto a descargar, si no se quedarían sin nada que conservar):
 
   1. populate          — PokeAPI: tipos, habilidades, movimientos, especies,
                           pokémon (TODOS, no solo los de Champions)
-  2. populate_items     — PokeAPI: objetos (TODOS, 2000+, no solo los de Champions)
-  3. populate_vgc       — pkmn/smogon: estadísticas de uso "championsvgc2026"
-  4. populate_champions — metavgc.com: equipos de torneo reales (sets completos)
-  5. populate_replicas  — victoryroad.pro: equipos con código de réplica
-  6. prune_roster       — recorta `pokemon` a los que tienen algún set real
+  2. populate_showdown  — Pokémon Showdown (mod Champions): superpone datos de
+                          movimientos (cambios de Champions, flags, descripciones)
+  3. populate_items     — PokeAPI: objetos (TODOS, 2000+, no solo los de Champions)
+  4. populate_vgc       — pkmn/smogon: estadísticas de uso "championsvgc2026"
+  5. populate_champions — metavgc.com: equipos de torneo reales (sets completos)
+  6. populate_replicas  — victoryroad.pro: equipos con código de réplica
+  7. prune_roster       — recorta `pokemon` a los que tienen algún set real
                           o están en la lista de referencia (ver roster.py)
-  7. prune_items        — recorta `items` a los relevantes en combate
-  8. populate_regulations — victoryroad.pro: resumen de qué añadió cada
+  8. prune_items        — recorta `items` a los relevantes en combate
+  9. populate_regulations — victoryroad.pro: resumen de qué añadió cada
                           regulación (fechas, pokémon, megas, objetos nuevos)
 
 Al final corre una comprobación de salud y avisa (sin fallar) si algo
@@ -35,7 +37,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src import (  # noqa: E402
-    db, populate, populate_champions, populate_items, populate_regulations, populate_replicas, populate_vgc,
+    db, populate, populate_champions, populate_items, populate_regulations, populate_replicas, populate_showdown, populate_vgc,
 )
 
 DB_PATH = Path(__file__).parent.parent / "pokedex.db"
@@ -100,6 +102,18 @@ def health_check(conn):
     if invalid_fk:
         problems.append(f"{invalid_fk} sets apuntan a un pokémon que ya no existe (revisar roster.SLUG_REMAPS)")
 
+    overlaid = conn.execute("SELECT COUNT(*) FROM moves WHERE flags IS NOT NULL").fetchone()[0]
+    total_moves = conn.execute("SELECT COUNT(*) FROM moves").fetchone()[0]
+    change_rows = conn.execute("SELECT COUNT(*) FROM move_changes").fetchone()[0]
+    change_moves = conn.execute("SELECT COUNT(DISTINCT move_id) FROM move_changes").fetchone()[0]
+    print(f"Movimientos con datos de Showdown: {overlaid}/{total_moves}")
+    print(f"Cambios de movimientos en Champions (move_changes): {change_rows} campos en {change_moves} movimientos")
+    if overlaid == 0:
+        problems.append(
+            "0 movimientos superpuestos desde Showdown — ¿falló populate_showdown (Node/npm) "
+            "o cambió el nombre del mod en tools/showdown/export_moves.js?"
+        )
+
     print()
     if problems:
         print(f"[!] {len(problems)} aviso(s):")
@@ -121,43 +135,49 @@ def main():
     start = time.time()
 
     if not skip_full_pokemon:
-        _step("1/8 — populate.py (PokeAPI: tipos, habilidades, movimientos, especies, pokémon)")
+        _step("1/9 — populate.py (PokeAPI: tipos, habilidades, movimientos, especies, pokémon)")
         sys.argv = ["populate.py"]  # populate.main() parsea argv con argparse
         populate.main()
     else:
         print("Saltando populate.py (--skip-full-pokemon)")
 
-    _step("2/8 — populate_items.py (PokeAPI: objetos)")
+    _step("2/9 — populate_showdown.py (Pokémon Showdown: movimientos del mod Champions)")
+    conn = db.get_connection()
+    db.create_schema(conn)
+    populate_showdown.populate_showdown(conn)
+    conn.close()
+
+    _step("3/9 — populate_items.py (PokeAPI: objetos)")
     conn = db.get_connection()
     db.create_schema(conn)
     populate_items.populate_items(conn)
     conn.close()
 
-    _step("3/8 — populate_vgc.py (pkmn/smogon: championsvgc2026)")
+    _step("4/9 — populate_vgc.py (pkmn/smogon: championsvgc2026)")
     conn = db.get_connection()
     db.create_schema(conn)
     populate_vgc.populate_vgc_sets(conn)
     conn.close()
 
-    _step("4/8 — populate_champions.py (metavgc.com)")
+    _step("5/9 — populate_champions.py (metavgc.com)")
     conn = db.get_connection()
     db.create_schema(conn)
     populate_champions.populate_champions_sets(conn)
     conn.close()
 
-    _step("5/8 — populate_replicas.py (victoryroad.pro)")
+    _step("6/9 — populate_replicas.py (victoryroad.pro)")
     conn = db.get_connection()
     db.create_schema(conn)
     populate_replicas.populate_replica_teams(conn)
     conn.close()
 
-    _step("6/8 — prune_roster.py (recorta `pokemon` al roster real de Champions)")
+    _step("7/9 — prune_roster.py (recorta `pokemon` al roster real de Champions)")
     _run_script("prune_roster.py")
 
-    _step("7/8 — prune_items.py (recorta `items` a los relevantes en combate)")
+    _step("8/9 — prune_items.py (recorta `items` a los relevantes en combate)")
     _run_script("prune_items.py")
 
-    _step("8/8 — populate_regulations.py (victoryroad.pro: resumen de regulaciones)")
+    _step("9/9 — populate_regulations.py (victoryroad.pro: resumen de regulaciones)")
     conn = db.get_connection()
     db.create_schema(conn)
     populate_regulations.populate_regulations(conn)

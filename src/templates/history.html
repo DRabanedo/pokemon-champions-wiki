@@ -44,7 +44,7 @@
 <h2 class="h4 mt-5 mb-3">📜 Regulations</h2>
 <p class="text-muted small">
   What each regulation added with respect to the previous one. Balance
-  changes ("nerfs") aren't tracked here yet — no source found so far.
+  changes to moves are listed in the section below.
 </p>
 {% for reg in regulations %}
 <div class="card mb-3">
@@ -100,4 +100,37 @@
   </div>
 </div>
 {% endfor %}
+
+<h2 class="h4 mt-5 mb-3">⚔️ Cambios de movimientos en Champions</h2>
+<p class="text-muted small">
+  Diferencias de cada movimiento entre Gen 9 y Pokémon Champions (buffs y nerfs
+  de poder, precisión, tipo, efectos...). Fuente: Pokémon Showdown, mod Champions.
+</p>
+{% if balance_changes %}
+<div class="table-responsive mb-3">
+  <table class="table table-sm table-striped align-middle">
+    <thead><tr><th>Movimiento</th><th>Campo</th><th>Antes (Gen 9)</th><th>Ahora (Champions)</th></tr></thead>
+    <tbody>
+    {% for c in balance_changes %}
+      <tr>
+        <td><a href="{{ url_for('move_detail', name=c.move) }}" class="text-capitalize">{{ c.move|replace("-", " ") }}</a></td>
+        <td>{{ c.label }}</td>
+        <td class="text-muted text-capitalize">{{ c.before }}</td>
+        <td class="fw-semibold text-capitalize">{{ c.after }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="text-muted">No hay cambios de movimientos registrados.</p>
+{% endif %}
+{% if pp_only_changes %}
+<details class="mb-3">
+  <summary class="small text-muted">Movimientos con solo cambio de PP ({{ pp_only_changes|length }})</summary>
+  <div class="small mt-2">
+    {% for c in pp_only_changes %}<a href="{{ url_for('move_detail', name=c.move) }}" class="text-capitalize me-2">{{ c.move|replace("-", " ") }}</a><span class="text-muted me-3">{{ c.before }}&rarr;{{ c.after }}</span>{% endfor %}
+  </div>
+</details>
+{% endif %}
 {% endblock %}

@@ -11,6 +11,7 @@ y los pokémon necesitan tipos, habilidades, movimientos y especies):
 """
 
 import argparse
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -59,10 +60,41 @@ def _english_effect(effect_entries):
     return None, None
 
 
-def _apply_effect_chance(text, chance):
-    if text and chance is not None:
-        return text.replace("$effect_chance", str(chance))
-    return text
+_CHANCE_PHRASE = re.compile(r"\ba (higher |separate )?chance to\b(?=(?P<rest>[^.]{0,60}))")
+
+
+def _move_chances(detail):
+    """(chance genérica, chance de flinch) de un movimiento de PokeAPI.
+
+    PokeAPI ya no deja el marcador `$effect_chance` en los textos, así que el
+    porcentaje hay que reinsertarlo; `effect_chance` es la fuente principal y
+    `meta.*_chance` el respaldo si viene a null.
+    """
+    meta = detail.get("meta") or {}
+    chance = detail.get("effect_chance")
+    if chance is None:
+        chance = meta.get("ailment_chance") or meta.get("stat_chance") or meta.get("flinch_chance") or None
+    flinch = meta.get("flinch_chance") or chance
+    return chance, flinch
+
+
+def _apply_effect_chance(text, chance, flinch_chance=None):
+    """Inserta el porcentaje en "a chance to ..." (-> "a 30% chance to ...").
+
+    Soporta también el marcador `$effect_chance` por si PokeAPI lo devuelve.
+    Un 100 % no es una "chance", así que esos textos se dejan como están.
+    """
+    if not text or chance is None:
+        return text
+    text = text.replace("$effect_chance", str(chance))
+    if chance >= 100:
+        return text
+
+    def repl(m):
+        pct = flinch_chance if "flinch" in m.group("rest") and flinch_chance else chance
+        return f"a {m.group(1) or ''}{pct}% chance to"
+
+    return _CHANCE_PHRASE.sub(repl, text)
 
 
 def _english_flavor_text(entries):
@@ -139,9 +171,9 @@ def populate_moves(conn, workers, limit, type_name_to_id):
     rows = []
     for d in details:
         effect, short_effect = _english_effect(d.get("effect_entries", []))
-        chance = d.get("effect_chance")
-        effect = _apply_effect_chance(effect, chance)
-        short_effect = _apply_effect_chance(short_effect, chance)
+        chance, flinch_chance = _move_chances(d)
+        effect = _apply_effect_chance(effect, chance, flinch_chance)
+        short_effect = _apply_effect_chance(short_effect, chance, flinch_chance)
         damage_class = d["damage_class"]["name"] if d.get("damage_class") else None
         rows.append((
             d["id"],

@@ -38,7 +38,19 @@ CREATE TABLE IF NOT EXISTS moves (
     effect TEXT,
     short_effect TEXT,
     generation TEXT,
-    target TEXT
+    target TEXT,
+    flags TEXT,
+    secondaries TEXT
+);
+
+-- Cambios de movimientos de Pokémon Champions respecto a Gen 9 base (fuente:
+-- Pokémon Showdown, ver populate_showdown.py). Se reconstruye en cada refresco.
+CREATE TABLE IF NOT EXISTS move_changes (
+    move_id INTEGER NOT NULL,
+    field TEXT NOT NULL,
+    base_value TEXT,
+    champions_value TEXT,
+    PRIMARY KEY (move_id, field)
 );
 
 CREATE TABLE IF NOT EXISTS pokemon_species (
@@ -69,7 +81,8 @@ CREATE TABLE IF NOT EXISTS pokemon (
     special_defense INTEGER,
     speed INTEGER,
     sprite_url TEXT,
-    is_default INTEGER
+    is_default INTEGER,
+    nfe INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS pokemon_types (
@@ -217,6 +230,19 @@ def create_schema(conn: sqlite3.Connection) -> None:
     move_cols = [row["name"] for row in conn.execute("PRAGMA table_info(moves)")]
     if "target" not in move_cols:
         conn.execute("ALTER TABLE moves ADD COLUMN target TEXT")
+    # Migración: flags de mecánica de Showdown (contact, sound, punch...) como
+    # lista JSON; la calculadora los consulta en vez de listas escritas a mano.
+    if "flags" not in move_cols:
+        conn.execute("ALTER TABLE moves ADD COLUMN flags TEXT")
+    # Migración: efectos secundarios de Showdown (lista JSON o NULL); la
+    # calculadora los usa para Sheer Force.
+    if "secondaries" not in move_cols:
+        conn.execute("ALTER TABLE moves ADD COLUMN secondaries TEXT")
+    # Migración: "not fully evolved" de Showdown (1 = aún puede evolucionar),
+    # para Eviolite en la calculadora.
+    poke_cols = [row["name"] for row in conn.execute("PRAGMA table_info(pokemon)")]
+    if "nfe" not in poke_cols:
+        conn.execute("ALTER TABLE pokemon ADD COLUMN nfe INTEGER")
 
     conn.execute("CREATE INDEX IF NOT EXISTS idx_competitive_sets_team ON competitive_sets (team_id)")
 

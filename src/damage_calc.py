@@ -158,7 +158,7 @@ def base_damage(level, power, attack, defense):
 
 def damage_rolls(level, base_power, bp_mods, attack, atk_mods, defense, def_mods,
                  *, spread=False, weather_mod=4096, crit=False, stab_mod=4096,
-                 type_eff=1.0, burn=False, final_mods=()):
+                 type_eff=1.0, burn=False, final_mods=(), parental_child=False):
     """Pipeline de daño de Gen 9 (orden y redondeos de Pokémon Showdown).
 
     `attack`/`defense` ya llevan los cambios de estadística (con la regla del
@@ -172,6 +172,8 @@ def damage_rolls(level, base_power, bp_mods, attack, atk_mods, defense, def_mods
     base = base_damage(level, bp, atk, dfn)
     if spread:
         base = poke_round(base, 3072)
+    if parental_child:  # segundo golpe de Parental Bond: 1/4 del daño base
+        base = poke_round(base, 1024)
     if weather_mod != 4096:
         base = poke_round(base, weather_mod)
     if crit:

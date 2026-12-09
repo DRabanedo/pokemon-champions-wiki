@@ -1,0 +1,9 @@
+{
+  "name": "showdown-exporter",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Exporta datos de movimientos del mod Champions de Pokemon Showdown",
+  "dependencies": {
+    "pokemon-showdown": "0.11.11"
+  }
+}

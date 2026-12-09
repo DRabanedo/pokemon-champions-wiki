@@ -69,7 +69,7 @@ se hace con un único script**:
 python scripts/update_all.py
 ```
 
-Esto ejecuta, en orden, los 5 ETL de abajo y termina con `prune_roster.py` +
+Esto ejecuta, en orden, los ETL de abajo y termina con `prune_roster.py` +
 `prune_items.py` (recortan `pokemon`/`items` a lo relevante para Champions) y
 una comprobación de salud que avisa si algo huele mal (p. ej. una fuente que
 de repente devuelve 0 resultados — la señal de que cambió de estructura y el
@@ -86,6 +86,7 @@ python scripts/update_all.py --skip-full-pokemon
 |---|---|---|---|
 | [PokeAPI](https://pokeapi.co/) | Pokémon, movimientos, habilidades, tipos, especies | `populate.py` | Formas recién añadidas a veces no traen sprite todavía (hay fallback a home/official-artwork, ver `populate.py`) |
 | PokeAPI | Objetos | `populate_items.py` | El catálogo supera los 2000 objetos; si vuelve a crecer, subir el `limit` de la URL |
+| [Pokémon Showdown](https://github.com/smogon/pokemon-showdown) (paquete npm `pokemon-showdown`, mod `champions`) | Movimientos al día con Champions: poder, precisión, PP, tipo, prioridad, descripciones, y *flags* de mecánica (contacto, sonido, puño, mordisco, pulso, corte...) en `moves.flags`, efectos secundarios en `moves.secondaries` (Sheer Force), `pokemon.nfe` (Eviolite) y habilidades de formas que PokeAPI aún no tiene; los cambios frente a Gen 9 quedan en `move_changes` (se muestran en `/move/<n>`, `/history` y `/pokemon/<n>`) | `populate_showdown.py` + `tools/showdown/export_moves.js` | Necesita **Node + npm** (`npm install` automático en `tools/showdown/`; versión fijada en su `package.json`). El nombre del mod puede cambiar por temporada/regulación (hoy `champions` = Reg M-B; `championsregma` hereda de él) — si cambia, actualizar el default de `export_moves.js`. El overlay corre justo tras `populate.py`, también con `--skip-full-pokemon` |
 | [pkmn/smogon](https://github.com/pkmn/smogon) (dataset `data/sets/championsvgc2026.json`) | Estadísticas de uso reales (sets, no equipos) | `populate_vgc.py` | El nombre del archivo cambia cada temporada (`championsvgc2027`,...) — si el refresco deja de encontrar sets nuevos, comprobar si pkmn/smogon publicó un archivo con otro nombre y actualizar `FORMAT` |
 | [metavgc.com](https://metavgc.com/) | Equipos de torneo reales con set completo (objeto/habilidad/EVs/movimientos) | `populate_champions.py` | Ya cambió una vez su esquema de URLs de equipo (quitó el sufijo `-place-1st`) rompiendo el scraper en silencio (0 equipos, sin error). Las colecciones destacadas (`COLLECTIONS`) rotan con el tiempo — si bajan los equipos encontrados, visitar la home y actualizar la lista de slugs |
 | [victoryroad.pro](https://victoryroad.pro/champions-replica/) | Equipos con **código de réplica** para importar directamente en el juego, archivados por regulación | `populate_replicas.py` | `PAGES` tiene `/champions-replica/` (regulación vigente), `-m-a/` y `-m-b/` (archivo); cuando la vigente termine, victoryroad archivará una nueva (`-m-c/`, `-m-d/`...) — añadirla a `PAGES` para no perder esos equipos como pasó una vez con M-A. La página `-m-a/` muestra el código como una imagen (no extraíble sin OCR) y sin paste — esos equipos se guardan igualmente con `team_code=NULL` (plantilla y resultado sí se conservan; ver `team["code"] or None` en `_parse_page`) |

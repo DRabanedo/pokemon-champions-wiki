@@ -7,9 +7,18 @@ features de la web y la lista completa de fuentes de datos, ver `README.md`
 ## Qué es esto
 
 Wiki + herramienta de referencia competitiva para "Pokémon Champions" (Flask
-+ SQLite, `pokedex.db`). No es un proyecto git (`git init` si hace falta
-historial). No hay entorno de producción: todo corre en local
-(`python -m src.web`, puerto 5000).
++ SQLite, `pokedex.db`). Repo en GitHub (`DRabanedo/pokemon-champions-wiki`,
+público). En local: `python -m src.web`, puerto 5000.
+
+## Publicar en PythonAnywhere
+
+La web publicada es https://DRabanedo.pythonanywhere.com. Se despliega
+**solo** con `python scripts/deploy.py` desde este PC: sube por API el código
+cambiado desde el último despliegue (contenido del último commit), sube
+`pokedex.db` y recarga la web. En PythonAnywhere **no** se usa `git pull` ni
+`update_all.py` (el plan gratuito bloquea las webs de origen). `pokedex.db`
+no está en git a propósito (~13 MB generados). El token de la API va en
+`.pa_api_token` o `PA_API_TOKEN`, nunca en el repo.
 
 ## Cómo actualizar los datos
 
@@ -35,6 +44,18 @@ regla — anotadas aquí para no repetir el error:
   todavía y hay que añadirlo a `src/champions_roster_seed.json` (no hay
   lista equivalente para objetos; `prune_items.py` se basa en categoría de
   PokeAPI + uso real, ver `BATTLE_CATEGORIES` ahí).
+- **Precedencia de datos de movimientos: Showdown (mod Champions) > PokeAPI.**
+  `populate_showdown.py` es un overlay que corre justo después de `populate`
+  (y también con `--skip-full-pokemon`): sobrescribe poder, precisión, PP,
+  prioridad, tipo, clase, objetivo y textos (`effect`/`short_effect`) con los
+  de Showdown, porque PokeAPI no refleja los cambios de Champions; el texto
+  de PokeAPI solo queda si Showdown no tiene descripción. Las listas de
+  mecánicas de la calculadora (contacto, sonido, puño...) ya no existen:
+  salen de `moves.flags`. No parchear `moves` a mano ni reintroducir listas
+  en `web.py`; los cambios Champions vs Gen 9 viven en `move_changes`.
+  Showdown también aporta `moves.secondaries` (Sheer Force), `pokemon.nfe`
+  (Eviolite) y rellena habilidades **solo** de formas que PokeAPI deja sin
+  ninguna (p. ej. Megas nuevas de Champions); para el resto manda PokeAPI.
 - **Nunca un whitelist hardcodeado en `web.py` que duplique una tabla.**
   Pasó dos veces (`COMPETITIVE_POKEMON`, `CHAMPIONS_ITEMS`): alguien filtró
   resultados de búsqueda contra un `frozenset` escrito a mano en vez de

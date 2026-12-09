@@ -133,57 +133,94 @@ _DEF_TYPE_IMMUNITIES = {
     "dry-skin":       {"water"},
 }
 
-# Contact moves (Tough Claws, Fluffy)
-_CONTACT_MOVES = {
-    "tackle","scratch","pound","body-slam","slash","double-edge","take-down",
-    "extreme-speed","rapid-spin","flail","return","frustration","facade",
-    "close-combat","drain-punch","mach-punch","brick-break","cross-chop",
-    "low-kick","low-sweep","force-palm","superpower","circle-throw","seismic-toss",
-    "flare-blitz","fire-punch","flame-charge","aqua-jet","waterfall","liquidation",
-    "aqua-tail","thunder-punch","wild-charge","volt-tackle","spark",
-    "wood-hammer","leaf-blade","power-whip","horn-leech",
-    "ice-punch","ice-fang","icicle-crash","triple-axel",
-    "dragon-claw","dragon-rush","dual-chop","outrage","scale-shot","dragon-tail",
-    "crunch","bite","sucker-punch","knock-off","darkest-lariat","throat-chop",
-    "shadow-claw","shadow-sneak","shadow-punch","phantom-force","shadow-force",
-    "head-smash","iron-head","bullet-punch","meteor-mash","steel-wing",
-    "psycho-cut","zen-headbutt","brave-bird","aerial-ace","acrobatics","dual-wingbeat",
-    "x-scissor","u-turn","first-impression","poison-jab","play-rough",
-    "body-press","flip-turn","stomping-tantrum","high-horsepower",
-    "glaive-rush","collision-course","electro-drift","trailblaze",
+# Flags de mecánica de los movimientos (contact, sound, punch, bite, pulse,
+# slicing, wind...) vienen de Pokémon Showdown (mod Champions) y se guardan en
+# `moves.flags` (lista JSON) vía populate_showdown.py — no hay listas a mano.
+def _move_flags(move) -> frozenset:
+    try:
+        return frozenset(json.loads(move["flags"] or "[]"))
+    except (IndexError, KeyError, TypeError, ValueError):
+        return frozenset()
+
+
+def _has_secondary(move) -> bool:
+    """¿Tiene efecto secundario? (Sheer Force). Viene de Showdown vía
+    `moves.secondaries`, igual que los flags."""
+    try:
+        return bool(move["secondaries"])
+    except (IndexError, KeyError):
+        return False
+
+
+# Movimientos de potencia variable que la calculadora fija igual que Showdown
+# (Return/Frustration asumen amistad máxima/mínima → 102). Es una regla de
+# mecánica, no una lista de datos: la potencia en BD sigue siendo NULL.
+_FIXED_VARIABLE_POWER = {"return": 102, "frustration": 102}
+
+
+def _calc_power(move):
+    """Potencia que usa la calculadora, o None si no puede calcularla."""
+    return move["power"] or _FIXED_VARIABLE_POWER.get(move["name"])
+
+
+def _is_nfe(conn, pokemon_name) -> bool:
+    """¿Puede evolucionar todavía? (Eviolite). Dato de Showdown en `pokemon.nfe`."""
+    row = conn.execute("SELECT nfe FROM pokemon WHERE name=?", (pokemon_name,)).fetchone()
+    return bool(row and row["nfe"])
+
+
+# Etiquetas y formato de move_changes (cambios de movimientos en Champions,
+# vienen de Pokémon Showdown vía populate_showdown.py).
+_CHANGE_LABELS = {
+    "basePower": "Poder", "accuracy": "Precisión", "pp": "PP", "priority": "Prioridad",
+    "type": "Tipo", "category": "Categoría", "target": "Objetivo",
+    "flags": "Flags", "secondary": "Efecto secundario",
 }
 
-# Biting moves (Strong Jaw)
-_BITING_MOVES = {
-    "bite","crunch","fire-fang","ice-fang","thunder-fang","poison-fang",
-    "psychic-fangs","jaw-lock","fishious-rend","hyper-fang","snap-trap",
-}
 
-# Punching moves (Iron Fist)
-_PUNCHING_MOVES = {
-    "fire-punch","ice-punch","thunder-punch","mach-punch","bullet-punch",
-    "shadow-punch","drain-punch","meteor-mash","power-up-punch","dynamic-punch",
-    "dizzy-punch","hammer-arm","comet-punch","mega-punch","sky-uppercut",
-    "focus-punch","double-iron-bash","wicked-blow","surging-strikes",
-    "ice-hammer","jet-punch","plasma-fists",
-}
+def _fmt_change_value(field, value):
+    if value in (None, ""):
+        return "—" if field != "secondary" else "sin efecto secundario"
+    if field == "accuracy":
+        return "nunca falla" if value == "never" else f"{value}%"
+    if field == "secondary":
+        parts = []
+        for sec in json.loads(value):
+            bits = [f"{sec['chance']}%"] if "chance" in sec else []
+            for k in ("status", "volatileStatus"):
+                if sec.get(k):
+                    bits.append(sec[k])
+            if sec.get("boosts"):
+                bits.append(", ".join(f"{st} {v:+d}" for st, v in sec["boosts"].items()))
+            if sec.get("self"):
+                bits.append("(self)")
+            parts.append(" ".join(bits) or "sí")
+        return "; ".join(parts)
+    return str(value)
 
-# Pulse / aura moves (Mega Launcher)
-_PULSE_MOVES = {
-    "aura-sphere","dark-pulse","dragon-pulse","origin-pulse","oblivion-wing",
-    "water-pulse","heal-pulse","terrain-pulse","mud-bomb",
-}
 
-# Sound moves (Liquid Voice turns them into Water). Mechanic flag not in
-# PokeAPI move data, so it is hand-written here.
-_SOUND_MOVES = frozenset({
-    "hyper-voice","boomburst","bug-buzz","snarl","disarming-voice","overdrive",
-    "sparkling-aria","clanging-scales","clangorous-soul-blaze","round",
-    "echoed-voice","uproar","relic-song","torch-song","psychic-noise",
-    "alluring-voice","chatter","snore","perish-song","growl","roar","screech",
-    "sing","supersonic","metal-sound","grass-whistle","noble-roar",
-    "parting-shot","confide","heal-bell","eerie-spell",
-})
+def _load_move_changes(conn, move_ids=None):
+    """Filas de move_changes con valores ya formateados, agrupadas por move_id."""
+    sql = ("SELECT mc.move_id, m.name, mc.field, mc.base_value, mc.champions_value "
+           "FROM move_changes mc JOIN moves m ON m.id = mc.move_id")
+    params = ()
+    if move_ids is not None:
+        move_ids = list(move_ids)
+        if not move_ids:
+            return {}
+        sql += f" WHERE mc.move_id IN ({','.join('?' * len(move_ids))})"
+        params = tuple(move_ids)
+    grouped = {}
+    for r in conn.execute(sql + " ORDER BY m.name, mc.field", params):
+        grouped.setdefault(r["move_id"], []).append({
+            "move": r["name"],
+            "field": r["field"],
+            "label": _CHANGE_LABELS.get(r["field"], r["field"]),
+            "before": _fmt_change_value(r["field"], r["base_value"]),
+            "after": _fmt_change_value(r["field"], r["champions_value"]),
+        })
+    return grouped
+
 
 # `moves.target` values (PokeAPI) that hit several targets in doubles
 # (receive the 0.75x spread modifier). Data comes from the DB, not a list.
@@ -420,8 +457,12 @@ def _build_set(row, set_name_override=None, team_ids=None, mega_ability=None):
     ]
     base_ability = None
     if mega_ability:
-        base_ability = " / ".join(a["name"] for a in abilities) or None
-        abilities = [{"name": mega_ability, "slug": _slugify(mega_ability)}]
+        mega_slug = _slugify(mega_ability)
+        # Nota solo si la habilidad guardada (la de antes de megaevolucionar)
+        # es distinta de la de la Mega; si coincide sería redundante.
+        if any(a["slug"] != mega_slug for a in abilities):
+            base_ability = " / ".join(a["name"] for a in abilities)
+        abilities = [{"name": mega_ability, "slug": mega_slug}]
     variants = _build_spread_variants(
         _as_options(json.loads(row["nature"])),
         json.loads(row["evs"]),
@@ -1879,7 +1920,8 @@ def _calc_move_damage(conn, move, atk, dfn, field):
     move_type = type_row["name"] if type_row else None
     is_phys = move["damage_class"] == "physical"
     slug = move["name"].lower()
-    power = int(move["power"])
+    flags = _move_flags(move)
+    power = int(_calc_power(move))
     weather = field.get("weather", "")
     terrain = field.get("terrain", "")
     crit = bool(field.get("crit"))
@@ -1900,7 +1942,7 @@ def _calc_move_damage(conn, move, atk, dfn, field):
         ate_type = _ATE_ABILITIES.get(a_ab)
         if ate_type and move_type == "normal":
             move_type, has_ate = ate_type, True
-        elif a_ab == "liquid-voice" and slug in _SOUND_MOVES:
+        elif a_ab == "liquid-voice" and "sound" in flags:
             move_type = "water"
         elif a_ab == "normalize":
             move_type, has_ate = "normal", True
@@ -1932,15 +1974,16 @@ def _calc_move_damage(conn, move, atk, dfn, field):
                        or (terrain == "grassy" and slug in ("earthquake", "bulldoze", "magnitude"))):
         bp_mods.append(2048)
     if ((a_ab == "technician" and power <= 60)
-            or (a_ab == "mega-launcher" and slug in _PULSE_MOVES)
-            or (a_ab == "strong-jaw" and slug in _BITING_MOVES)
+            or (a_ab == "mega-launcher" and "pulse" in flags)
+            or (a_ab == "strong-jaw" and "bite" in flags)
             or (a_ab == "steely-spirit" and move_type == "steel")):
         bp_mods.append(6144)
-    if a_ab == "tough-claws" and slug in _CONTACT_MOVES:
+    if (a_ab == "tough-claws" and "contact" in flags) \
+            or (a_ab == "sheer-force" and _has_secondary(move)):
         bp_mods.append(5325)
     if has_ate:
         bp_mods.append(4915)
-    if a_ab == "iron-fist" and slug in _PUNCHING_MOVES:
+    if a_ab == "iron-fist" and "punch" in flags:
         bp_mods.append(4915)
     if d_ab == "dry-skin" and move_type == "fire":
         bp_mods.append(5120)
@@ -1962,7 +2005,8 @@ def _calc_move_damage(conn, move, atk, dfn, field):
         at_mods.append(6144)
     elif a_ab == "transistor" and move_type == "electric":
         at_mods.append(5325)
-    elif a_ab in ("huge-power", "pure-power") and is_phys:
+    elif (a_ab in ("huge-power", "pure-power") and is_phys) \
+            or (a_ab == "water-bubble" and move_type == "water"):
         at_mods.append(8192)
     if ((d_ab in ("thick-fat",) and move_type in ("fire", "ice"))
             or (d_ab in ("water-bubble", "heatproof") and move_type == "fire")):
@@ -1980,7 +2024,8 @@ def _calc_move_damage(conn, move, atk, dfn, field):
     if damage_calc.weather_defense_boost(dfn["types"], weather, move["damage_class"]) != 1.0:
         defense = damage_calc.poke_round(defense, 6144)
     df_mods = []
-    if d_it == "eviolite" or (d_it == "assault-vest" and not is_phys):
+    if (d_it == "eviolite" and _is_nfe(conn, dfn.get("name"))) \
+            or (d_it == "assault-vest" and not is_phys):
         df_mods.append(6144)
     elif d_it in _SPECIES_ITEMS and _item_fits_species(d_it, dfn.get("name")) \
             and d_key in _SPECIES_ITEMS[d_it][1]:
@@ -2002,7 +2047,10 @@ def _calc_move_damage(conn, move, atk, dfn, field):
         final_mods.append(5120)
     elif a_ab == "tinted-lens" and type_eff < 1:
         final_mods.append(8192)
-    if d_ab == "fluffy" and slug in _CONTACT_MOVES:
+    # La calculadora no pide la vida actual: como Showdown, asume vida llena.
+    if d_ab in ("multiscale", "shadow-shield"):
+        final_mods.append(2048)
+    if d_ab == "fluffy" and "contact" in flags:
         final_mods.append(2048)
     if d_ab in ("filter", "solid-rock", "prism-armor") and type_eff > 1:
         final_mods.append(3072)
@@ -2016,13 +2064,23 @@ def _calc_move_damage(conn, move, atk, dfn, field):
         final_mods.append(5324)
 
     burn = bool(atk.get("burned")) and is_phys and a_ab != "guts" and slug != "facade"
-    rolls, bp, att, dfv = damage_calc.damage_rolls(
-        atk["level"], power, bp_mods, attack, at_mods, defense, df_mods,
-        spread=bool(field.get("spread")) and _is_spread_move(move),
-        weather_mod=damage_calc.weather_damage_mod(move_type, weather),
-        crit=crit, stab_mod=stab_mod, type_eff=type_eff, burn=burn,
-        final_mods=final_mods,
-    )
+    spread = bool(field.get("spread")) and _is_spread_move(move)
+
+    def _rolls(parental_child=False):
+        return damage_calc.damage_rolls(
+            atk["level"], power, bp_mods, attack, at_mods, defense, df_mods,
+            spread=spread,
+            weather_mod=damage_calc.weather_damage_mod(move_type, weather),
+            crit=crit, stab_mod=stab_mod, type_eff=type_eff, burn=burn,
+            final_mods=final_mods, parental_child=parental_child,
+        )
+
+    rolls, bp, att, dfv = _rolls()
+    # Parental Bond: un segundo golpe a 1/4 del daño base (no en movimientos
+    # que golpean a varios objetivos). Como Showdown, se suma roll a roll.
+    if a_ab == "parental-bond" and not spread:
+        second = _rolls(parental_child=True)[0]
+        rolls = [a + b for a, b in zip(rolls, second)]
     return {
         "immune": False, "move_type": move_type, "type_eff": type_eff,
         "rolls": rolls, "power": bp, "attack": att, "defense": dfv,
@@ -2058,7 +2116,7 @@ def _run_damage_calc(conn, args):
     if errors:
         return None, errors
 
-    if move["damage_class"] == "status" or move["power"] is None:
+    if move["damage_class"] == "status" or _calc_power(move) is None:
         errors.append(
             f"«{move['name'].replace('-', ' ').title()}» no causa daño directo "
             "(es un movimiento de estado o de potencia variable)."
@@ -2256,6 +2314,7 @@ def pokemon_detail(name):
     for r in move_rows:
         if r["id"] not in moves_by_id:
             moves_by_id[r["id"]] = {
+                "id": r["id"],
                 "name": r["name"],
                 "type_name": r["type_name"],
                 "power": r["power"],
@@ -2268,9 +2327,11 @@ def pokemon_detail(name):
             move_order.append(r["id"])
         moves_by_id[r["id"]]["method_pairs"].append((r["learn_method"], r["level_learned_at"]))
 
+    changes_by_move = _load_move_changes(conn, move_order)
     moves = []
     for move_id in move_order:
         info = moves_by_id[move_id]
+        info["changes"] = changes_by_move.get(move_id, [])
         method_pairs = sorted(
             info.pop("method_pairs"),
             key=lambda pair: (0, pair[1] or 0) if pair[0] == "level-up" else (1, pair[0]),
@@ -2462,6 +2523,7 @@ def move_detail(name):
         move=move,
         type_name=type_row["name"] if type_row else None,
         learners=learners,
+        changes=_load_move_changes(conn, [move["id"]]).get(move["id"], []),
     )
 
 
@@ -2758,7 +2820,7 @@ def calculadora_calc():
         move = resolve_move(move_name)
         if move is None:
             return None
-        if move["damage_class"] == "status" or not move["power"]:
+        if move["damage_class"] == "status" or not _calc_power(move):
             return {"name": move["name"], "skip": True}
         is_phys = move["damage_class"] == "physical"
         calc = _calc_move_damage(
@@ -3466,7 +3528,22 @@ def history():
             "tournaments": json.loads(r["tournaments"]),
         })
 
-    return render_template("history.html", winners=winners, regulations=regulations)
+    # Cambios de movimientos en Champions: los de solo-PP (el mod recorta a 20
+    # el PP de casi todo) van aparte para no tapar los buffs/nerfs de verdad.
+    balance_changes, pp_only_changes = [], []
+    for rows in _load_move_changes(conn).values():
+        if all(c["field"] == "pp" for c in rows):
+            pp_only_changes.extend(rows)
+        else:
+            balance_changes.extend(rows)
+    balance_changes.sort(key=lambda c: (c["move"], c["field"]))
+    pp_only_changes.sort(key=lambda c: c["move"])
+
+    return render_template(
+        "history.html", winners=winners, regulations=regulations,
+        balance_changes=balance_changes, pp_only_changes=pp_only_changes,
+        balance_move_count=len({c["move"] for c in balance_changes}),
+    )
 
 
 @app.route("/moves-list")
