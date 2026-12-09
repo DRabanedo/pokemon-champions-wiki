@@ -85,6 +85,8 @@
          class="btn btn-sm rounded-pill px-3 {{ 'btn-light text-danger fw-semibold' if ep == 'database' else 'btn-outline-light' }}">
         {{ _("Database") }}
       </a>
+      <a href="{{ url_for('change_password') }}" title="{{ _('Change password') }}"
+         class="btn btn-sm rounded-pill px-3 {{ 'btn-light text-danger fw-semibold' if ep == 'change_password' else 'btn-outline-light' }}">🔑</a>
       <form method="post" action="{{ url_for('logout') }}" class="d-inline m-0">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="btn btn-sm btn-outline-light rounded-pill px-3">{{ _("Logout") }}</button>

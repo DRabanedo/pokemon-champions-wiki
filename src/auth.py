@@ -14,7 +14,9 @@ Reglas de acceso (ver `before_request` más abajo):
     accidente.
 """
 
+import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -27,7 +29,7 @@ from urllib.parse import urlparse
 
 from flask import abort, jsonify, redirect, render_template, request, session, url_for
 from flask.sessions import SecureCookieSessionInterface
-from werkzeug.security import check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from .i18n import translate as tr
 
@@ -37,7 +39,8 @@ INSTANCE_DIR = Path(__file__).resolve().parent.parent / "instance"
 AUTH_FILE = INSTANCE_DIR / "auth.json"
 
 # Páginas que requieren login incluso para verlas (prefijo de la ruta).
-PRIVATE_PREFIXES = ("/mis-equipos", "/sets-input", "/database")
+PRIVATE_PREFIXES = ("/mis-equipos", "/sets-input", "/database", "/cuenta")
+MIN_PASSWORD_LEN = 8
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 
 MAX_FAILURES = 5
@@ -66,10 +69,44 @@ def load_config() -> dict:
     }
 
 
+def save_password(password: str) -> None:
+    """Guarda el hash de `password` en el auth.json (conserva la clave de
+    sesión). Escritura atómica: un fallo a medias no deja el archivo roto."""
+    path = auth_file_path()
+    data = {}
+    if path.exists():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+    data["password_hash"] = generate_password_hash(password)
+    data.setdefault("secret_key", load_config()["secret_key"] or secrets.token_hex(32))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    os.replace(tmp, path)
+
+
 # --- Sesión / CSRF ----------------------------------------------------------
 
+def _password_version(password_hash: str | None) -> str:
+    """Huella del hash vigente: va en la sesión al entrar, así cambiar la
+    contraseña cierra las demás sesiones abiertas (otros navegadores)."""
+    return hashlib.sha256((password_hash or "").encode()).hexdigest()[:16]
+
+
 def is_logged_in() -> bool:
-    return bool(session.get("admin"))
+    if not session.get("admin"):
+        return False
+    current = load_config()["password_hash"]
+    return bool(current) and hmac.compare_digest(session.get("pwv", ""), _password_version(current))
+
+
+def _start_session() -> None:
+    session.clear()  # nueva sesión: evita fijación de sesión
+    session["admin"] = True
+    session["pwv"] = _password_version(load_config()["password_hash"])
+    session.permanent = True
 
 
 def csrf_token() -> str:
@@ -133,6 +170,27 @@ def _safe_next(target: str | None) -> str:
 
 
 # --- Límite de intentos -----------------------------------------------------
+
+def client_ip() -> str:
+    """IP real del visitante. Detrás del proxy de PythonAnywhere `remote_addr`
+    es la del proxy (red privada) y la real llega en X-Real-IP; solo se confía
+    en esas cabeceras si quien conecta es una dirección privada/loopback (en
+    local nadie más puede inyectarlas)."""
+    peer = request.remote_addr or "?"
+    try:
+        trusted = ipaddress.ip_address(peer).is_private
+    except ValueError:
+        trusted = False
+    if trusted:
+        forwarded = request.headers.get("X-Real-IP") or (
+            request.headers.get("X-Forwarded-For", "").split(",")[-1].strip())
+        if forwarded:
+            try:
+                return str(ipaddress.ip_address(forwarded))
+            except ValueError:
+                pass
+    return peer
+
 
 def _locked_for(ip: str) -> int:
     with _failures_lock:
@@ -207,7 +265,7 @@ def init_app(app) -> None:
         configured = bool(load_config()["password_hash"])
         error = None
         if request.method == "POST":
-            ip = request.remote_addr or "?"
+            ip = client_ip()
             wait = _locked_for(ip)
             if wait:
                 error = tr("Too many failed attempts. Wait %(minutes)s min.", minutes=wait // 60 + 1)
@@ -215,15 +273,42 @@ def init_app(app) -> None:
                 load_config()["password_hash"], request.form.get("password", "")
             ):
                 _clear_failures(ip)
-                session.clear()  # nueva sesión: evita fijación de sesión
-                session["admin"] = True
-                session.permanent = True
+                _start_session()
                 return redirect(next_url)
             else:
                 _register_failure(ip)
                 error = tr("Wrong password.") if configured else tr("Login is not configured.")
-        status = 429 if error and _locked_for(request.remote_addr or "?") else (401 if error else 200)
+        status = 429 if error and _locked_for(client_ip()) else (401 if error else 200)
         return render_template("login.html", error=error, next_url=next_url, configured=configured), status
+
+    @app.route("/cuenta/contrasena", methods=["GET", "POST"])
+    @login_required
+    def change_password():
+        error = None
+        done = False
+        env_managed = bool(os.environ.get("APP_PASSWORD_HASH"))
+        if request.method == "POST" and not env_managed:
+            ip = client_ip()
+            new = request.form.get("new_password", "")
+            wait = _locked_for(ip)
+            if wait:
+                error = tr("Too many failed attempts. Wait %(minutes)s min.", minutes=wait // 60 + 1)
+            elif not check_password_hash(load_config()["password_hash"] or "",
+                                         request.form.get("current_password", "")):
+                _register_failure(ip)
+                error = tr("The current password is wrong.")
+            elif len(new) < MIN_PASSWORD_LEN:
+                error = tr("The new password must be at least %(n)s characters long.", n=MIN_PASSWORD_LEN)
+            elif new != request.form.get("confirm_password", ""):
+                error = tr("The new passwords do not match.")
+            else:
+                _clear_failures(ip)
+                save_password(new)
+                _start_session()  # esta sesión sigue; las demás quedan cerradas
+                done = True
+        status = 400 if error else 200
+        return render_template("account_password.html", error=error, done=done,
+                               env_managed=env_managed, min_len=MIN_PASSWORD_LEN), status
 
     @app.route("/logout", methods=["GET", "POST"])
     def logout():

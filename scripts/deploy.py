@@ -7,7 +7,9 @@ Hace, por la API de PythonAnywhere:
      borra los que se eliminaron. La primera vez sube todos.
   2. Sube pokedex.db (no está en git: se genera con scripts/update_all.py).
   3. Sube instance/auth.json (contraseña y clave de sesión; ver
-     scripts/set_password.py) si existe en local. Nunca se imprime.
+     scripts/set_password.py) solo si el servidor no tiene uno, porque la
+     contraseña se puede cambiar desde la web; `--push-auth` fuerza a subir
+     el local. Nunca se imprime.
   4. Recarga la web app.
 
 Datos del usuario (user.db: equipos, notas, cálculos y sets manuales): lo que
@@ -32,6 +34,7 @@ Uso:
   python scripts/deploy.py          # código cambiado + pokedex.db + reload
   python scripts/deploy.py --no-db  # solo código
   python scripts/deploy.py --full   # resube todo el código
+  python scripts/deploy.py --push-auth  # impone el instance/auth.json local
   python scripts/deploy.py --pull-user-db  # NO despliega: copia el user.db del
                                     # servidor sobre el local (tras guardar
                                     # backups de ambos) para trabajar en local
@@ -189,14 +192,20 @@ def main():
         if resp.status_code not in (200, 201):
             sys.exit(f"Error subiendo pokedex.db: {resp.status_code} {resp.text[:200]}")
 
-    if AUTH_FILE.exists():
+    # La contraseña se puede cambiar desde la web (/cuenta/contrasena), así que
+    # el auth.json del servidor manda: solo se sube si el servidor no tiene, o
+    # con --push-auth (tras `scripts/set_password.py`, para imponer la local).
+    remote_has_auth = _request("GET", files_url + "instance/auth.json", headers).status_code == 200
+    if AUTH_FILE.exists() and (not remote_has_auth or "--push-auth" in sys.argv):
         print("Subiendo instance/auth.json...")
         with open(AUTH_FILE, "rb") as f:
             resp = _request("POST", files_url + "instance/auth.json", headers, files={"content": ("auth.json", f)})
         if resp.status_code not in (200, 201):
             sys.exit(f"Error subiendo instance/auth.json: {resp.status_code}")
+    elif remote_has_auth:
+        print("instance/auth.json: se mantiene el del servidor (usa --push-auth para subir el local).")
     else:
-        print("Aviso: no hay instance/auth.json local (scripts/set_password.py); el servidor mantiene el que tenga.")
+        print("Aviso: no hay instance/auth.json ni en local ni en el servidor (scripts/set_password.py).")
 
     user_db_path = ROOT / "user.db"
     if not remote_has_user_db:
