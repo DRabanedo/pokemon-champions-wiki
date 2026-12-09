@@ -6,7 +6,8 @@ import re
 
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, url_for
 
-from . import auth, damage_calc, db, user_db
+from . import auth, damage_calc, db, team_index, user_db
+from . import stats as stats_mod
 from .auth import login_required
 
 app = Flask(__name__)
@@ -2425,69 +2426,155 @@ def pokemon_detail(name):
     )
 
 
+_FINDER_MAX_POKEMON = 4
+_FINDER_PER_PAGE = 24
+
+
+def _finder_pokemon_args(args):
+    """Pokémon pedidos en el buscador: `p` repetido (`?p=a&p=b`) o separado
+    por comas (enlaces antiguos), como slugs y sin duplicados."""
+    raw = []
+    for value in args.getlist("p"):
+        raw.extend(value.split(","))
+    slugs = []
+    for item in raw:
+        slug = re.sub(r"\s+", "-", item.strip().lower())
+        if slug and slug not in slugs:
+            slugs.append(slug)
+    return slugs[:_FINDER_MAX_POKEMON]
+
+
+def _like_escape(text):
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _search_team_ids(conn, *, team_ids=None, pokemon=(), reg="", place="", tournament="",
+                     player="", src="", sort=""):
+    """ids de equipos que cumplen todos los filtros, en el orden de la lista.
+
+    Todo el filtrado se hace en SQL: `competitive_sets` para "contiene X"
+    (una forma Mega cuenta como su especie) y las funciones team_reg /
+    team_best / team_player (ver team_index.py) para regulación, puesto y
+    jugador, que no son columnas de la tabla.
+    """
+    team_index.register_sql_functions(conn)
+    where, params = ["EXISTS (SELECT 1 FROM competitive_sets c0 WHERE c0.team_id = t.id)"], []
+    if team_ids is not None:
+        if not team_ids:
+            return []
+        where.append(f"t.id IN ({','.join('?' * len(team_ids))})")
+        params += list(team_ids)
+    for slug in pokemon:
+        where.append(
+            """EXISTS (SELECT 1 FROM competitive_sets cs JOIN pokemon p ON p.id = cs.pokemon_id
+                      WHERE cs.team_id = t.id AND (p.name = ? OR p.name LIKE ? ESCAPE '\\'))""")
+        params += [slug, _like_escape(slug) + "-mega%"]
+    if reg:
+        where.append("team_reg(t.id) = ?")
+        params.append(reg)
+    if place in team_index.PLACE_FILTERS:
+        where.append("team_best(t.id) <= ?")
+        params.append(team_index.PLACE_FILTERS[place])
+    if tournament:
+        where.append("t.tournament = ?")
+        params.append(tournament)
+    if player:
+        where.append("team_player(t.id) LIKE ? ESCAPE '\\'")
+        params.append("%" + _like_escape(team_index.player_key(player)) + "%")
+    if src == "metavgc":
+        where.append("t.source_url LIKE '%metavgc%'")
+    elif src == "victoryroad":
+        where.append("t.source_url LIKE '%victoryroad%'")
+    elif src == "Community":
+        where.append("t.source_url NOT LIKE '%metavgc%' AND t.source_url NOT LIKE '%victoryroad%'")
+    if sort == "place":
+        order = "team_best(t.id) IS NULL, team_best(t.id), t.id"
+    else:
+        order = ("CASE WHEN t.source_url LIKE '%metavgc%' THEN 0 "
+                 "WHEN t.source_url LIKE '%victoryroad%' THEN 1 ELSE 2 END, t.id")
+    sql = f"SELECT t.id FROM teams t WHERE {' AND '.join(where)} ORDER BY {order}"
+    return [r[0] for r in conn.execute(sql, params)]
+
+
+def _decorate_teams(conn, team_ids):
+    """Equipos completos (sprites) en el orden de `team_ids`, con jugador,
+    regulación y puesto derivados (team_index)."""
+    index = team_index.build_index(conn)
+    by_id = {t["id"]: t for t in _load_teams(conn, team_ids=team_ids)}
+    out = []
+    for tid in team_ids:
+        t = by_id.get(tid)
+        if t is None:
+            continue
+        info = index.get(tid) or {}
+        t["player"] = info.get("player")
+        t["regulation"] = info.get("regulation") or t["regulation"]
+        out.append(t)
+    return out
+
+
 @app.route("/equipos")
 def teams_list():
     conn = get_db()
+    args = request.args
 
     # Filter by specific team IDs (used from pokemon detail pages)
-    ids_param = request.args.get("ids", "").strip()
+    ids_param = args.get("ids", "").strip()
     team_ids = None
     if ids_param:
         team_ids = [int(part) for part in ids_param.split(",") if part.strip().isdigit()]
 
-    # Filter by up to 6 pokemon slugs — returns teams that contain ALL of them
-    p_param = request.args.get("p", "").strip()
-    pokemon_filter = [s.strip() for s in p_param.split(",") if s.strip()] if p_param else []
-    pokemon_filter = pokemon_filter[:6]
+    pokemon_filter = _finder_pokemon_args(args)
+    reg_filter = args.get("reg", "").strip()        # 'M-A'..'M-D' or ''
+    place_filter = args.get("place", "").strip()    # winner / top4 / top8 or ''
+    tournament_filter = args.get("tournament", "").strip()
+    player_filter = args.get("player", "").strip()
+    src_filter = args.get("src", "").strip()        # 'metavgc', 'victoryroad', 'Community' or ''
+    sort = args.get("sort", "").strip()
+    search = args.get("q", "").strip()              # texto libre en el título (enlaces antiguos)
 
-    if pokemon_filter and not team_ids:
-        placeholders = ",".join("?" * len(pokemon_filter))
-        rows = conn.execute(
-            f"""SELECT t.id FROM teams t
-                JOIN competitive_sets cs ON cs.team_id = t.id
-                JOIN pokemon p ON p.id = cs.pokemon_id
-                WHERE p.name IN ({placeholders})
-                GROUP BY t.id
-                HAVING COUNT(DISTINCT p.name) = ?""",
-            pokemon_filter + [len(pokemon_filter)],
-        ).fetchall()
-        team_ids = [r["id"] for r in rows]
+    ids = _search_team_ids(
+        conn, team_ids=team_ids, pokemon=pokemon_filter, reg=reg_filter, place=place_filter,
+        tournament=tournament_filter, player=player_filter, src=src_filter, sort=sort)
+    if search:
+        needle = search.lower()
+        titles = {r["id"]: _clean_team_title(r["title"]).lower()
+                  for r in conn.execute("SELECT id, title FROM teams")}
+        ids = [i for i in ids if needle in titles.get(i, "")]
 
-    reg_filter = request.args.get("reg", "").strip()   # 'M-A', 'M-B', or ''
-    src_filter = request.args.get("src", "").strip()   # 'metavgc', 'Community', or ''
-    search = request.args.get("q", "").strip()         # jugador o torneo
-
-    teams = _load_teams(
-        conn,
-        team_ids=team_ids,
-        reg_filter=reg_filter or None,
-        src_filter=src_filter or None,
-        search=search.lower() or None,
-    )
-
-    PER_PAGE = 24
-    total_teams = len(teams)
-    total_pages = max(1, math.ceil(total_teams / PER_PAGE))
-    page = request.args.get("page", 1, type=int) or 1
+    total_teams = len(ids)
+    total_pages = max(1, math.ceil(total_teams / _FINDER_PER_PAGE))
+    page = args.get("page", 1, type=int) or 1
     page = min(max(page, 1), total_pages)
-    teams_page = teams[(page - 1) * PER_PAGE: page * PER_PAGE]
+    teams = _decorate_teams(conn, ids[(page - 1) * _FINDER_PER_PAGE: page * _FINDER_PER_PAGE])
 
     community_count = conn.execute(
         "SELECT COUNT(*) FROM teams WHERE source_url NOT LIKE '%metavgc%' AND source_url NOT LIKE '%victoryroad%'"
     ).fetchone()[0]
+    regulations = [r["code"] for r in conn.execute("SELECT code FROM regulations ORDER BY order_index")]
+    tournaments = conn.execute(
+        """SELECT tournament, COUNT(*) AS n FROM teams WHERE tournament IS NOT NULL AND tournament != ''
+           GROUP BY tournament ORDER BY n DESC, tournament""").fetchall()
 
     return render_template(
         "teams.html",
         community_count=community_count,
-        teams=teams_page,
+        teams=teams,
         total_teams=total_teams,
         page=page,
         total_pages=total_pages,
         filtered=bool(ids_param),
         pokemon_filter=pokemon_filter,
+        max_pokemon=_FINDER_MAX_POKEMON,
         reg_filter=reg_filter,
+        place_filter=place_filter,
+        tournament_filter=tournament_filter,
+        player_filter=player_filter,
         src_filter=src_filter,
+        sort=sort,
         search=search,
+        regulations=regulations,
+        tournaments=tournaments,
     )
 
 
@@ -2544,6 +2631,73 @@ def team_detail(team_id):
         trick_room=trick_room, speed_rows=speed_rows, coverage=coverage,
         strategy=strategy, team_id=team_id,
     )
+
+
+@app.route("/jugadores")
+def players_list():
+    """Ranking de jugadores por mejor puesto y número de top finishes."""
+    conn = get_db()
+    index = team_index.build_index(conn)
+    players = {}
+    for info in index.values():
+        if not info["player"]:
+            continue
+        key = team_index.player_key(info["player"])
+        p = players.setdefault(key, {"name": info["player"], "teams": 0, "best": None,
+                                     "wins": 0, "top4": 0, "top8": 0, "regs": set()})
+        p["teams"] += 1
+        if info["regulation"]:
+            p["regs"].add(info["regulation"])
+        best = info["best"]
+        if best is not None:
+            p["best"] = best if p["best"] is None else min(p["best"], best)
+            p["wins"] += best == 1
+            p["top4"] += best <= 4
+            p["top8"] += best <= 8
+    q = team_index.player_key(request.args.get("q", ""))
+    rows = [p for k, p in players.items() if not q or q in k]
+    rows.sort(key=lambda p: (p["best"] is None, p["best"] or 0, -p["top8"], -p["top4"],
+                             -p["teams"], p["name"].casefold()))
+    per_page = 50
+    total = len(rows)
+    pages = max(1, math.ceil(total / per_page))
+    page = min(max(request.args.get("page", 1, type=int) or 1, 1), pages)
+    for p in rows:
+        p["regs"] = sorted(p["regs"])
+    return render_template("players.html", players=rows[(page - 1) * per_page: page * per_page],
+                           offset=(page - 1) * per_page, total=total, page=page, total_pages=pages,
+                           q=request.args.get("q", "").strip())
+
+
+@app.route("/jugador/<path:name>")
+def player(name):
+    """Equipos de un jugador con puestos y regulaciones, y sus pokémon más usados."""
+    conn = get_db()
+    index = team_index.build_index(conn)
+    key = team_index.player_key(name)
+    ids = sorted(i for i, info in index.items() if key and team_index.player_key(info["player"]) == key)
+    if not ids:
+        abort(404)
+    display = index[ids[0]]["player"]
+    teams = _decorate_teams(conn, ids)
+    for t in teams:
+        t["best"] = (index.get(t["id"]) or {}).get("best")
+    teams.sort(key=lambda t: (t["best"] is None, t["best"] or 0, t["id"]))
+    placed = [t["best"] for t in teams if t["best"] is not None]
+    ph = ",".join("?" * len(ids))
+    top_pokemon = conn.execute(
+        f"""SELECT p.name, p.sprite_url, COUNT(DISTINCT cs.team_id) AS n
+            FROM competitive_sets cs JOIN pokemon p ON p.id = cs.pokemon_id
+            WHERE cs.team_id IN ({ph}) GROUP BY p.id ORDER BY n DESC, p.name LIMIT 12""", ids).fetchall()
+    summary = {
+        "teams": len(teams),
+        "best": min(placed) if placed else None,
+        "top4": sum(b <= 4 for b in placed),
+        "top8": sum(b <= 8 for b in placed),
+        "regs": sorted({t["regulation"] for t in teams if t["regulation"]}),
+    }
+    return render_template("player.html", player_name=display, teams=teams,
+                           top_pokemon=top_pokemon, summary=summary)
 
 
 @app.route("/move/<name>")
@@ -3341,6 +3495,181 @@ def mi_equipo_detail(team_id):
         lead_analysis=lead_analysis,
         lead_decisions=lead_decisions,
     )
+
+
+# ── Matriz de amenazas ──────────────────────────────────────────────────────
+# Simplificaciones (también explicadas en la página): sin clima/terreno ni
+# pantallas, sin Intimidate/boosts, vida llena, ambos Pokémon de nivel 50;
+# los movimientos de varios objetivos usan el modificador x0.75 de dobles
+# (se asume que golpean a dos rivales); movimientos multigolpe y de potencia
+# variable cuentan un solo golpe/se saltan; sin prioridad en el desempate de
+# velocidad.
+_THREAT_COUNT = 20
+_ZERO_STAGES = {key: 0 for key in damage_calc.STAT_COLUMNS}
+
+
+def _tm_speed(stats, item):
+    """Velocidad efectiva (Choice Scarf incluido)."""
+    mult = _ITEM_STAT_MULT.get(item, {}).get("spe", 1.0)
+    return int(stats["spe"] * mult)
+
+
+def _tm_best_hit(conn, atk, dfn, moves):
+    """Mejor movimiento de `atk` contra `dfn` (el de mayor daño máximo).
+    Devuelve dict con move, pct_max/pct_min, ko_n/ko_pct/ko_label/ko_turns,
+    o None si ningún movimiento hace daño (todos inmunes o sin ataques)."""
+    best = None
+    field = {"spread": True}
+    for move in moves:
+        calc = _calc_move_damage(conn, move, atk, dfn, field)
+        if calc["immune"]:
+            continue
+        top = max(calc["rolls"])
+        if best is None or top > best["top"]:
+            best = {"top": top, "bottom": min(calc["rolls"]), "rolls": calc["rolls"], "move": move,
+                    "spread": _is_spread_move(move)}
+    if best is None:
+        return None
+    hp = dfn["stats"]["hp"]
+    n, pct = damage_calc.nhko_prob(best["rolls"], hp)
+    if n is None:
+        label, turns = "6+ hits", 7
+    else:
+        suffix = "OHKO" if n == 1 else f"{n}HKO"
+        label = suffix if pct >= 100.0 else f"{pct:g}% {suffix}"
+        turns = n if pct >= 50.0 else n + 1  # "más probable que no" cuenta como el siguiente
+    return {
+        "move": best["move"]["name"].replace("-", " ").title(),
+        "spread": best["spread"],
+        "pct_max": round(best["top"] / hp * 100, 1),
+        "pct_min": round(best["bottom"] / hp * 100, 1),
+        "ko_label": label, "ko_n": n, "ko_turns": turns,
+    }
+
+
+def _build_threat_matrix(conn, members, n_threats=_THREAT_COUNT):
+    """Calcula la matriz miembros x amenazas. Devuelve dict con `period`,
+    `threats`, `rows` (uno por miembro, con `cells`) y `summary`; o None si no
+    hay datos de Smogon con detalle."""
+    period = stats_mod._detail_period(conn, None, 1)
+    if not period:
+        return None
+    top = stats_mod.top_usage(conn, regulation=period["regulation"], limit=n_threats * 2,
+                              month=period["month"])
+    move_cache, type_cache = {}, {}
+
+    def get_move(name):
+        key = name.strip().lower().replace(" ", "-")
+        if key not in move_cache:
+            move_cache[key] = conn.execute("SELECT * FROM moves WHERE name = ?", (key,)).fetchone()
+        return move_cache[key]
+
+    def get_types(pid):
+        if pid not in type_cache:
+            type_cache[pid] = _pokemon_types(conn, pid)
+        return type_cache[pid]
+
+    def attacks(move_names):
+        found = []
+        for name in move_names:
+            move = get_move(name)
+            if move is not None and move["damage_class"] != "status" and _calc_power(move):
+                found.append(move)
+        return found
+
+    threats = []
+    for entry in top:
+        st = stats_mod.pokemon_stats(conn, entry["pokemon_id"], period["regulation"])
+        row = conn.execute("SELECT * FROM pokemon WHERE id = ?", (entry["pokemon_id"],)).fetchone()
+        if st is None or row is None:
+            continue
+        if st["spreads"]:
+            sp = st["spreads"][0]
+            nature, pe = sp["nature"], sp["sp"]
+        else:
+            nature, pe = "hardy", {k: 0 for k in damage_calc.STAT_COLUMNS}
+        pstats = damage_calc.calc_all_stats(
+            row, {k: v * PE_TO_EV for k, v in pe.items()}, _normalize_spread(None, 31), nature, 50)
+        ability = _normalize_ability(st["abilities"][0]["name"]) if st["abilities"] else ""
+        item = _normalize_item(st["items"][0]["name"]) if st["items"] else ""
+        move_objs = []
+        for m in st["moves"]:
+            for mv in attacks([m["name"]]):
+                move_objs.append(mv)
+            if len(move_objs) == 4:
+                break
+        threats.append({
+            "name": row["name"], "sprite": row["sprite_url"], "usage_pct": entry["usage_pct"],
+            "spread": st["spreads"][0]["name"] if st["spreads"] else "", "ability": ability,
+            "item": item, "moves": move_objs, "move_labels": [m["name"].replace("-", " ").title() for m in move_objs],
+            "mon": {"name": row["name"], "types": get_types(row["id"]), "stats": pstats,
+                    "stages": dict(_ZERO_STAGES), "level": 50, "ability": ability, "item": item},
+            "speed": _tm_speed(pstats, item),
+        })
+        if len(threats) == n_threats:
+            break
+
+    rows = []
+    for member in members:
+        pokemon = member["pokemon"]
+        evs = {k: v * PE_TO_EV for k, v in member["evs"].items()}
+        mstats = damage_calc.calc_all_stats(pokemon, evs, member["ivs"], member["nature"], member["level"])
+        ability = _normalize_ability(member["ability"])
+        item = _normalize_item(member["item"])
+        mon = {"name": pokemon["name"], "types": get_types(pokemon["id"]), "stats": mstats,
+               "stages": dict(_ZERO_STAGES), "level": member["level"], "ability": ability, "item": item}
+        my_moves = attacks(member["moves"])
+        my_speed = _tm_speed(mstats, item)
+        cells = []
+        for threat in threats:
+            out = _tm_best_hit(conn, mon, threat["mon"], my_moves)
+            back = _tm_best_hit(conn, threat["mon"], mon, threat["moves"])
+            ours, theirs = (out["ko_turns"] if out else 99), (back["ko_turns"] if back else 99)
+            faster = my_speed > threat["speed"]
+            tie = my_speed == threat["speed"]
+            if ours < theirs:
+                verdict = "win"
+            elif ours > theirs:
+                verdict = "lose"
+            elif tie:
+                verdict = "even"
+            else:
+                verdict = "win" if faster else "lose"
+            cells.append({
+                "out": out, "back": back, "verdict": verdict,
+                "faster": faster, "tie": tie, "speed_us": my_speed, "speed_them": threat["speed"],
+                # Viento Cola (nuestro lado) y Trick Room, solo como nota
+                "tailwind_faster": my_speed * 2 > threat["speed"],
+                "trick_room_faster": my_speed < threat["speed"],
+            })
+        rows.append({"member": member, "speed": my_speed, "cells": cells, "no_attacks": not my_moves})
+
+    summary = []
+    for i, threat in enumerate(threats):
+        verdicts = [r["cells"][i]["verdict"] for r in rows]
+        wins, losses = verdicts.count("win"), verdicts.count("lose")
+        scary = sum(1 for r in rows if (r["cells"][i]["back"] or {}).get("ko_turns", 99) == 1)
+        status = None
+        if rows and wins == 0:
+            status = "unanswered"
+        elif rows and wins == 1 and losses >= len(rows) - 2:
+            status = "weak"
+        summary.append({"threat": threat, "wins": wins, "losses": losses, "ohko_us": scary, "status": status})
+    return {"period": period, "threats": threats, "rows": rows,
+            "summary": summary, "problems": [s for s in summary if s["status"]]}
+
+
+@app.route("/mis-equipos/<int:team_id>/amenazas")
+@login_required
+def mi_equipo_amenazas(team_id):
+    """Matriz de amenazas: cada miembro del equipo guardado frente a los 20
+    Pokémon más usados de la regulación más reciente con datos de Smogon."""
+    conn = get_db()
+    team = _load_my_team(conn, team_id)
+    if team is None:
+        abort(404)
+    matrix = _build_threat_matrix(conn, team["members"]) if team["members"] else None
+    return render_template("mi_equipo_amenazas.html", team=team, matrix=matrix)
 
 
 @app.route("/mis-equipos/<int:team_id>/editar", methods=["GET", "POST"])

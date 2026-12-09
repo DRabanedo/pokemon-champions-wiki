@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}{{ player_name }} - Players - Pokémon Champions{% endblock %}
+
+{% block content %}
+<a href="{{ url_for('players_list') }}" class="d-inline-block mb-3">&larr; Players ranking</a>
+<h1 class="h3 mb-1">{{ player_name }}</h1>
+<p class="text-muted mb-3">
+  {{ summary.teams }} team{{ 's' if summary.teams != 1 }}
+  {% if summary.best %} &middot; best placement {{ summary.best }}{% endif %}
+  &middot; {{ summary.top4 }} top 4 &middot; {{ summary.top8 }} top 8
+  {% for r in summary.regs %}<span class="badge bg-danger ms-1">{{ r }}</span>{% endfor %}
+</p>
+
+{% if top_pokemon %}
+<h2 class="h5 mb-2">Most used Pokémon</h2>
+<div class="d-flex flex-wrap gap-3 mb-4">
+  {% for m in top_pokemon %}
+  <a href="{{ url_for('pokemon_detail', name=m.name) }}" class="text-center text-decoration-none" style="width:72px;">
+    {% if m.sprite_url %}<img src="{{ m.sprite_url }}" alt="{{ m.name }}" width="48" height="48" style="image-rendering:pixelated;">{% endif %}
+    <div class="text-capitalize" style="font-size:.65rem;line-height:1.2;">{{ m.name|replace("-", " ") }}</div>
+    <div class="text-muted" style="font-size:.65rem;">{{ m.n }} team{{ 's' if m.n != 1 }}</div>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+
+<h2 class="h5 mb-2">Teams</h2>
+<div class="row">
+  {% for team in teams %}
+  <div class="col-md-6 col-lg-4 mb-3">
+    <div class="card h-100">
+      <div class="card-header">
+        <div class="fw-semibold small mb-1">{{ team.tournament or team.title }}</div>
+        <div class="d-flex gap-1 flex-wrap">
+          {% if team.regulation %}<span class="badge bg-danger">{{ team.regulation }}</span>{% endif %}
+          {% if team.placement %}<span class="badge bg-warning text-dark">{{ team.placement }}</span>{% endif %}
+        </div>
+      </div>
+      <div class="card-body">
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;" class="mb-3">
+          {% for m in team.members %}
+          <a href="{{ url_for('pokemon_detail', name=m.name) }}" class="text-center text-decoration-none" title="{{ m.name|replace('-',' ')|capitalize }}">
+            {% if m.sprite_url %}<img src="{{ m.sprite_url }}" alt="{{ m.name }}" width="48" height="48" style="image-rendering:pixelated;">{% endif %}
+            <div class="text-capitalize" style="font-size:.6rem;line-height:1.2;">{{ m.name|replace("-", " ") }}</div>
+          </a>
+          {% endfor %}
+        </div>
+        <a href="{{ url_for('team_detail', team_id=team.id) }}" class="btn btn-sm btn-outline-secondary">View full team</a>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

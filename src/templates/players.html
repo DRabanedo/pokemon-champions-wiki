@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block title %}Players - Pokémon Champions{% endblock %}
+
+{% block content %}
+<a href="{{ url_for('teams_list') }}" class="d-inline-block mb-3">&larr; Back to teams</a>
+<h1 class="h3 mb-1">Players</h1>
+<p class="text-muted small mb-3">
+  Ranked by best placement, then number of top 8 / top 4 finishes. Players are read from the tournament
+  team titles; swiss records (e.g. 3-3-0) and unplaced teams don't count as a placement.
+</p>
+
+<form method="get" class="d-flex gap-2 mb-3" style="max-width:420px;">
+  <input type="text" name="q" class="form-control form-control-sm" placeholder="Search player..." value="{{ q }}">
+  <button type="submit" class="btn btn-danger btn-sm">Search</button>
+  {% if q %}<a href="{{ url_for('players_list') }}" class="btn btn-outline-secondary btn-sm">Clear</a>{% endif %}
+</form>
+<p class="text-muted small">{{ total }} player{{ 's' if total != 1 }}</p>
+
+<div class="table-responsive mb-3">
+  <table class="table table-sm align-middle">
+    <thead>
+      <tr><th>#</th><th>Player</th><th>Best</th><th>Wins</th><th>Top 4</th><th>Top 8</th><th>Teams</th><th>Regulations</th></tr>
+    </thead>
+    <tbody>
+      {% for p in players %}
+      <tr>
+        <td class="text-muted">{{ offset + loop.index }}</td>
+        <td><a href="{{ url_for('player', name=p.name) }}">{{ p.name }}</a></td>
+        <td>{{ p.best if p.best else '-' }}</td>
+        <td>{{ p.wins }}</td>
+        <td>{{ p.top4 }}</td>
+        <td>{{ p.top8 }}</td>
+        <td>{{ p.teams }}</td>
+        <td>{% for r in p.regs %}<span class="badge bg-danger me-1">{{ r }}</span>{% endfor %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if not players %}<p class="text-muted">No players found.</p>{% endif %}
+
+{% if total_pages > 1 %}
+{% set args = request.args.to_dict(flat=false) %}
+<nav class="d-flex justify-content-center align-items-center gap-3 mt-2 mb-5">
+  {% if page > 1 %}
+    <a href="{{ url_for('players_list', **dict(args, page=page - 1)) }}" class="btn btn-sm btn-outline-secondary">&laquo; Prev</a>
+  {% else %}
+    <span class="btn btn-sm btn-outline-secondary disabled">&laquo; Prev</span>
+  {% endif %}
+  <span class="text-muted small">Page {{ page }} of {{ total_pages }}</span>
+  {% if page < total_pages %}
+    <a href="{{ url_for('players_list', **dict(args, page=page + 1)) }}" class="btn btn-sm btn-outline-secondary">Next &raquo;</a>
+  {% else %}
+    <span class="btn btn-sm btn-outline-secondary disabled">Next &raquo;</span>
+  {% endif %}
+</nav>
+{% endif %}
+{% endblock %}

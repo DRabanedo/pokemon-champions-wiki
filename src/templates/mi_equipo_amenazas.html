@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+
+{% block title %}Threat matrix - {{ team.name }} - Pokémon Champions{% endblock %}
+
+{% block content %}
+<a href="{{ url_for('mi_equipo_detail', team_id=team.id) }}" class="d-inline-block mb-3">&larr; Back to {{ team.name }}</a>
+<h1 class="h3 mb-1">Threat matrix</h1>
+<p class="text-muted small mb-3">
+  {{ team.name }} against the {{ matrix.threats|length if matrix else 20 }} most used Pokémon
+  {% if matrix %}in Regulation {{ matrix.period.regulation }} ({{ matrix.period.month }}, Smogon ladder 1760+){% endif %}.
+</p>
+
+{% if not team.members %}
+<p class="text-muted">This team has no Pokémon. <a href="{{ url_for('mi_equipo_editar', team_id=team.id) }}">Edit it</a> to add some.</p>
+{% elif not matrix %}
+<p class="text-muted">No Smogon usage data with details is available yet.</p>
+{% else %}
+
+<div class="card card-body mb-3">
+  <h2 class="h6 mb-2">Threats your team handles poorly</h2>
+  {% if matrix.problems %}
+  <ul class="mb-0 small">
+    {% for s in matrix.problems %}
+    <li>
+      <img src="{{ s.threat.sprite }}" alt="" width="24" height="24" style="image-rendering:pixelated;">
+      <strong class="text-capitalize">{{ s.threat.name|replace('-', ' ') }}</strong>
+      ({{ '%.1f'|format(s.threat.usage_pct) }}% usage):
+      {% if s.status == 'unanswered' %}
+        <span class="badge bg-danger">no good answer</span> none of your Pokémon wins the exchange
+      {% else %}
+        <span class="badge bg-warning text-dark">weak answer</span> only one Pokémon wins the exchange
+      {% endif %}
+      {% if s.ohko_us %}&middot; it can OHKO {{ s.ohko_us }} of your Pokémon{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="small text-success mb-0">Every threat has at least two Pokémon on your team that win the exchange.</p>
+  {% endif %}
+</div>
+
+<div class="small mb-2 d-flex flex-wrap gap-3 align-items-center">
+  <span><span class="badge bg-success">&nbsp;</span> you win the exchange</span>
+  <span><span class="badge bg-warning">&nbsp;</span> even (speed tie)</span>
+  <span><span class="badge bg-danger">&nbsp;</span> you lose it</span>
+  <span class="text-muted">Each cell: <strong>&rarr;</strong> best hit you deal, <strong>&larr;</strong> best hit you take, then speed.</span>
+</div>
+
+<div class="table-responsive mb-4" style="max-height:80vh;">
+  <table class="table table-sm table-bordered align-middle text-center mb-0" style="font-size:.72rem;min-width:900px;">
+    <thead style="position:sticky;top:0;z-index:2;background:var(--bs-body-bg,#fff);">
+      <tr>
+        <th style="position:sticky;left:0;z-index:3;background:var(--bs-body-bg,#fff);min-width:110px;">Your team</th>
+        {% for t in matrix.threats %}
+        <th style="min-width:118px;"
+            title="{{ t.name }} &middot; {{ t.spread }} &middot; {{ t.item|replace('-', ' ') }} &middot; {{ t.ability|replace('-', ' ') }} &middot; {{ t.move_labels|join(', ') }} &middot; Speed {{ t.speed }}">
+          <a href="{{ url_for('pokemon_detail', name=t.name) }}" class="text-decoration-none">
+            <img src="{{ t.sprite }}" alt="" width="40" height="40" style="image-rendering:pixelated;"><br>
+            <span class="text-capitalize">{{ t.name|replace('-', ' ') }}</span>
+          </a>
+          <div class="text-muted fw-normal">{{ '%.1f'|format(t.usage_pct) }}% &middot; Spe {{ t.speed }}</div>
+        </th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in matrix.rows %}
+      <tr>
+        <th class="text-start" style="position:sticky;left:0;background:var(--bs-body-bg,#fff);">
+          {% if row.member.pokemon.sprite_url %}<img src="{{ row.member.pokemon.sprite_url }}" alt="" width="32" height="32" style="image-rendering:pixelated;">{% endif %}
+          <span class="text-capitalize">{{ row.member.pokemon.name|replace('-', ' ') }}</span>
+          <div class="text-muted fw-normal">Spe {{ row.speed }}</div>
+          {% if row.no_attacks %}<div class="text-danger fw-normal">no attacking moves</div>{% endif %}
+        </th>
+        {% for c in row.cells %}
+        <td class="{{ {'win': 'table-success', 'lose': 'table-danger', 'even': 'table-warning'}[c.verdict] }}" style="line-height:1.25;">
+          {% if c.out %}
+          <div title="{{ c.out.move }}{{ ' (spread, x0.75)' if c.out.spread }}">&rarr; <strong>{{ c.out.pct_max }}%</strong> {{ c.out.ko_label }}</div>
+          {% else %}<div class="text-muted">&rarr; no damage</div>{% endif %}
+          {% if c.back %}
+          <div title="{{ c.back.move }}{{ ' (spread, x0.75)' if c.back.spread }}">&larr; <strong>{{ c.back.pct_max }}%</strong> {{ c.back.ko_label }}</div>
+          {% else %}<div class="text-muted">&larr; no damage</div>{% endif %}
+          <div class="text-muted" title="Your speed {{ c.speed_us }} vs {{ c.speed_them }}">
+            {{ '=' if c.tie else ('faster' if c.faster else 'slower') }}
+            <span title="With Tailwind on your side">TW {{ '&#9650;'|safe if c.tailwind_faster else '&#9660;'|safe }}</span>
+            <span title="Under Trick Room">TR {{ '&#9650;'|safe if c.trick_room_faster else '&#9660;'|safe }}</span>
+          </div>
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card card-body small text-muted mb-5">
+  <h2 class="h6">How it is computed (simplifications)</h2>
+  <ul class="mb-0">
+    <li>Threats: the {{ matrix.threats|length }} most used Pokémon of the latest regulation with detailed Smogon data, each with its most common spread, item, ability and four most used attacking moves.</li>
+    <li>Damage uses the same pipeline as the calculator at level 50 with full HP, no weather, terrain, screens, Intimidate or stat boosts. Cells show the move with the highest maximum damage as % of the target's max HP and its KO label (a percentage means only some damage rolls KO).</li>
+    <li>Doubles: moves that hit several targets are reduced to 0.75x (assuming both opponents are hit). Multi-hit and variable-power moves count as a single hit or are skipped.</li>
+    <li>The verdict compares how many hits each side needs: fewer hits wins; on equal hits the faster side wins (priority moves and Fake Out are ignored). "More likely than not" KO chances of 50% or less count as one hit more.</li>
+    <li>Speed: TW shows whether you would outspeed the threat with Tailwind on your side (x2); TR whether you would move first under Trick Room. Choice Scarf is included.</li>
+  </ul>
+</div>
+{% endif %}
+{% endblock %}
