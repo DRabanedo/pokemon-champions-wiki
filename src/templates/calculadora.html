@@ -1007,18 +1007,36 @@
   }
 
   /* ── render ── */
-  function renderStats(el, info) {
+  // Multiplicador de un cambio de estadística (-6..+6), como en el juego.
+  function stageMult(n) { return n >= 0 ? (2 + n) / 2 : 2 / (2 - n); }
+
+  // Estadísticas finales: la del servidor (PE, naturaleza, IVs) con el cambio
+  // de estadística del lado aplicado y, después, el boost de clima. Verde si
+  // queda por encima de la base, rojo si por debajo; el título da el detalle.
+  function renderStats(el, info, side) {
     if (!info) { el.innerHTML = ""; return; }
     var boost = info.weather_boost || {};
     el.innerHTML = STAT_KEYS.map(function(k){
       var base = info.stats[k];
+      var stEl = side && k !== "hp" ? document.getElementById(side + "-stage-" + k) : null;
+      var stage = stEl ? Math.max(-6, Math.min(6, parseInt(stEl.value, 10) || 0)) : 0;
+      var eff = stage ? Math.floor(base * stageMult(stage)) : base;
       var mult = boost[k] || 1;
-      var eff  = mult > 1 ? Math.floor(base * mult) : base;
-      var boosted = mult > 1;
-      return '<div><div class="small text-muted">' + STAT_LABELS[k] + '</div>'
-           + '<div class="' + (boosted ? 'fw-bold text-success' : 'fw-bold') + '">'
-           + eff + (boosted ? '<span class="small"> ↑</span>' : '') + '</div></div>';
+      if (mult !== 1) eff = Math.floor(eff * mult);
+      var cls = eff > base ? "text-success" : (eff < base ? "text-danger" : "");
+      var arrow = eff > base ? "↑" : (eff < base ? "↓" : "");
+      var title = eff !== base ? ' title="' + base + (stage ? " · " + (stage > 0 ? "+" : "") + stage : "")
+                                + (mult !== 1 ? " · ×" + mult : "") + '"' : "";
+      return '<div' + title + '><div class="small text-muted">' + STAT_LABELS[k] + '</div>'
+           + '<div class="fw-bold ' + cls + '">' + eff
+           + (arrow ? '<span class="small"> ' + arrow + '</span>' : '') + '</div></div>';
     }).join("");
+  }
+
+  function rerenderStats() {
+    if (!lastCalcData) return;
+    renderStats(document.getElementById("atk-stats"), lastCalcData.atk, "atk");
+    renderStats(document.getElementById("def-stats"), lastCalcData.def, "def");
   }
 
   function renderSprite(spriteEl, url) {
@@ -1149,8 +1167,8 @@
     renderSprite(document.getElementById("def-sprite"), data.def && data.def.sprite);
     renderTypes(document.getElementById("atk-types"), data.atk && data.atk.types);
     renderTypes(document.getElementById("def-types"), data.def && data.def.types);
-    renderStats(document.getElementById("atk-stats"), data.atk);
-    renderStats(document.getElementById("def-stats"), data.def);
+    renderStats(document.getElementById("atk-stats"), data.atk, "atk");
+    renderStats(document.getElementById("def-stats"), data.def, "def");
     renderResults(
       document.getElementById("atk-results"),
       document.getElementById("atk-res-title"),
@@ -1245,6 +1263,7 @@
       var b = ev.target.closest(".stage-btn"); if (!b) return;
       hidden.value = b.dataset.stage;
       paint();
+      rerenderStats();  // al instante; el daño llega con el recálculo
       hidden.dispatchEvent(new Event("change", {bubbles: true}));
     });
     hidden.addEventListener("change", paint);
