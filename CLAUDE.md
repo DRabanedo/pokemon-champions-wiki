@@ -20,6 +20,10 @@ cambiado desde el último despliegue (contenido del último commit), sube
 no está en git a propósito (~13 MB generados). El token de la API va en
 `.pa_api_token` o `PA_API_TOKEN`, nunca en el repo.
 
+**Antes de desplegar, correr `pytest`.** Si cambias a propósito la calculadora,
+refresca las expectativas con `python tests/oracle/regen_expected.py` (ver
+README § Tests); `scripts/scheduled_update.py` es la actualización semanal.
+
 ## Cómo actualizar los datos
 
 **Un solo comando:** `python scripts/update_all.py` (o con

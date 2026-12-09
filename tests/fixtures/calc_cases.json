@@ -1,0 +1,1124 @@
+[
+ {
+  "name": "baseline EQ garchomp>incineroar singles",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Earthquake",
+  "move_app": "earthquake",
+  "singles": 1,
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   156,
+   186
+  ]
+ },
+ {
+  "name": "Transistor Thunderbolt",
+  "atk": {
+   "app": "regieleki",
+   "name": "Regieleki",
+   "ability_app": "transistor",
+   "ability": "Transistor"
+  },
+  "move": "Thunderbolt",
+  "move_app": "thunderbolt",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   73,
+   87
+  ]
+ },
+ {
+  "name": "no-Transistor Thunderbolt",
+  "atk": {
+   "app": "regieleki",
+   "name": "Regieleki"
+  },
+  "move": "Thunderbolt",
+  "move_app": "thunderbolt",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   57,
+   67
+  ]
+ },
+ {
+  "name": "Thick Fat vs Flamethrower",
+  "atk": {
+   "app": "heatran",
+   "name": "Heatran"
+  },
+  "move": "Flamethrower",
+  "move_app": "flamethrower",
+  "def": {
+   "app": "snorlax",
+   "name": "Snorlax",
+   "ability_app": "thick-fat",
+   "ability": "Thick Fat"
+  },
+  "expected": [
+   30,
+   36
+  ]
+ },
+ {
+  "name": "Thick Fat vs Ice Beam",
+  "atk": {
+   "app": "primarina",
+   "name": "Primarina"
+  },
+  "move": "Ice Beam",
+  "move_app": "ice-beam",
+  "def": {
+   "app": "snorlax",
+   "name": "Snorlax",
+   "ability_app": "thick-fat",
+   "ability": "Thick Fat"
+  },
+  "expected": [
+   20,
+   24
+  ]
+ },
+ {
+  "name": "Thick Fat vs Water (no effect)",
+  "atk": {
+   "app": "primarina",
+   "name": "Primarina"
+  },
+  "move": "Surf",
+  "move_app": "surf",
+  "spread": 1,
+  "def": {
+   "app": "snorlax",
+   "name": "Snorlax",
+   "ability_app": "thick-fat",
+   "ability": "Thick Fat"
+  },
+  "expected": [
+   42,
+   51
+  ]
+ },
+ {
+  "name": "Heatproof vs Flamethrower",
+  "atk": {
+   "app": "heatran",
+   "name": "Heatran"
+  },
+  "move": "Flamethrower",
+  "move_app": "flamethrower",
+  "def": {
+   "app": "garchomp",
+   "name": "Garchomp",
+   "ability_app": "heatproof",
+   "ability": "Heatproof"
+  },
+  "expected": [
+   18,
+   22
+  ]
+ },
+ {
+  "name": "Heatproof vs Flare Blitz",
+  "atk": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "move": "Flare Blitz",
+  "move_app": "flare-blitz",
+  "def": {
+   "app": "garchomp",
+   "name": "Garchomp",
+   "ability_app": "heatproof",
+   "ability": "Heatproof"
+  },
+  "expected": [
+   20,
+   24
+  ]
+ },
+ {
+  "name": "Water Bubble atk Waterfall",
+  "atk": {
+   "app": "azumarill",
+   "name": "Azumarill",
+   "ability_app": "water-bubble",
+   "ability": "Water Bubble"
+  },
+  "move": "Waterfall",
+  "move_app": "waterfall",
+  "def": {
+   "app": "heatran",
+   "name": "Heatran"
+  },
+  "expected": [
+   102,
+   122
+  ]
+ },
+ {
+  "name": "Water Bubble atk Surf",
+  "atk": {
+   "app": "primarina",
+   "name": "Primarina",
+   "ability_app": "water-bubble",
+   "ability": "Water Bubble"
+  },
+  "move": "Surf",
+  "move_app": "surf",
+  "spread": 1,
+  "def": {
+   "app": "heatran",
+   "name": "Heatran"
+  },
+  "expected": [
+   176,
+   210
+  ]
+ },
+ {
+  "name": "Water Bubble def vs Flamethrower",
+  "atk": {
+   "app": "heatran",
+   "name": "Heatran"
+  },
+  "move": "Flamethrower",
+  "move_app": "flamethrower",
+  "def": {
+   "app": "garchomp",
+   "name": "Garchomp",
+   "ability_app": "water-bubble",
+   "ability": "Water Bubble"
+  },
+  "expected": [
+   18,
+   22
+  ]
+ },
+ {
+  "name": "Fluffy contact DragonClaw",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "snorlax",
+   "name": "Snorlax",
+   "ability_app": "fluffy",
+   "ability": "Fluffy"
+  },
+  "expected": [
+   40,
+   48
+  ]
+ },
+ {
+  "name": "Fluffy noncontact Surf",
+  "atk": {
+   "app": "primarina",
+   "name": "Primarina"
+  },
+  "move": "Surf",
+  "move_app": "surf",
+  "spread": 1,
+  "def": {
+   "app": "snorlax",
+   "name": "Snorlax",
+   "ability_app": "fluffy",
+   "ability": "Fluffy"
+  },
+  "expected": [
+   42,
+   51
+  ]
+ },
+ {
+  "name": "Fluffy Flamethrower",
+  "atk": {
+   "app": "heatran",
+   "name": "Heatran"
+  },
+  "move": "Flamethrower",
+  "move_app": "flamethrower",
+  "def": {
+   "app": "snorlax",
+   "name": "Snorlax",
+   "ability_app": "fluffy",
+   "ability": "Fluffy"
+  },
+  "expected": [
+   116,
+   140
+  ]
+ },
+ {
+  "name": "Fluffy FlareBlitz contact+fire",
+  "atk": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "move": "Flare Blitz",
+  "move_app": "flare-blitz",
+  "def": {
+   "app": "snorlax",
+   "name": "Snorlax",
+   "ability_app": "fluffy",
+   "ability": "Fluffy"
+  },
+  "expected": [
+   108,
+   127
+  ]
+ },
+ {
+  "name": "Dry Skin vs Flamethrower",
+  "atk": {
+   "app": "heatran",
+   "name": "Heatran"
+  },
+  "move": "Flamethrower",
+  "move_app": "flamethrower",
+  "def": {
+   "app": "vaporeon",
+   "name": "Vaporeon",
+   "ability_app": "dry-skin",
+   "ability": "Dry Skin"
+  },
+  "expected": [
+   42,
+   49
+  ]
+ },
+ {
+  "name": "Dry Skin vs Water",
+  "atk": {
+   "app": "primarina",
+   "name": "Primarina"
+  },
+  "move": "Surf",
+  "move_app": "surf",
+  "spread": 1,
+  "def": {
+   "app": "vaporeon",
+   "name": "Vaporeon",
+   "ability_app": "dry-skin",
+   "ability": "Dry Skin"
+  },
+  "expected": [
+   0,
+   0
+  ]
+ },
+ {
+  "name": "Huge Power Play Rough",
+  "atk": {
+   "app": "azumarill",
+   "name": "Azumarill",
+   "ability_app": "huge-power",
+   "ability": "Huge Power"
+  },
+  "move": "Play Rough",
+  "move_app": "play-rough",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   66,
+   78
+  ]
+ },
+ {
+  "name": "Huge Power special (no effect)",
+  "atk": {
+   "app": "azumarill",
+   "name": "Azumarill",
+   "ability_app": "huge-power",
+   "ability": "Huge Power"
+  },
+  "move": "Moonblast",
+  "move_app": "moonblast",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   40,
+   48
+  ]
+ },
+ {
+  "name": "Sheer Force+LO Flamethrower",
+  "atk": {
+   "app": "heatran",
+   "name": "Heatran",
+   "ability_app": "sheer-force",
+   "ability": "Sheer Force",
+   "item_app": "life-orb",
+   "item": "Life Orb"
+  },
+  "move": "Flamethrower",
+  "move_app": "flamethrower",
+  "def": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "expected": [
+   61,
+   73
+  ]
+ },
+ {
+  "name": "Sheer Force Rock Slide(spread)",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp",
+   "ability_app": "sheer-force",
+   "ability": "Sheer Force"
+  },
+  "move": "Rock Slide",
+  "move_app": "rock-slide",
+  "spread": 1,
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   76,
+   90
+  ]
+ },
+ {
+  "name": "Sheer Force no-secondary EQ",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp",
+   "ability_app": "sheer-force",
+   "ability": "Sheer Force"
+  },
+  "move": "Earthquake",
+  "move_app": "earthquake",
+  "spread": 1,
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   116,
+   138
+  ]
+ },
+ {
+  "name": "Sheer Force Iron Head",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp",
+   "ability_app": "sheer-force",
+   "ability": "Sheer Force"
+  },
+  "move": "Iron Head",
+  "move_app": "iron-head",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   27,
+   32
+  ]
+ },
+ {
+  "name": "Tough Claws Mega X DragonClaw",
+  "atk": {
+   "app": "charizard-mega-x",
+   "name": "Charizard-Mega-X",
+   "ability_app": "tough-claws",
+   "ability": "Tough Claws"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   81,
+   96
+  ]
+ },
+ {
+  "name": "Tough Claws Mega X Flamethrower(nc)",
+  "atk": {
+   "app": "charizard-mega-x",
+   "name": "Charizard-Mega-X",
+   "ability_app": "tough-claws",
+   "ability": "Tough Claws"
+  },
+  "move": "Flamethrower",
+  "move_app": "flamethrower",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   35,
+   42
+  ]
+ },
+ {
+  "name": "Tough Claws Flare Blitz",
+  "atk": {
+   "app": "charizard-mega-x",
+   "name": "Charizard-Mega-X",
+   "ability_app": "tough-claws",
+   "ability": "Tough Claws"
+  },
+  "move": "Flare Blitz",
+  "move_app": "flare-blitz",
+  "def": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "expected": [
+   57,
+   68
+  ]
+ },
+ {
+  "name": "Pixilate Hyper Voice spread",
+  "atk": {
+   "app": "sylveon",
+   "name": "Sylveon",
+   "ability_app": "pixilate",
+   "ability": "Pixilate"
+  },
+  "move": "Hyper Voice",
+  "move_app": "hyper-voice",
+  "spread": 1,
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   54,
+   64
+  ]
+ },
+ {
+  "name": "Pixilate single Hyper Voice",
+  "atk": {
+   "app": "sylveon",
+   "name": "Sylveon",
+   "ability_app": "pixilate",
+   "ability": "Pixilate"
+  },
+  "move": "Hyper Voice",
+  "move_app": "hyper-voice",
+  "spread": 1,
+  "def": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "expected": [
+   114,
+   134
+  ]
+ },
+ {
+  "name": "Aerilate Mega Salamence DoubleEdge",
+  "atk": {
+   "app": "salamence-mega",
+   "name": "Salamence-Mega",
+   "ability_app": "aerilate",
+   "ability": "Aerilate"
+  },
+  "move": "Double Edge",
+  "move_app": "double-edge",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   123,
+   145
+  ]
+ },
+ {
+  "name": "Aerilate Pinsir-Mega Return",
+  "atk": {
+   "app": "pinsir-mega",
+   "name": "Pinsir-Mega",
+   "ability_app": "aerilate",
+   "ability": "Aerilate"
+  },
+  "move": "Return",
+  "move_app": "return",
+  "def": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "expected": [
+   105,
+   124
+  ]
+ },
+ {
+  "name": "Refrigerate Glalie-Mega Double-Edge",
+  "atk": {
+   "app": "glalie-mega",
+   "name": "Glalie-Mega",
+   "ability_app": "refrigerate",
+   "ability": "Refrigerate"
+  },
+  "move": "Double Edge",
+  "move_app": "double-edge",
+  "def": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "expected": [
+   400,
+   472
+  ]
+ },
+ {
+  "name": "Galvanize-ish Pixilate on non-normal",
+  "atk": {
+   "app": "sylveon",
+   "name": "Sylveon",
+   "ability_app": "pixilate",
+   "ability": "Pixilate"
+  },
+  "move": "Moonblast",
+  "move_app": "moonblast",
+  "def": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "expected": [
+   134,
+   158
+  ]
+ },
+ {
+  "name": "Charizard-Mega-Y sun Flamethrower",
+  "atk": {
+   "app": "charizard-mega-y",
+   "name": "Charizard-Mega-Y",
+   "ability_app": "drought",
+   "ability": "Drought"
+  },
+  "move": "Flamethrower",
+  "move_app": "flamethrower",
+  "weather": "Sun",
+  "def": {
+   "app": "rillaboom",
+   "name": "Rillaboom"
+  },
+  "expected": [
+   306,
+   360
+  ]
+ },
+ {
+  "name": "Charizard-Mega-Y sun SolarBeam",
+  "atk": {
+   "app": "charizard-mega-y",
+   "name": "Charizard-Mega-Y",
+   "ability_app": "drought",
+   "ability": "Drought"
+  },
+  "move": "Solar Beam",
+  "move_app": "solar-beam",
+  "weather": "Sun",
+  "def": {
+   "app": "blastoise",
+   "name": "Blastoise"
+  },
+  "expected": [
+   130,
+   154
+  ]
+ },
+ {
+  "name": "Charizard-Mega-Y no weather Heat Wave",
+  "atk": {
+   "app": "charizard-mega-y",
+   "name": "Charizard-Mega-Y",
+   "ability_app": "drought",
+   "ability": "Drought"
+  },
+  "move": "Heat Wave",
+  "move_app": "heat-wave",
+  "spread": 1,
+  "def": {
+   "app": "rillaboom",
+   "name": "Rillaboom"
+  },
+  "expected": [
+   162,
+   192
+  ]
+ },
+ {
+  "name": "Charizard-Mega-Y def vs Rock Slide",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Rock Slide",
+  "move_app": "rock-slide",
+  "spread": 1,
+  "def": {
+   "app": "charizard-mega-y",
+   "name": "Charizard-Mega-Y",
+   "ability_app": "drought",
+   "ability": "Drought"
+  },
+  "expected": [
+   132,
+   156
+  ]
+ },
+ {
+  "name": "Charizard-Mega-X def vs Dragon Claw",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "def": {
+   "app": "charizard-mega-x",
+   "name": "Charizard-Mega-X",
+   "ability_app": "tough-claws",
+   "ability": "Tough Claws"
+  },
+  "expected": [
+   104,
+   126
+  ]
+ },
+ {
+  "name": "Dragonite-Mega Multiscale def",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Earthquake",
+  "move_app": "earthquake",
+  "spread": 1,
+  "def": {
+   "app": "dragonite-mega",
+   "name": "Dragonite-Mega",
+   "ability_app": "multiscale",
+   "ability": "Multiscale"
+  },
+  "expected": [
+   0,
+   0
+  ]
+ },
+ {
+  "name": "Dragonite-Mega atk Extreme Speed",
+  "atk": {
+   "app": "dragonite-mega",
+   "name": "Dragonite-Mega",
+   "ability_app": "multiscale",
+   "ability": "Multiscale"
+  },
+  "move": "Extreme Speed",
+  "move_app": "extreme-speed",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   40,
+   48
+  ]
+ },
+ {
+  "name": "Gyarados-Mega Waterfall",
+  "atk": {
+   "app": "gyarados-mega",
+   "name": "Gyarados-Mega",
+   "ability_app": "mold-breaker",
+   "ability": "Mold Breaker"
+  },
+  "move": "Waterfall",
+  "move_app": "waterfall",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   146,
+   174
+  ]
+ },
+ {
+  "name": "Kangaskhan-Mega PB Return",
+  "atk": {
+   "app": "kangaskhan-mega",
+   "name": "Kangaskhan-Mega",
+   "ability_app": "parental-bond",
+   "ability": "Parental Bond"
+  },
+  "move": "Return",
+  "move_app": "return",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   94,
+   113
+  ]
+ },
+ {
+  "name": "Eviolite Garchomp (final evo)",
+  "atk": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "move": "Flare Blitz",
+  "move_app": "flare-blitz",
+  "def": {
+   "app": "garchomp",
+   "name": "Garchomp",
+   "item_app": "eviolite",
+   "item": "Eviolite"
+  },
+  "expected": [
+   39,
+   47
+  ]
+ },
+ {
+  "name": "Eviolite Pikachu (NFE)",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Earthquake",
+  "move_app": "earthquake",
+  "spread": 1,
+  "def": {
+   "app": "pikachu",
+   "name": "Pikachu",
+   "item_app": "eviolite",
+   "item": "Eviolite"
+  },
+  "expected": [
+   140,
+   168
+  ]
+ },
+ {
+  "name": "Eviolite Pikachu special",
+  "atk": {
+   "app": "primarina",
+   "name": "Primarina"
+  },
+  "move": "Moonblast",
+  "move_app": "moonblast",
+  "def": {
+   "app": "pikachu",
+   "name": "Pikachu",
+   "item_app": "eviolite",
+   "item": "Eviolite"
+  },
+  "expected": [
+   76,
+   90
+  ]
+ },
+ {
+  "name": "Eviolite Clefable(NFE? no)",
+  "atk": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "move": "Flare Blitz",
+  "move_app": "flare-blitz",
+  "def": {
+   "app": "clefable",
+   "name": "Clefable",
+   "item_app": "eviolite",
+   "item": "Eviolite"
+  },
+  "expected": [
+   99,
+   117
+  ]
+ },
+ {
+  "name": "Eviolite Dragonite-Mega",
+  "atk": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "move": "Flare Blitz",
+  "move_app": "flare-blitz",
+  "def": {
+   "app": "dragonite-mega",
+   "name": "Dragonite-Mega",
+   "ability_app": "multiscale",
+   "ability": "Multiscale",
+   "item_app": "eviolite",
+   "item": "Eviolite"
+  },
+  "expected": [
+   16,
+   20
+  ]
+ },
+ {
+  "name": "Weakness Policy irrelevant",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Earthquake",
+  "move_app": "earthquake",
+  "spread": 1,
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar",
+   "item_app": "weakness-policy",
+   "item": "Weakness Policy"
+  },
+  "expected": [
+   116,
+   138
+  ]
+ },
+ {
+  "name": "Reflect doubles",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "reflect": 1,
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   42,
+   50
+  ]
+ },
+ {
+  "name": "crit vs +2 def",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "crit": 1,
+  "singles": 1,
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar",
+   "boosts": {
+    "def": 2
+   }
+  },
+  "expected": [
+   94,
+   112
+  ]
+ },
+ {
+  "name": "spread EQ doubles",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Earthquake",
+  "move_app": "earthquake",
+  "spread": 1,
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   116,
+   138
+  ]
+ },
+ {
+  "name": "Misty vs Dragonite",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "terrain": "Misty",
+  "def": {
+   "app": "dragonite",
+   "name": "Dragonite"
+  },
+  "expected": [
+   116,
+   140
+  ]
+ },
+ {
+  "name": "Misty vs Incineroar",
+  "atk": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "move": "Dragon Claw",
+  "move_app": "dragon-claw",
+  "terrain": "Misty",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   33,
+   39
+  ]
+ },
+ {
+  "name": "Sharpness Gallade Sacred Sword",
+  "atk": {
+   "app": "gallade",
+   "name": "Gallade",
+   "ability": "Sharpness",
+   "ability_app": "sharpness"
+  },
+  "move": "Sacred Sword",
+  "move_app": "sacred-sword",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   204,
+   240
+  ]
+ },
+ {
+  "name": "Sharpness Kleavor Psycho Cut",
+  "atk": {
+   "app": "kleavor",
+   "name": "Kleavor",
+   "ability": "Sharpness",
+   "ability_app": "sharpness"
+  },
+  "move": "Psycho Cut",
+  "move_app": "psycho-cut",
+  "def": {
+   "app": "garchomp",
+   "name": "Garchomp"
+  },
+  "expected": [
+   54,
+   64
+  ]
+ },
+ {
+  "name": "Sharpness no-slicing Close Combat",
+  "atk": {
+   "app": "gallade",
+   "name": "Gallade",
+   "ability": "Sharpness",
+   "ability_app": "sharpness"
+  },
+  "move": "Close Combat",
+  "move_app": "close-combat",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "expected": [
+   180,
+   212
+  ]
+ },
+ {
+  "name": "Punk Rock atk Overdrive",
+  "atk": {
+   "app": "toxtricity-amped",
+   "name": "Toxtricity",
+   "ability": "Punk Rock",
+   "ability_app": "punk-rock"
+  },
+  "move": "Overdrive",
+  "move_app": "overdrive",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "spread": 1,
+  "expected": [
+   54,
+   64
+  ]
+ },
+ {
+  "name": "Punk Rock atk Boomburst spread",
+  "atk": {
+   "app": "toxtricity-amped",
+   "name": "Toxtricity",
+   "ability": "Punk Rock",
+   "ability_app": "punk-rock"
+  },
+  "move": "Boomburst",
+  "move_app": "boomburst",
+  "def": {
+   "app": "incineroar",
+   "name": "Incineroar"
+  },
+  "spread": 1,
+  "expected": [
+   62,
+   74
+  ]
+ },
+ {
+  "name": "Punk Rock def vs Hyper Voice",
+  "atk": {
+   "app": "sylveon",
+   "name": "Sylveon",
+   "ability": "Pixilate",
+   "ability_app": "pixilate"
+  },
+  "move": "Hyper Voice",
+  "move_app": "hyper-voice",
+  "def": {
+   "app": "toxtricity-amped",
+   "name": "Toxtricity",
+   "ability": "Punk Rock",
+   "ability_app": "punk-rock"
+  },
+  "spread": 1,
+  "expected": [
+   16,
+   19
+  ]
+ }
+]
