@@ -299,6 +299,8 @@
 "Mythical": "Singular",
 "Name": "Nombre",
 "Nature": "Naturaleza",
+"Nature: lower %(label)s": "Naturaleza: baja %(label)s",
+"Nature: raise %(label)s": "Naturaleza: sube %(label)s",
 "Neutral matchup.": "Emparejamiento neutro.",
 "New Mega Evolutions": "Nuevas megaevoluciones",
 "New Team": "Nuevo equipo",

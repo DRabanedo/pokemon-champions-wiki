@@ -13,7 +13,17 @@
     <div class="col-6">
       <div class="stat-cell">
         <div class="d-flex align-items-center justify-content-between mb-1">
-          <span class="small fw-semibold text-muted">{{ label }}</span>
+          <span class="d-inline-flex align-items-center gap-1">
+            <span class="small fw-semibold text-muted stat-name">{{ label }}</span>
+            {% if key != 'hp' %}
+            <span class="nat-btns" data-side="{{ prefix }}" data-stat="{{ key }}">
+              <button type="button" class="nat-btn nat-up" data-dir="up" aria-pressed="false"
+                      title="{{ _('Nature: raise %(label)s', label=label) }}">▲</button>
+              <button type="button" class="nat-btn nat-down" data-dir="down" aria-pressed="false"
+                      title="{{ _('Nature: lower %(label)s', label=label) }}">▼</button>
+            </span>
+            {% endif %}
+          </span>
           <div class="pe-stepper" role="group" aria-label="{{ _('%(label)s points', label=label) }}">
             <button type="button" class="pe-step" data-pe-target="{{ prefix }}-pe-{{ key }}" data-step="-1"
                     aria-label="−1" tabindex="-1">−</button>
@@ -65,6 +75,18 @@
   .stage-btn:hover { background: color-mix(in srgb, var(--c) 30%, transparent); }
   .stage-btn.active { background: var(--c); color: #fff; transform: scale(1.12); box-shadow: 0 0 0 1px var(--c); }
   .stage-btn:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 1px; }
+  .nat-btns { display: inline-flex; gap: 2px; }
+  .nat-btn { width: 1.05rem; height: 1.05rem; padding: 0; border-radius: 3px; font-size: .55rem; line-height: 1;
+             border: 1px solid var(--bs-border-color); background: var(--bs-body-bg); color: var(--bs-secondary-color);
+             cursor: pointer; transition: background .1s, color .1s; }
+  .nat-up:hover { color: #198754; border-color: #198754; }
+  .nat-down:hover { color: #dc3545; border-color: #dc3545; }
+  .nat-up.active { background: #198754; border-color: #198754; color: #fff; }
+  .nat-down.active { background: #dc3545; border-color: #dc3545; color: #fff; }
+  .stat-cell.nat-plus { box-shadow: inset 3px 0 0 #198754; }
+  .stat-cell.nat-plus .stat-name { color: #198754 !important; }
+  .stat-cell.nat-minus { box-shadow: inset 3px 0 0 #dc3545; }
+  .stat-cell.nat-minus .stat-name { color: #dc3545 !important; }
 </style>
 {% endblock %}
 
@@ -1007,6 +1029,55 @@
   }
 
   /* ── render ── */
+  // Naturaleza con botones ▲▼ en cada estadística (sincronizados con el
+  // desplegable, que sigue siendo la fuente de verdad del cálculo).
+  var NATURE_FX = {{ nature_effects|tojson }};
+  function natureOf(side) {
+    var fx = NATURE_FX[document.getElementById(side + "-nature").value] || [null, null];
+    return {up: fx[0], down: fx[1]};
+  }
+  function findNature(up, down) {
+    if (up && down && up !== down) {
+      for (var n in NATURE_FX) if (NATURE_FX[n][0] === up && NATURE_FX[n][1] === down) return n;
+    }
+    return "hardy";
+  }
+  // Pareja por defecto al elegir solo un lado: lo habitual en competitivo
+  // (+Atk baja AtE —Adamant—; cualquier otra baja Atq —Modest, Timid, Bold...).
+  function naturePartner(stat) { return stat === "atk" ? "spa" : "atk"; }
+  function syncNatureButtons(side) {
+    var cur = natureOf(side);
+    document.querySelectorAll('.nat-btns[data-side="' + side + '"]').forEach(function(g) {
+      var st = g.dataset.stat, up = cur.up === st, down = cur.down === st;
+      var bu = g.querySelector(".nat-up"), bd = g.querySelector(".nat-down");
+      bu.classList.toggle("active", up); bu.setAttribute("aria-pressed", up ? "true" : "false");
+      bd.classList.toggle("active", down); bd.setAttribute("aria-pressed", down ? "true" : "false");
+      var cell = g.closest(".stat-cell");
+      cell.classList.toggle("nat-plus", up); cell.classList.toggle("nat-minus", down);
+    });
+  }
+  document.querySelectorAll(".nat-btns").forEach(function(g) {
+    g.addEventListener("click", function(ev) {
+      var b = ev.target.closest(".nat-btn"); if (!b) return;
+      var side = g.dataset.side, st = g.dataset.stat, cur = natureOf(side), up, down;
+      if (b.dataset.dir === "up") {
+        if (cur.up === st) { up = down = null; }               // quitarla: neutra
+        else { up = st; down = (cur.down && cur.down !== st) ? cur.down : naturePartner(st); }
+      } else {
+        if (cur.down === st) { up = down = null; }
+        else { down = st; up = (cur.up && cur.up !== st) ? cur.up : naturePartner(st); }
+      }
+      var sel = document.getElementById(side + "-nature");
+      sel.value = findNature(up, down);
+      syncNatureButtons(side);
+      sel.dispatchEvent(new Event("change", {bubbles: true}));
+    });
+  });
+  ["atk", "def"].forEach(function(side) {
+    document.getElementById(side + "-nature").addEventListener("change", function() { syncNatureButtons(side); });
+    syncNatureButtons(side);
+  });
+
   // Multiplicador de un cambio de estadística (-6..+6), como en el juego.
   function stageMult(n) { return n >= 0 ? (2 + n) / 2 : 2 / (2 - n); }
 
@@ -1169,6 +1240,7 @@
     renderTypes(document.getElementById("def-types"), data.def && data.def.types);
     renderStats(document.getElementById("atk-stats"), data.atk, "atk");
     renderStats(document.getElementById("def-stats"), data.def, "def");
+    syncNatureButtons("atk"); syncNatureButtons("def");
     renderResults(
       document.getElementById("atk-results"),
       document.getElementById("atk-res-title"),

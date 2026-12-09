@@ -346,6 +346,9 @@ _ITEM_STAT_MULT: dict[str, dict[str, float]] = {
     "deep-sea-scale": {"spd": 2.0},                # Clamperl
 }
 
+_NATURE_STAT_SHORT = {"attack": "atk", "defense": "def", "special_attack": "spa",
+                      "special_defense": "spd", "speed": "spe"}
+
 STAT_SPREAD_LABELS = [
     ("hp", N_("HP")),
     ("atk", N_("Atk")),
@@ -3510,6 +3513,10 @@ def calculadora():
     return render_template(
         "calculadora.html",
         natures=natures,
+        # {naturaleza: [stat que sube, stat que baja]} en claves cortas
+        # (atk/def/spa/spd/spe), de damage_calc.NATURES: para los botones ▲▼.
+        nature_effects={n: [_NATURE_STAT_SHORT.get(up), _NATURE_STAT_SHORT.get(down)]
+                        for n, (up, down) in damage_calc.NATURES.items()},
         weathers=WEATHER_LABELS,
         stat_spread_labels=STAT_SPREAD_LABELS,
         args=request.args,
