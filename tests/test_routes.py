@@ -98,3 +98,19 @@ def test_smogon_sample_sets_keep_their_pe(client):
     data = client.get("/calculadora/sets?pokemon=maushold").get_json()
     sample = next(o for o in data if "VGC 2026" in o["label"])
     assert sum(sample["evs"].values()) == 66, sample
+
+
+@pytest.mark.parametrize("item", ["Choice Band", "choice-band", "Cinta Elección", "cinta eleccion"])
+def test_calc_understands_item_names_in_both_languages(client, item):
+    """En español el autocompletado escribe 'Cinta Elección': el cálculo tiene
+    que aplicar el objeto igual que con el nombre inglés (antes se ignoraba)."""
+    d = client.get("/calculadora/calc", query_string={
+        "atk": "garchomp", "def": "incineroar", "atk_item": item, "atk_move1": "Earthquake"}).get_json()
+    assert d["atk"]["weather_boost"] == {"atk": 1.5}
+
+
+def test_pokemon_page_spanish_pokedex_text(client):
+    client.set_cookie("lang", "es")
+    html = client.get("/pokemon/garchomp").get_data(as_text=True)
+    client.set_cookie("lang", "en")
+    assert "jet plane" not in html
