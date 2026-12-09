@@ -296,13 +296,14 @@ def populate_species(conn, workers, limit):
             d["color"]["name"] if d.get("color") else None,
             d["habitat"]["name"] if d.get("habitat") else None,
             _name_for_lang(d.get("names")),
+            _flavor_for_lang(d.get("flavor_text_entries")),
         ))
 
     conn.executemany(
         """INSERT OR REPLACE INTO pokemon_species
            (id, name, generation, capture_rate, base_happiness, is_legendary, is_mythical,
-            evolves_from_species_id, flavor_text, color, habitat, name_es)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            evolves_from_species_id, flavor_text, color, habitat, name_es, flavor_es)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         rows,
     )
     conn.commit()

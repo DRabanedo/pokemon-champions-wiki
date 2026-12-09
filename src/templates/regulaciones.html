@@ -15,7 +15,7 @@
       <div class="card-header d-flex align-items-center gap-2 flex-wrap">
         <span class="badge bg-danger fs-6">{{ reg.code }}</span>
         {% if reg.code == current_code %}<span class="badge bg-success">{{ _("Current") }}</span>{% endif %}
-        <div class="w-100 small text-muted">{{ reg.date_start }} &ndash; {{ reg.date_end }}</div>
+        <div class="w-100 small text-muted">{{ reg.date_start|ldate }} &ndash; {{ reg.date_end|ldate }}</div>
       </div>
       <div class="card-body small">
         {% if reg.pokemon_additions_count %}

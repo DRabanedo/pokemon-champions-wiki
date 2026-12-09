@@ -23,8 +23,8 @@
         <th>{{ _("Class") }}</th>
         <th class="text-center">{{ _("Power") }}</th>
         <th class="text-center">{{ _("Acc") }}</th>
-        <th class="text-center">{{ _("PP") }}</th>
-        <th>{{ _("Description") }}</th>
+        <th class="text-center d-none d-sm-table-cell">{{ _("PP") }}</th>
+        <th class="d-none d-md-table-cell">{{ _("Description") }}</th>
       </tr>
     </thead>
     <tbody>
@@ -39,8 +39,8 @@
         <td class="text-capitalize text-muted small">{{ _(m.damage_class) if m.damage_class else '—' }}</td>
         <td class="text-center">{{ m.power if m.power is not none else '—' }}</td>
         <td class="text-center">{{ m.accuracy if m.accuracy is not none else '—' }}</td>
-        <td class="text-center">{{ m.pp if m.pp is not none else '—' }}</td>
-        <td class="text-muted small">{{ desc(m, m.changed) | truncate(100) }}</td>
+        <td class="text-center d-none d-sm-table-cell">{{ m.pp if m.pp is not none else '—' }}</td>
+        <td class="text-muted small d-none d-md-table-cell">{{ desc(m, m.changed) | truncate(100) }}</td>
       </tr>
       {% endfor %}
     </tbody>

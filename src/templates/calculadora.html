@@ -458,7 +458,7 @@
 <script>
 (function () {
   var STAT_KEYS   = ["hp","atk","def","spa","spd","spe"];
-  var STAT_LABELS = {hp:"HP", atk:{{ _("Atk")|tojson }}, def:{{ _("Def")|tojson }}, spa:{{ _("SpA")|tojson }}, spd:{{ _("SpD")|tojson }}, spe:{{ _("Spe")|tojson }}};
+  var STAT_LABELS = {hp:{{ _("HP")|tojson }}, atk:{{ _("Atk")|tojson }}, def:{{ _("Def")|tojson }}, spa:{{ _("SpA")|tojson }}, spd:{{ _("SpD")|tojson }}, spe:{{ _("Spe")|tojson }}};
   var T = {immune:{{ _("Immune")|tojson }}, noEffect:{{ _("No effect")|tojson }}, superEff:{{ _("Super effective")|tojson }}, notVery:{{ _("Not very effective")|tojson }},
     status:{{ _("Status / no damage")|tojson }}, alwaysCrit:{{ _("Always a critical hit")|tojson }}, crit:{{ _("Crit")|tojson }}, hitsTitle:{{ _("Number of hits")|tojson }},
     hits:{{ _("hits")|tojson }}, perHit:{{ _("Damage per hit")|tojson }}, currently:{{ _("currently")|tojson }}, noMoves:{{ _("No damaging moves.")|tojson }},
@@ -484,6 +484,32 @@
   AC.load("pokemon");
   AC.load("move");
   AC.load("item");
+
+  // Nombres en el idioma activo de lo que la calculadora maneja en inglés
+  // (tipos, habilidades, objetos). Solo cambia el texto visible: los valores
+  // que van al servidor siguen en inglés (y el servidor entiende ambos).
+  var NAME_LABEL = {type: {}, ability: {}, item: {}};
+  function nameText(kind, x) { return NAME_LABEL[kind][looseKey(x)] || x; }
+  function abilityOptionText(o) {
+    return nameText("ability", o.value) + (o.dataset.pct ? " (" + o.dataset.pct + "%)" : "");
+  }
+  function relabelNames() {
+    ["atk", "def"].forEach(function(p) {
+      var it = document.getElementById(p + "-item");
+      if (it && it.value) it.value = nameText("item", it.value);
+      var ab = document.getElementById(p + "-ability");
+      if (ab) [].forEach.call(ab.options, function(o) { if (o.value) o.textContent = abilityOptionText(o); });
+    });
+    document.querySelectorAll("[data-type-slug]").forEach(function(el) {
+      el.textContent = nameText("type", el.dataset.typeSlug);
+    });
+  }
+  ["type", "ability", "item"].forEach(function(kind) {
+    AC.load(kind, function(list) {
+      list.forEach(function(e) { NAME_LABEL[kind][looseKey(e.value)] = e.label; });
+      relabelNames();
+    });
+  });
 
   var URL_ARGS = {{ args.to_dict() | tojson }};   // deep-link params (?atk=…&atk_item=…)
   var panelApi = {};                              // per-panel loaders, filled by setupSets/setupDef
@@ -573,7 +599,7 @@
       applySetSpread(prefix, s);
       setMoves(prefix, s.moves, 4);
       if (s.ability) setSelectLoose(abilityEl, s.ability);  // "Good as Gold" == "Good As Gold"
-      if (itemEl) itemEl.value = s.item || "";
+      if (itemEl) itemEl.value = nameText("item", s.item || "");
       syncNatureButtons(prefix);
       recalc();
     }
@@ -587,7 +613,7 @@
         .then(function(abilities){
           abilities.forEach(function(ab){
             var o = document.createElement("option");
-            o.value = ab; o.textContent = ab; abilityEl.appendChild(o);
+            o.value = ab; o.textContent = nameText("ability", ab); abilityEl.appendChild(o);
           });
           if (afterLoad) afterLoad();
         });
@@ -616,7 +642,7 @@
           if (!preserveAbility) {
             if (data.length > 0 && data[0].ability) setSelectLoose(abilityEl, data[0].ability);
             // Objeto del set más usado (o vacío: no arrastrar el del Pokémon anterior)
-            if (itemEl) itemEl.value = (data.length > 0 && data[0].item) || "";
+            if (itemEl) itemEl.value = nameText("item", (data.length > 0 && data[0].item) || "");
             recalc();
           }
         });
@@ -664,7 +690,7 @@
         setMoves(prefix, member.moves, 4);
         loadAbilities(function(){
           if (member.ability) setSelectLoose(abilityEl, member.ability);
-          if (itemEl) itemEl.value = member.item || "";
+          if (itemEl) itemEl.value = nameText("item", member.item || "");
           loadSets(true); // populate set dropdown but don't override the member's values
           recalc();
         });
@@ -697,7 +723,7 @@
       if (t.ability && abilityEl) setSelectLoose(abilityEl, t.ability);
       if (t.nature) natureEl.value = t.nature;
       applySetSpread("def", t);
-      if (itemEl) itemEl.value = t.item || "";
+      if (itemEl) itemEl.value = nameText("item", t.item || "");
       syncNatureButtons("def");
       recalc();
     }
@@ -745,9 +771,9 @@
           (data.ability || []).forEach(function(a) { abPct[looseKey(a.name)] = a.pct; });
           abilityEl.querySelectorAll("option").forEach(function(o) {
             if (!o.value) return;  // skip placeholder
-            var base = o.value;
-            var pct  = abPct[looseKey(base)];
-            o.textContent = pct != null ? base + " (" + pct + "%)" : base;
+            var pct = abPct[looseKey(o.value)];
+            if (pct != null) o.dataset.pct = pct; else delete o.dataset.pct;
+            o.textContent = abilityOptionText(o);
           });
           // --- item hints below item input ---
           var hintsEl = document.getElementById("def-item-hints");
@@ -758,9 +784,9 @@
               span.className = "badge bg-secondary";
               span.style.cssText = "cursor:pointer;font-size:.62rem";
               span.title = T.clickApply;
-              span.textContent = it.name + " " + it.pct + "%";
+              span.textContent = nameText("item", it.name) + " " + it.pct + "%";
               span.addEventListener("click", function() {
-                itemEl.value = it.name;
+                itemEl.value = nameText("item", it.name);
                 recalc();
               });
               hintsEl.appendChild(span);
@@ -768,7 +794,7 @@
           }
           // Al cambiar de Pokémon: objeto más usado (o vacío, no el del anterior)
           if (fillItem && itemEl) {
-            itemEl.value = (data.item && data.item.length) ? data.item[0].name : "";
+            itemEl.value = nameText("item", (data.item && data.item.length) ? data.item[0].name : "");
           }
           // ...y la habilidad más usada si está vacía (también al abrir un enlace);
           // sin datos de uso, la primera disponible.
@@ -853,7 +879,7 @@
         .then(function(abilities) {
           abilities.forEach(function(ab) {
             var o = document.createElement("option");
-            o.value = ab; o.textContent = ab; abilityEl.appendChild(o);
+            o.value = ab; o.textContent = nameText("ability", ab); abilityEl.appendChild(o);
           });
           if (afterLoad) afterLoad();
         });
@@ -935,7 +961,7 @@
         api.loadAbilities(function() {
           var abilityEl = document.getElementById(prefix + "-ability");
           if (d.ability) setSelectLoose(abilityEl, d.ability);
-          document.getElementById(prefix + "-item").value = d.item || "";
+          document.getElementById(prefix + "-item").value = nameText("item", d.item || "");
           document.getElementById(prefix + "-nature").value = d.nature;
           setSpread(prefix, d.pe);
           syncNatureButtons(prefix);
@@ -1161,7 +1187,7 @@
     if (!types || !types.length) { el.innerHTML = ""; return; }
     el.innerHTML = types.map(function(t){
       var c = TYPE_COLOR[t] || "#888";
-      return '<span class="badge text-capitalize" style="background:'+c+'">'+t+'</span>';
+      return '<span class="badge text-capitalize" style="background:'+c+'" data-type-slug="'+t+'">'+nameText("type", t)+'</span>';
     }).join(" ");
   }
 
@@ -1177,7 +1203,7 @@
     if (!r) return "";
     var typeColor = TYPE_COLOR[r.type] || "#888";
     var typeBadge = r.type
-      ? '<span class="badge text-capitalize me-1" style="background:'+typeColor+'">'+r.type+'</span>'
+      ? '<span class="badge text-capitalize me-1" style="background:'+typeColor+'" data-type-slug="'+r.type+'">'+nameText("type", r.type)+'</span>'
       : "";
     var usageBadge = (usagePct != null && usagePct > 0)
       ? '<span class="badge bg-secondary ms-1" style="font-size:.6rem">'+usagePct+'%</span>'
@@ -1249,7 +1275,7 @@
           '<div class="progress-bar '+barClass+'" style="width:'+barOver+'%"></div>',
         '</div>',
         ko,
-        '<div class="small text-muted">'+r.dmg_min+'–'+r.dmg_max+' / '+r.hp+' HP'
+        '<div class="small text-muted">'+r.dmg_min+'–'+r.dmg_max+' / '+r.hp+' '+STAT_LABELS.hp
           + (r.cur_hp && r.cur_hp < r.hp ? ' ('+T.currently+' '+r.cur_hp+')' : '') + perHit + '</div>',
       '</div>'
     ].join("");
@@ -1477,7 +1503,7 @@
 
   function typeBadgeHtml(type) {
     if (!type) return "";
-    return '<span class="type-badge type-'+type+' text-capitalize flex-shrink-0" style="font-size:.6rem;padding:.15em .4em;white-space:nowrap">'+type+'</span>';
+    return '<span class="type-badge type-'+type+' text-capitalize flex-shrink-0" style="font-size:.6rem;padding:.15em .4em;white-space:nowrap" data-type-slug="'+type+'">'+nameText("type", type)+'</span>';
   }
 
   function savedMoveRows(moves, label) {

@@ -32,13 +32,18 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-  <nav class="navbar navbar-expand navbar-dark mb-4 shadow" style="background:linear-gradient(135deg,#b71c1c,#e53935)">
-    <div class="container align-items-center gap-3">
+  <nav class="navbar navbar-expand-xl navbar-dark mb-4 shadow" style="background:linear-gradient(135deg,#b71c1c,#e53935)">
+    <div class="container align-items-center">
       <a class="navbar-brand fw-bold fs-5 me-3" href="{{ url_for('index') }}">{{ _("Pokémon Champions") }}</a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#main-nav"
+              aria-controls="main-nav" aria-expanded="false" aria-label="{{ _('Menu') }}">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse gap-2" id="main-nav">
 
       {% set ep = request.endpoint or '' %}
       {% set explore_eps = ('pokedex', 'moves_list', 'objetos', 'velocidad', 'matchups', 'history', 'regulaciones') %}
-      <div class="d-flex gap-2 me-auto">
+      <div class="d-flex flex-wrap gap-2 me-auto py-2 py-xl-0">
         {% if logged_in %}
         <a href="{{ url_for('mis_equipos') }}"
            class="btn btn-sm rounded-pill px-3 {{ 'btn-light text-danger fw-semibold' if ep.startswith('mi_equipo') else 'btn-outline-light' }}">
@@ -77,6 +82,7 @@
         {% endif %}
       </div>
 
+      <div class="d-flex flex-wrap align-items-center gap-2 pb-2 pb-xl-0">
       <a href="{{ url_for('aleatorio') }}" class="btn btn-sm btn-outline-light rounded-pill px-3" title="{{ _('Random Pokémon') }}">
         🎲
       </a>
@@ -104,6 +110,8 @@
         {% endfor %}
       </div>
       <button id="theme-toggle" type="button" class="btn btn-sm btn-outline-light rounded-pill px-3">{{ _("🌙 Dark") }}</button>
+      </div>
+      </div>
     </div>
   </nav>
   <div class="container pb-5">

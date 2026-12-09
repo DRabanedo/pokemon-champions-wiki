@@ -33,6 +33,20 @@ def _field(row, key):
         return None
 
 
+_MONTHS = (N_("January"), N_("February"), N_("March"), N_("April"), N_("May"), N_("June"),
+           N_("July"), N_("August"), N_("September"), N_("October"), N_("November"), N_("December"))
+
+
+@app.template_filter("ldate")
+def localized_date(text):
+    """Fecha scrapeada en inglés ('2 December 2026') en el idioma activo
+    ('2 de diciembre de 2026'). Cualquier otro formato se deja tal cual."""
+    m = re.fullmatch(r"\s*(\d{1,2}) ([A-Z][a-z]+) (\d{4})\s*", text or "")
+    if not m or m.group(2) not in _MONTHS or i18n.current_lang() != "es":
+        return text
+    return f"{int(m.group(1))} de {tr(m.group(2)).lower()} de {m.group(3)}"
+
+
 @app.template_global("desc")
 def localized_description(row, changed=False):
     """Descripción corta de un movimiento/habilidad/objeto en el idioma activo.
@@ -311,8 +325,11 @@ def _normalize_ability(s: str) -> str:
 
 
 def _normalize_item(s: str) -> str:
-    """'Life Orb' → 'life-orb', 'King\'s Shield' → 'kings-shield'."""
-    return re.sub(r"[^a-z0-9]+", "-", (s or "").lower()).strip("-")
+    """'Life Orb' → 'life-orb', 'King\'s Shield' → 'kings-shield'. También
+    acepta el nombre en español ('Cinta Elección' → 'choice-band'): el
+    autocompletado de la calculadora en español escribe el nombre traducido."""
+    return (gamenames.resolve("items", s) if s else None) or \
+        re.sub(r"[^a-z0-9]+", "-", (s or "").lower()).strip("-")
 
 
 _ITEM_TYPE_BOOST = {

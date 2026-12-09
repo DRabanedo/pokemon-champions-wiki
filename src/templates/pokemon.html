@@ -22,8 +22,9 @@
       {% if species %}<div class="text-muted">{{ genname(species.generation) }}</div>{% endif %}
     </div>
   </div>
-  {% if species and species.flavor_text %}
-    <div class="card-footer text-muted">{{ species.flavor_text }}</div>
+  {% set species_text = (species.flavor_es if lang == 'es' and species and species.flavor_es else none) or (species.flavor_text if species else none) %}
+  {% if species_text %}
+    <div class="card-footer text-muted">{{ species_text }}</div>
   {% endif %}
 </div>
 

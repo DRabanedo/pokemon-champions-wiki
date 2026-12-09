@@ -309,7 +309,7 @@ def create_schema(conn: sqlite3.Connection) -> None:
         ("types", ("name_es",)),
         ("abilities", ("name_es", "flavor_es")),
         ("moves", ("name_es", "flavor_es")),
-        ("pokemon_species", ("name_es",)),
+        ("pokemon_species", ("name_es", "flavor_es")),
         ("pokemon", ("name_es",)),
         ("items", ("flavor_es",)),
     ):

@@ -84,7 +84,7 @@
 <div class="card mb-3">
   <div class="card-header d-flex align-items-center gap-2 flex-wrap">
     <span class="badge bg-danger fs-6">{{ reg.code }}</span>
-    <span class="text-muted small">{{ reg.date_start }} &ndash; {{ reg.date_end }}</span>
+    <span class="text-muted small">{{ reg.date_start|ldate }} &ndash; {{ reg.date_end|ldate }}</span>
     {% if loop.first %}<span class="badge bg-success ms-auto">{{ _("Current") }}</span>{% endif %}
   </div>
   <div class="card-body">
