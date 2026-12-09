@@ -1,6 +1,73 @@
 {% extends "base.html" %}
 {% block title %}{{ _("Calculator - Pokémon Champions") }}{% endblock %}
 
+{% macro stat_grid(prefix) %}
+<!-- PE (0-32) con deslizador, − / + y número editable; cambios de estadística
+     (-6..+6) como botones. El valor del cambio vive en un input oculto
+     <prefix>-stage-<stat>, que es lo que lee el cálculo. -->
+<div class="mb-2">
+  <div class="row g-2">
+    {% for key, label_en in stat_spread_labels %}
+    {% set label = _(label_en) %}
+    {% set pe = args.get(prefix ~ '_pe_' ~ key, 0)|int %}
+    <div class="col-6">
+      <div class="stat-cell">
+        <div class="d-flex align-items-center justify-content-between mb-1">
+          <span class="small fw-semibold text-muted">{{ label }}</span>
+          <div class="pe-stepper" role="group" aria-label="{{ _('%(label)s points', label=label) }}">
+            <button type="button" class="pe-step" data-pe-target="{{ prefix }}-pe-{{ key }}" data-step="-1"
+                    aria-label="−1" tabindex="-1">−</button>
+            <input type="number" id="{{ prefix }}-pe-{{ key }}-val" class="pe-num" min="0" max="32" step="1"
+                   value="{{ pe }}" inputmode="numeric" aria-label="{{ _('%(label)s points', label=label) }}">
+            <button type="button" class="pe-step" data-pe-target="{{ prefix }}-pe-{{ key }}" data-step="1"
+                    aria-label="+1" tabindex="-1">+</button>
+          </div>
+        </div>
+        <input type="range" id="{{ prefix }}-pe-{{ key }}" class="form-range pe-range" min="0" max="32" step="1" value="{{ pe }}">
+        {% if key != 'hp' %}
+        {% set st = args.get(prefix ~ '_stage_' ~ key, '0')|int %}
+        <input type="hidden" id="{{ prefix }}-stage-{{ key }}" value="{{ st }}">
+        <div class="stage-bar" data-stage-for="{{ prefix }}-stage-{{ key }}" role="radiogroup"
+             aria-label="{{ _('%(label)s stage', label=label) }}">
+          {% for n in range(-6, 7) %}
+          <button type="button" class="stage-btn{% if n == st %} active{% endif %}" data-stage="{{ n }}"
+                  style="--c: {% if n < 0 %}hsl(0 72% {{ 68 - (-n) * 4 }}%){% elif n > 0 %}hsl(140 55% {{ 62 - n * 4 }}%){% else %}#6c757d{% endif %}"
+                  role="radio" aria-checked="{{ 'true' if n == st else 'false' }}"
+                  title="{{ '%+d'|format(n) if n else '0' }}">{{ '%+d'|format(n) if n else '0' }}</button>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endmacro %}
+
+{% block head_extra %}
+<style>
+  .stat-cell { padding: .35rem .45rem .4rem; border-radius: .5rem; background: var(--bs-tertiary-bg); }
+  .pe-range { height: 1rem; padding: 0; }
+  .pe-stepper { display: inline-flex; align-items: stretch; border: 1px solid var(--bs-border-color);
+                border-radius: 999px; overflow: hidden; background: var(--bs-body-bg); }
+  .pe-step { border: 0; background: transparent; width: 1.5rem; line-height: 1; font-weight: 700;
+             color: var(--bs-secondary-color); padding: 0; }
+  .pe-step:hover { background: var(--bs-secondary-bg); color: var(--bs-body-color); }
+  .pe-num { width: 2.4rem; border: 0; text-align: center; font-weight: 700; font-size: .9rem;
+            background: transparent; color: var(--bs-body-color); padding: .1rem 0; -moz-appearance: textfield; }
+  .pe-num::-webkit-outer-spin-button, .pe-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .pe-num:focus { outline: none; background: var(--bs-secondary-bg); }
+  .stage-bar { display: flex; gap: 2px; margin-top: .15rem; }
+  .stage-btn { flex: 1 1 0; min-width: 0; height: 1.1rem; padding: 0; border: 1px solid var(--c);
+               border-radius: 3px; font-size: .58rem; font-weight: 700; line-height: 1;
+               color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent);
+               cursor: pointer; transition: background .1s, transform .1s; }
+  .stage-btn:hover { background: color-mix(in srgb, var(--c) 30%, transparent); }
+  .stage-btn.active { background: var(--c); color: #fff; transform: scale(1.12); box-shadow: 0 0 0 1px var(--c); }
+  .stage-btn:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 1px; }
+</style>
+{% endblock %}
+
 {% block content %}
 {# Extras per Pokémon panel: current HP %, Intimidate received, Showdown paste import #}
 {% macro side_extras(p) %}
@@ -97,25 +164,7 @@
                autocomplete="off" placeholder="{{ _('Item…') }}"
                value="{{ args.get('atk_item', '') }}">
 
-        <!-- EP spread + per-stat stages -->
-        <div class="mb-2">
-          <div class="row g-1">
-            {% for key, label in stat_spread_labels %}
-            <div class="col-6 text-center">
-              <div class="small text-muted mb-0">{{ label }}</div>
-              <input type="range" id="atk-pe-{{ key }}" class="form-range"
-                     min="0" max="32" value="{{ args.get('atk_pe_' + key, 0)|int }}"
-                     style="width:100%; padding:0">
-              <div class="fw-bold small lh-1 mb-1" id="atk-pe-{{ key }}-val">{{ args.get('atk_pe_' + key, 0)|int }}</div>
-              {% if key != 'hp' %}
-              <input type="number" id="atk-stage-{{ key }}" class="form-control form-control-sm text-center px-0"
-                     min="-6" max="6" value="{{ args.get('atk_stage_' + key, '0')|int }}"
-                     title="{{ _('%(label)s stage', label=label) }}" placeholder="0">
-              {% endif %}
-            </div>
-            {% endfor %}
-          </div>
-        </div>
+        {{ stat_grid('atk') }}
 
         <!-- Nature -->
         {% set _nat_fx = {
@@ -279,25 +328,7 @@
                value="{{ args.get('def_item', '') }}">
         <div id="def-item-hints" class="d-flex gap-1 flex-wrap mb-1" style="min-height:0"></div>
 
-        <!-- EP spread + per-stat stages -->
-        <div class="mb-2">
-          <div class="row g-1">
-            {% for key, label in stat_spread_labels %}
-            <div class="col-6 text-center">
-              <div class="small text-muted mb-0">{{ label }}</div>
-              <input type="range" id="def-pe-{{ key }}" class="form-range"
-                     min="0" max="32" value="{{ args.get('def_pe_' + key, 0)|int }}"
-                     style="width:100%; padding:0">
-              <div class="fw-bold small lh-1 mb-1" id="def-pe-{{ key }}-val">{{ args.get('def_pe_' + key, 0)|int }}</div>
-              {% if key != 'hp' %}
-              <input type="number" id="def-stage-{{ key }}" class="form-control form-control-sm text-center px-0"
-                     min="-6" max="6" value="{{ args.get('def_stage_' + key, '0')|int }}"
-                     title="{{ _('%(label)s stage', label=label) }}" placeholder="0">
-              {% endif %}
-            </div>
-            {% endfor %}
-          </div>
-        </div>
+        {{ stat_grid('def') }}
 
         <!-- Nature -->
         {% set _nat_fx = {
@@ -462,7 +493,7 @@
         var el = document.getElementById(prefix+"-pe-"+k);
         var lbl = document.getElementById(prefix+"-pe-"+k+"-val");
         if (el) el.value = val;
-        if (lbl) lbl.textContent = val;
+        if (lbl) lbl.value = val;
       });
       s.moves.forEach(function(mv, i){
         var el = document.getElementById(prefix+"-move"+(i+1));
@@ -553,7 +584,7 @@
           var el = document.getElementById(prefix+"-pe-"+k);
           var lbl = document.getElementById(prefix+"-pe-"+k+"-val");
           if (el) el.value = val;
-          if (lbl) lbl.textContent = val;
+          if (lbl) lbl.value = val;
         });
         (member.moves || []).forEach(function(mv, i){
           var el = document.getElementById(prefix+"-move"+(i+1));
@@ -601,7 +632,7 @@
         var el  = document.getElementById("def-pe-"+k);
         var lbl = document.getElementById("def-pe-"+k+"-val");
         if (el)  el.value = val;
-        if (lbl) lbl.textContent = val;
+        if (lbl) lbl.value = val;
       });
       if (itemEl) itemEl.value = t.item || "";
       recalc();
@@ -842,7 +873,7 @@
           STAT_KEYS.forEach(function(k) {
             var v = (d.pe && d.pe[k]) || 0;
             document.getElementById(prefix + "-pe-" + k).value = v;
-            document.getElementById(prefix + "-pe-" + k + "-val").textContent = v;
+            document.getElementById(prefix + "-pe-" + k + "-val").value = v;
           });
           var slots = prefix === "atk" ? 4 : 10;
           for (var i = 1; i <= slots; i++) {
@@ -1173,8 +1204,51 @@
     ["atk","def"].forEach(function(p) {
       var sl  = document.getElementById(p+"-pe-"+k);
       var lbl = document.getElementById(p+"-pe-"+k+"-val");
-      if (sl && lbl) sl.addEventListener("input", function(){ lbl.textContent = sl.value; });
+      if (!sl || !lbl) return;
+      sl.addEventListener("input", function(){ lbl.value = sl.value; });
+      // Número escrito a mano: se acota a 0-32 y mueve el deslizador.
+      lbl.addEventListener("input", function(){
+        if (lbl.value === "") return;
+        var v = Math.max(0, Math.min(32, parseInt(lbl.value, 10) || 0));
+        sl.value = v;
+        sl.dispatchEvent(new Event("input", {bubbles: true}));
+      });
+      lbl.addEventListener("blur", function(){ lbl.value = sl.value; });
+      lbl.addEventListener("focus", function(){ lbl.select(); });
     });
+  });
+
+  // Botones − / + (de 1 en 1) junto a cada deslizador.
+  document.querySelectorAll(".pe-step").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      var sl = document.getElementById(btn.dataset.peTarget);
+      var v = Math.max(0, Math.min(32, (parseInt(sl.value, 10) || 0) + parseInt(btn.dataset.step, 10)));
+      if (String(v) === sl.value) return;
+      sl.value = v;
+      sl.dispatchEvent(new Event("input", {bubbles: true}));
+      sl.dispatchEvent(new Event("change", {bubbles: true}));
+    });
+  });
+
+  // Cambios de estadística: un botón por valor (-6..+6); el valor va al input
+  // oculto <prefix>-stage-<stat>, que es el que lee el cálculo.
+  document.querySelectorAll(".stage-bar").forEach(function(bar){
+    var hidden = document.getElementById(bar.dataset.stageFor);
+    function paint(){
+      bar.querySelectorAll(".stage-btn").forEach(function(b){
+        var on = b.dataset.stage === String(parseInt(hidden.value, 10) || 0);
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-checked", on ? "true" : "false");
+      });
+    }
+    bar.addEventListener("click", function(ev){
+      var b = ev.target.closest(".stage-btn"); if (!b) return;
+      hidden.value = b.dataset.stage;
+      paint();
+      hidden.dispatchEvent(new Event("change", {bubbles: true}));
+    });
+    hidden.addEventListener("change", paint);
+    paint();
   });
   watched.push("atk-item", "def-item");
   for (var i=1; i<=4; i++) watched.push("atk-move"+i);

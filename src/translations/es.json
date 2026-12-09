@@ -10,6 +10,7 @@
 "%(f)s%% · Spe %(speed)s": "%(f)s%% · Vel %(speed)s",
 "%(label)s (%(types)s) in Pokémon Champions: base stats, abilities, learnset, competitive sets and usage.": "%(label)s (%(types)s) en Pokémon Champions: estadísticas base, habilidades, learnset, sets competitivos y uso.",
 "%(label)s in Pokémon Champions: ": "%(label)s en Pokémon Champions: ",
+"%(label)s points": "Puntos de %(label)s",
 "%(label)s stage": "Etapa: %(label)s",
 "%(members)s Pokémon": "%(members)s Pokémon",
 "%(n)s learnset change": "%(n)s cambio de learnset",
