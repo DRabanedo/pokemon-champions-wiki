@@ -27,14 +27,19 @@
           <div class="pe-stepper" role="group" aria-label="{{ _('%(label)s points', label=label) }}">
             <button type="button" class="pe-step" data-pe-target="{{ prefix }}-pe-{{ key }}" data-step="-1"
                     aria-label="−1" tabindex="-1">−</button>
-            <input type="number" id="{{ prefix }}-pe-{{ key }}-val" class="pe-num" min="0" max="32" step="1"
+            <input type="number" id="{{ prefix }}-pe-{{ key }}-val" class="pe-num" min="0" max="{{ max_pe }}" step="1"
                    value="{{ pe }}" inputmode="numeric" aria-label="{{ _('%(label)s points', label=label) }}">
             <button type="button" class="pe-step" data-pe-target="{{ prefix }}-pe-{{ key }}" data-step="1"
                     aria-label="+1" tabindex="-1">+</button>
           </div>
         </div>
-        <input type="range" id="{{ prefix }}-pe-{{ key }}" class="form-range pe-range" min="0" max="32" step="1" value="{{ pe }}">
-        {% if key != 'hp' %}
+        <input type="range" id="{{ prefix }}-pe-{{ key }}" class="form-range pe-range" min="0" max="{{ max_pe }}" step="1" value="{{ pe }}">
+        {% if key == 'hp' %}
+        <div class="pe-total small mt-1" id="{{ prefix }}-pe-total"
+             title="{{ _('Stat points used (max %(n)s per Pokémon, %(m)s per stat)', n=max_pe_total, m=max_pe) }}">
+          {{ _("Total PE") }} <b id="{{ prefix }}-pe-used">0</b> / {{ max_pe_total }}
+        </div>
+        {% else %}
         {% set st = args.get(prefix ~ '_stage_' ~ key, '0')|int %}
         <input type="hidden" id="{{ prefix }}-stage-{{ key }}" value="{{ st }}">
         <div class="stage-bar" data-stage-for="{{ prefix }}-stage-{{ key }}" role="radiogroup"
@@ -69,6 +74,9 @@
             background: transparent; color: var(--bs-body-color); padding: .1rem 0; -moz-appearance: textfield; }
   .pe-num::-webkit-outer-spin-button, .pe-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   .pe-num:focus { outline: none; background: var(--bs-secondary-bg); }
+  .pe-total { color: var(--bs-secondary-color); text-align: right; }
+  .pe-total.full b { color: #198754; }
+  .pe-total.over b { color: #dc3545; }
   .stage-bar { display: flex; gap: 2px; margin-top: .15rem; }
   .stage-btn { flex: 1 1 0; min-width: 0; height: 1.1rem; padding: 0; border: 1px solid var(--c);
                border-radius: 3px; font-size: .58rem; font-weight: 700; line-height: 1;
@@ -144,40 +152,6 @@
     </select>
     <div id="team-members-bar" class="d-flex flex-wrap gap-2"></div>
   </div>
-</div>
-{% endif %}
-
-<!-- ═══ Results ═══ -->
-<div class="row g-2 mb-2" id="results-section">
-  <div class="col-lg-6">
-    <div class="card">
-      <div class="card-header py-2">
-        <span id="atk-res-title" class="fw-semibold">{{ _("Attacker's moves") }}</span>
-        <span class="text-muted small"> {{ _("→ defender") }}</span>
-      </div>
-      <div class="card-body" id="atk-results">
-        <p class="text-muted small mb-0">{{ _("Enter both Pokémon and their moves to see the calculation.") }}</p>
-      </div>
-    </div>
-  </div>
-  <div class="col-lg-6">
-    <div class="card">
-      <div class="card-header py-2">
-        <span id="def-res-title" class="fw-semibold">{{ _("Defender's moves") }}</span>
-        <span class="text-muted small"> {{ _("→ attacker") }}</span>
-      </div>
-      <div class="card-body" id="def-results">
-        <p class="text-muted small mb-0">{{ _("Enter both Pokémon and their moves to see the calculation.") }}</p>
-      </div>
-    </div>
-  </div>
-</div>
-
-{% if logged_in %}
-<div class="d-flex justify-content-end mb-2">
-  <button id="save-calc-btn" type="button" class="btn btn-sm btn-primary" disabled>
-    {{ _("Save calculation") }}
-  </button>
 </div>
 {% endif %}
 
@@ -431,6 +405,40 @@
 
 </div><!-- /row main panel -->
 
+<!-- ═══ Results ═══ -->
+<div class="row g-2 mb-2" id="results-section">
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header py-2">
+        <span id="atk-res-title" class="fw-semibold">{{ _("Attacker's moves") }}</span>
+        <span class="text-muted small"> {{ _("→ defender") }}</span>
+      </div>
+      <div class="card-body" id="atk-results">
+        <p class="text-muted small mb-0">{{ _("Enter both Pokémon and their moves to see the calculation.") }}</p>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header py-2">
+        <span id="def-res-title" class="fw-semibold">{{ _("Defender's moves") }}</span>
+        <span class="text-muted small"> {{ _("→ attacker") }}</span>
+      </div>
+      <div class="card-body" id="def-results">
+        <p class="text-muted small mb-0">{{ _("Enter both Pokémon and their moves to see the calculation.") }}</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if logged_in %}
+<div class="d-flex justify-content-end mb-4">
+  <button id="save-calc-btn" type="button" class="btn btn-sm btn-primary" disabled>
+    {{ _("Save calculation") }}
+  </button>
+</div>
+{% endif %}
+
 <!-- ═══ Saved Calculations ═══ -->
 <div id="saved-calcs-section">
   {% if saved_calcs %}
@@ -483,6 +491,43 @@
   var intimManual = {atk: ("atk_intimidated" in URL_ARGS), def: ("def_intimidated" in URL_ARGS)};
 
   function looseKey(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+
+  /* ── Puntos de Esfuerzo: máx. MAX_PE por estadística y MAX_PE_TOTAL en total ── */
+  var MAX_PE = {{ max_pe }}, MAX_PE_TOTAL = {{ max_pe_total }};
+  function peUsed(prefix, exceptKey) {
+    return STAT_KEYS.reduce(function(sum, k) {
+      if (k === exceptKey) return sum;
+      return sum + (parseInt(document.getElementById(prefix + "-pe-" + k).value, 10) || 0);
+    }, 0);
+  }
+  // Valor permitido para una estadística: 0..MAX_PE y sin pasar del total.
+  function clampPE(prefix, key, v) {
+    var room = MAX_PE_TOTAL - peUsed(prefix, key);
+    return Math.max(0, Math.min(MAX_PE, room, parseInt(v, 10) || 0));
+  }
+  function updatePeTotal(prefix) {
+    var used = peUsed(prefix), box = document.getElementById(prefix + "-pe-total");
+    document.getElementById(prefix + "-pe-used").textContent = used;
+    if (box) { box.classList.toggle("full", used === MAX_PE_TOTAL); box.classList.toggle("over", used > MAX_PE_TOTAL); }
+  }
+  // Carga un reparto completo (sets, equipos, pastes): las estadísticas que no
+  // vienen quedan a 0, así no se arrastra nada de lo que hubiera antes.
+  function setSpread(prefix, pe) {
+    pe = pe || {};
+    STAT_KEYS.forEach(function(k) {
+      var v = Math.max(0, Math.min(MAX_PE, parseInt(pe[k], 10) || 0));
+      document.getElementById(prefix + "-pe-" + k).value = v;
+      document.getElementById(prefix + "-pe-" + k + "-val").value = v;
+    });
+    updatePeTotal(prefix);
+  }
+  // Rellena los huecos de movimientos: los que no trae el set quedan vacíos.
+  function setMoves(prefix, moves, slots) {
+    for (var i = 1; i <= slots; i++) {
+      var el = document.getElementById(prefix + "-move" + i);
+      if (el) el.value = (moves && moves[i - 1]) || "";
+    }
+  }
   // Select an <option> by value ignoring case/hyphens ("rough-skin" == "Rough Skin")
   function setSelectLoose(sel, value) {
     var want = looseKey(value);
@@ -507,20 +552,12 @@
 
     function applySet(idx) {
       var s = setsCache[idx]; if (!s) return;
-      natureEl.value = s.nature;
-      STAT_KEYS.forEach(function(k){
-        var val = s.evs[k] || 0;
-        var el = document.getElementById(prefix+"-pe-"+k);
-        var lbl = document.getElementById(prefix+"-pe-"+k+"-val");
-        if (el) el.value = val;
-        if (lbl) lbl.value = val;
-      });
-      s.moves.forEach(function(mv, i){
-        var el = document.getElementById(prefix+"-move"+(i+1));
-        if (el) el.value = mv;
-      });
-      if (s.ability) abilityEl.value = s.ability;
+      if (s.nature) natureEl.value = s.nature;
+      setSpread(prefix, s.evs);
+      setMoves(prefix, s.moves, 4);
+      if (s.ability) setSelectLoose(abilityEl, s.ability);  // "Good as Gold" == "Good As Gold"
       if (itemEl) itemEl.value = s.item || "";
+      syncNatureButtons(prefix);
       recalc();
     }
 
@@ -552,8 +589,15 @@
             var o = document.createElement("option");
             o.value = i; o.textContent = s.label; setEl.appendChild(o);
           });
+          // Nunca dejar la habilidad vacía (el cálculo la ignoraría): la del set
+          // más usado y, si no encaja con esta forma, la primera disponible.
+          if (!abilityEl.value) {
+            if (!(data.length && data[0].ability && setSelectLoose(abilityEl, data[0].ability))
+                && abilityEl.options.length > 1) abilityEl.selectedIndex = 1;
+            if (preserveAbility) recalc();
+          }
           if (!preserveAbility) {
-            if (data.length > 0 && data[0].ability) abilityEl.value = data[0].ability;
+            if (data.length > 0 && data[0].ability) setSelectLoose(abilityEl, data[0].ability);
             // Objeto del set más usado (o vacío: no arrastrar el del Pokémon anterior)
             if (itemEl) itemEl.value = (data.length > 0 && data[0].item) || "";
             recalc();
@@ -599,23 +643,10 @@
         nameEl.value = member.name;
         syncPreMegaWrap();
         if (member.nature) natureEl.value = member.nature;
-        STAT_KEYS.forEach(function(k){
-          var val = (member.evs && member.evs[k] != null) ? member.evs[k] : 0;
-          var el = document.getElementById(prefix+"-pe-"+k);
-          var lbl = document.getElementById(prefix+"-pe-"+k+"-val");
-          if (el) el.value = val;
-          if (lbl) lbl.value = val;
-        });
-        (member.moves || []).forEach(function(mv, i){
-          var el = document.getElementById(prefix+"-move"+(i+1));
-          if (el) el.value = mv || "";
-        });
-        for (var i = (member.moves || []).length; i < 4; i++) {
-          var el = document.getElementById(prefix+"-move"+(i+1));
-          if (el) el.value = "";
-        }
+        setSpread(prefix, member.evs);
+        setMoves(prefix, member.moves, 4);
         loadAbilities(function(){
-          if (member.ability) abilityEl.value = member.ability;
+          if (member.ability) setSelectLoose(abilityEl, member.ability);
           if (itemEl) itemEl.value = member.item || "";
           loadSets(true); // populate set dropdown but don't override the member's values
           recalc();
@@ -645,16 +676,12 @@
 
     function applyTriplet(idx) {
       var t = tripletsCache[idx]; if (!t) return;
-      if (t.ability && abilityEl) abilityEl.value = t.ability;
-      natureEl.value = t.nature;
-      STAT_KEYS.forEach(function(k) {
-        var val = (t.evs && t.evs[k] != null) ? t.evs[k] : 0;
-        var el  = document.getElementById("def-pe-"+k);
-        var lbl = document.getElementById("def-pe-"+k+"-val");
-        if (el)  el.value = val;
-        if (lbl) lbl.value = val;
-      });
+      // Si la habilidad del set no existe en esta forma (p.ej. una Mega), se deja la actual.
+      if (t.ability && abilityEl) setSelectLoose(abilityEl, t.ability);
+      if (t.nature) natureEl.value = t.nature;
+      setSpread("def", t.evs);
       if (itemEl) itemEl.value = t.item || "";
+      syncNatureButtons("def");
       recalc();
     }
 
@@ -698,11 +725,11 @@
           });
           // --- ability dropdown ---
           var abPct = {};
-          (data.ability || []).forEach(function(a) { abPct[a.name] = a.pct; });
+          (data.ability || []).forEach(function(a) { abPct[looseKey(a.name)] = a.pct; });
           abilityEl.querySelectorAll("option").forEach(function(o) {
             if (!o.value) return;  // skip placeholder
             var base = o.value;
-            var pct  = abPct[base];
+            var pct  = abPct[looseKey(base)];
             o.textContent = pct != null ? base + " (" + pct + "%)" : base;
           });
           // --- item hints below item input ---
@@ -726,13 +753,16 @@
           if (fillItem && itemEl) {
             itemEl.value = (data.item && data.item.length) ? data.item[0].name : "";
           }
-          // ...y habilidad más usada; si no hay datos y solo tiene una (Megas), esa.
-          if (fillItem && abilityEl && !abilityEl.value) {
+          // ...y la habilidad más usada si está vacía (también al abrir un enlace);
+          // sin datos de uso, la primera disponible.
+          if (abilityEl && !abilityEl.value) {
             var abOpts = [].slice.call(abilityEl.options).map(function(o){ return o.value; }).filter(Boolean);
+            var optKeys = abOpts.map(looseKey);
             var topAb = (data.ability || []).map(function(a){ return a.name; })
-                          .filter(function(n){ return abOpts.indexOf(n) !== -1; })[0];
-            if (topAb) abilityEl.value = topAb;
-            else if (abOpts.length === 1) abilityEl.value = abOpts[0];
+                          .filter(function(n){ return optKeys.indexOf(looseKey(n)) !== -1; })[0];
+            if (topAb) setSelectLoose(abilityEl, topAb);
+            else if (abOpts.length) abilityEl.value = abOpts[0];
+            if (!fillItem) recalc();
           }
           if (fillItem) recalc();
         });
@@ -890,11 +920,8 @@
           if (d.ability) setSelectLoose(abilityEl, d.ability);
           document.getElementById(prefix + "-item").value = d.item || "";
           document.getElementById(prefix + "-nature").value = d.nature;
-          STAT_KEYS.forEach(function(k) {
-            var v = (d.pe && d.pe[k]) || 0;
-            document.getElementById(prefix + "-pe-" + k).value = v;
-            document.getElementById(prefix + "-pe-" + k + "-val").value = v;
-          });
+          setSpread(prefix, d.pe);
+          syncNatureButtons(prefix);
           var slots = prefix === "atk" ? 4 : 10;
           for (var i = 1; i <= slots; i++) {
             var el  = document.getElementById(prefix + "-move" + i);
@@ -1239,6 +1266,7 @@
     renderStats(document.getElementById("atk-stats"), data.atk, "atk");
     renderStats(document.getElementById("def-stats"), data.def, "def");
     syncNatureButtons("atk"); syncNatureButtons("def");
+    updatePeTotal("atk"); updatePeTotal("def");
     renderResults(
       document.getElementById("atk-results"),
       document.getElementById("atk-res-title"),
@@ -1293,12 +1321,17 @@
       var sl  = document.getElementById(p+"-pe-"+k);
       var lbl = document.getElementById(p+"-pe-"+k+"-val");
       if (!sl || !lbl) return;
-      sl.addEventListener("input", function(){ lbl.value = sl.value; });
-      // Número escrito a mano: se acota a 0-32 y mueve el deslizador.
+      // El deslizador no pasa del total: si no queda presupuesto, se frena ahí.
+      sl.addEventListener("input", function(){
+        var v = clampPE(p, k, sl.value);
+        if (String(v) !== sl.value) sl.value = v;
+        lbl.value = sl.value;
+        updatePeTotal(p);
+      });
+      // Número escrito a mano: se acota a 0-32 (y al total) y mueve el deslizador.
       lbl.addEventListener("input", function(){
         if (lbl.value === "") return;
-        var v = Math.max(0, Math.min(32, parseInt(lbl.value, 10) || 0));
-        sl.value = v;
+        sl.value = clampPE(p, k, lbl.value);
         sl.dispatchEvent(new Event("input", {bubbles: true}));
       });
       lbl.addEventListener("blur", function(){ lbl.value = sl.value; });
@@ -1306,11 +1339,34 @@
     });
   });
 
+  // Tocar a mano PE, naturaleza, habilidad, objeto o movimientos "suelta" el set
+  // elegido (el desplegable vuelve a "— set —"): así volver a elegir el mismo
+  // set lo aplica de nuevo. Los cambios hechos por código no disparan eventos.
+  ["atk", "def"].forEach(function(p) {
+    var setSel = document.getElementById(p === "atk" ? "atk-set" : "def-triplet");
+    function detach(ev) { if (ev.isTrusted !== false && setSel) setSel.value = ""; }
+    var ids = [p + "-nature", p + "-ability", p + "-item"];
+    STAT_KEYS.forEach(function(k) { ids.push(p + "-pe-" + k, p + "-pe-" + k + "-val"); });
+    if (p === "atk") for (var i = 1; i <= 4; i++) ids.push("atk-move" + i);  // el set del atacante trae movimientos
+    ids.forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) { el.addEventListener("input", detach); el.addEventListener("change", detach); }
+    });
+    document.querySelectorAll('.pe-step[data-pe-target^="' + p + '-pe-"]').forEach(function(b) {
+      b.addEventListener("click", function() { if (setSel) setSel.value = ""; });
+    });
+    document.querySelectorAll('.nat-btns[data-side="' + p + '"]').forEach(function(g) {
+      g.addEventListener("click", function() { if (setSel) setSel.value = ""; });
+    });
+  });
+  updatePeTotal("atk"); updatePeTotal("def");
+
   // Botones − / + (de 1 en 1) junto a cada deslizador.
   document.querySelectorAll(".pe-step").forEach(function(btn){
     btn.addEventListener("click", function(){
       var sl = document.getElementById(btn.dataset.peTarget);
-      var v = Math.max(0, Math.min(32, (parseInt(sl.value, 10) || 0) + parseInt(btn.dataset.step, 10)));
+      var m = /^(atk|def)-pe-(\w+)$/.exec(sl.id);
+      var v = clampPE(m[1], m[2], (parseInt(sl.value, 10) || 0) + parseInt(btn.dataset.step, 10));
       if (String(v) === sl.value) return;
       sl.value = v;
       sl.dispatchEvent(new Event("input", {bubbles: true}));

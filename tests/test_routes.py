@@ -51,3 +51,28 @@ def test_calc_endpoint_survives_garbage(client):
     for qs in ("", "?atk=zzz&def=zzz", "?atk=garchomp", "?atk=garchomp&def=incineroar&atk_move1=zzz",
                "?atk=garchomp&def=incineroar&atk_move1=earthquake&atk_pe_hp=abc&level=x"):
         assert client.get("/calculadora/calc" + qs).status_code < 500, qs
+
+
+@pytest.mark.parametrize("categoria", ["pokemon", "move", "ability", "type", "item"])
+@pytest.mark.parametrize("lang", ["en", "es"])
+def test_autocomplete_names_api(categoria, lang):
+    """Los autocompletados (buscador, calculadora) devuelven [{value, label}].
+    Cliente propio: la cookie de idioma no debe pasar al cliente compartido."""
+    from src.web import app
+    own = app.test_client()
+    own.set_cookie("lang", lang)
+    resp = own.get(f"/api/names/{categoria}")
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data and all(e["value"] and e["label"] for e in data[:50])
+
+
+def test_no_duplicate_function_names_in_web():
+    """Una función redefinida con el mismo nombre en web.py tapa a la primera en
+    silencio (pasó con _item_label y rompió el autocompletado de objetos)."""
+    import ast
+    from pathlib import Path
+    tree = ast.parse(Path(__file__).resolve().parent.parent.joinpath("src", "web.py").read_text(encoding="utf-8"))
+    names = [n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    dupes = sorted({n for n in names if names.count(n) > 1})
+    assert not dupes, dupes

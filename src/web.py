@@ -363,6 +363,9 @@ STAT_SPREAD_LABELS = [
 # clásico (máx. 256 EVs), y los IVs son siempre 31.
 PE_TO_EV = 8
 MAX_PE = 32
+# Presupuesto total de Puntos de Esfuerzo por Pokémon en Champions (todos los
+# sets reales de competitive_sets suman exactamente 66).
+MAX_PE_TOTAL = 66
 
 SEARCH_FILTERS = [
     ("min_hp", "p.hp"),
@@ -571,9 +574,10 @@ def _build_spread_variants(natures, evs_raw, ivs_raw):
     return variants
 
 
-def _item_label(name):
+def _source_item_label(name):
     """Nombre de objeto tal como viene de una fuente ('Choice Scarf') -> nombre
-    en el idioma activo (español de PokeAPI si existe)."""
+    en el idioma activo (español de PokeAPI si existe). Distinto de
+    `_item_label(row)`, que da el nombre inglés de una fila de `items`."""
     return gamenames.label("item", _normalize_item(name), en=name) if name else name
 
 
@@ -590,7 +594,7 @@ def _set_summary_label(item_options, nature_label, evs_text):
     'Dragoninite — Adamant (2 PS / 32 Atq / 32 Vel)', en el idioma activo."""
     parts = []
     if item_options:
-        parts.append(" / ".join(_item_label(i) for i in item_options))
+        parts.append(" / ".join(_source_item_label(i) for i in item_options))
     nature_evs = _nature_label(nature_label) if nature_label else ""
     if evs_text:
         nature_evs = f"{nature_evs} ({evs_text})" if nature_evs else f"({evs_text})"
@@ -1054,7 +1058,7 @@ def _triplet_usage_for_pokemon(conn, pokemon_id):
         evs_dict = dict(evs_tuple)
         pct = round(cnt / total * 100, 1)
         spread_text = _format_spread(_normalize_spread(evs_dict, 0), 0)
-        label = (f"{_ability_label(ability) or '—'} · {_item_label(item_disp) or '—'} · "
+        label = (f"{_ability_label(ability) or '—'} · {_source_item_label(item_disp) or '—'} · "
                  f"{_nature_label(nature)} · {spread_text} ({pct}%)")
         result.append({
             "ability": ability,
@@ -3513,6 +3517,8 @@ def calculadora():
     return render_template(
         "calculadora.html",
         natures=natures,
+        max_pe=MAX_PE,
+        max_pe_total=MAX_PE_TOTAL,
         # {naturaleza: [stat que sube, stat que baja]} en claves cortas
         # (atk/def/spa/spd/spe), de damage_calc.NATURES: para los botones ▲▼.
         nature_effects={n: [_NATURE_STAT_SHORT.get(up), _NATURE_STAT_SHORT.get(down)]
