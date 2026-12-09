@@ -1058,8 +1058,10 @@ def _triplet_usage_for_pokemon(conn, pokemon_id):
         evs_dict = dict(evs_tuple)
         pct = round(cnt / total * 100, 1)
         spread_text = _format_spread(_normalize_spread(evs_dict, 0), 0)
-        label = (f"{_ability_label(ability) or '—'} · {_source_item_label(item_disp) or '—'} · "
-                 f"{_nature_label(nature)} · {spread_text} ({pct}%)")
+        parts = [_ability_label(ability) or "—", _source_item_label(item_disp) or "—", _nature_label(nature)]
+        if spread_text:
+            parts.append(spread_text)
+        label = f"{' · '.join(parts)} ({pct}%)"
         result.append({
             "ability": ability,
             "item": _normalize_item(item_disp),
@@ -3826,6 +3828,27 @@ def database():
     return render_template("database.html")
 
 
+def _fill_missing_spreads(conn, pokemon_id, options):
+    """Sets publicados sin PE (p.ej. los legendarios nuevos de M-D en metavgc:
+    ni el paste ni la web traen el reparto). Si Smogon tiene repartos de ese
+    pokémon se usa el más común (misma naturaleza si puede) y se avisa en la
+    etiqueta; si no, se marca `no_spread` para que la calculadora no ponga los
+    PE a 0 como si fueran reales. No se inventa ningún reparto."""
+    for opt in options:
+        if any((opt.get("evs") or {}).values()):
+            continue
+        sp = smogon_stats.fallback_spread(conn, pokemon_id, opt.get("nature"))
+        if sp:
+            opt["evs"] = sp["sp"]
+            opt["spread_source"] = "smogon"
+            opt["label"] += " · " + tr("PE from Smogon (%(nature)s %(pct)s%%)",
+                                       nature=_nature_label(sp["nature"]), pct=round(sp["pct"]))
+        else:
+            opt["no_spread"] = True
+            opt["label"] += " · " + tr("no PE published")
+    return options
+
+
 @app.route("/calculadora/sets")
 def calculadora_sets():
     conn = get_db()
@@ -3833,7 +3856,7 @@ def calculadora_sets():
     pokemon, _ = _find_one(conn, "pokemon", name)
     if pokemon is None:
         return jsonify([])
-    return jsonify(_set_options_for_pokemon(conn, pokemon["id"]))
+    return jsonify(_fill_missing_spreads(conn, pokemon["id"], _set_options_for_pokemon(conn, pokemon["id"])))
 
 
 @app.route("/calculadora/move_usage")
@@ -3853,7 +3876,7 @@ def calculadora_triplets():
     pokemon, _ = _find_one(conn, "pokemon", name)
     if pokemon is None:
         return jsonify([])
-    return jsonify(_triplet_usage_for_pokemon(conn, pokemon["id"]))
+    return jsonify(_fill_missing_spreads(conn, pokemon["id"], _triplet_usage_for_pokemon(conn, pokemon["id"])))
 
 
 @app.route("/calculadora/field_usage")

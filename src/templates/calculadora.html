@@ -207,6 +207,7 @@
             <select id="atk-set" class="form-select form-select-sm" title="{{ _('Competitive set') }}">
               <option value="">{{ _("— competitive set —") }}</option>
             </select>
+            <div id="atk-set-note" class="small text-warning d-none"></div>
           </div>
           <div class="col-6">
             <select id="atk-nature" class="form-select form-select-sm" title="{{ _('Nature') }}">
@@ -366,6 +367,7 @@
             <select id="def-triplet" class="form-select form-select-sm" title="{{ _('Competitive set') }}">
               <option value="">{{ _("— ability · item · nature · PEs (usage %) —") }}</option>
             </select>
+            <div id="def-set-note" class="small text-warning d-none"></div>
           </div>
           <div class="col-6">
             <select id="def-nature" class="form-select form-select-sm" title="{{ _('Nature') }}">
@@ -462,7 +464,9 @@
     hits:{{ _("hits")|tojson }}, perHit:{{ _("Damage per hit")|tojson }}, currently:{{ _("currently")|tojson }}, noMoves:{{ _("No damaging moves.")|tojson }},
     clickApply:{{ _("Click to apply")|tojson }}, autofilled:{{ _("auto-filled >25%")|tojson }}, importing:{{ _("Importing…")|tojson }}, cantImport:{{ _("Could not import.")|tojson }},
     imported:{{ _("Imported")|tojson }}, importFailed:{{ _("Import failed.")|tojson }}, del:{{ _("Delete")|tojson }}, notes:{{ _("Notes…")|tojson }}, saveNote:{{ _("Save note")|tojson }},
-    saved:{{ _("Saved ✓")|tojson }}, savedCalcs:{{ _("Saved calculations")|tojson }}, ab:{{ _("— ability —")|tojson }}, set:{{ _("— competitive set —")|tojson }}, trip:{{ _("— ability · item · nature · PEs (usage %) —")|tojson }}};
+    saved:{{ _("Saved ✓")|tojson }}, savedCalcs:{{ _("Saved calculations")|tojson }}, ab:{{ _("— ability —")|tojson }}, set:{{ _("— competitive set —")|tojson }}, trip:{{ _("— ability · item · nature · PEs (usage %) —")|tojson }},
+    noSpread:{{ _("This set was published without PE: your current PE were kept.")|tojson }},
+    smogonSpread:{{ _("PE are the most common Smogon spread, not the ones from this team.")|tojson }}};
   var TYPE_COLOR  = {
     normal:"#A8A878",fighting:"#C03028",flying:"#A890F0",poison:"#A040A0",
     ground:"#E0C068",rock:"#B8A038",bug:"#A8B820",ghost:"#705898",
@@ -512,6 +516,19 @@
   }
   // Carga un reparto completo (sets, equipos, pastes): las estadísticas que no
   // vienen quedan a 0, así no se arrastra nada de lo que hubiera antes.
+  // Aviso bajo el selector de set: el set no trae PE (se conservan los actuales)
+  // o los PE son el reparto más común de Smogon. s=null lo oculta.
+  function spreadNote(prefix, s) {
+    var el = document.getElementById(prefix + "-set-note"); if (!el) return;
+    var msg = s && s.no_spread ? T.noSpread : (s && s.spread_source === "smogon" ? T.smogonSpread : "");
+    el.textContent = msg; el.classList.toggle("d-none", !msg);
+  }
+  // Aplica los PE de un set salvo que venga sin reparto publicado.
+  function applySetSpread(prefix, s) {
+    if (!s.no_spread) setSpread(prefix, s.evs);
+    spreadNote(prefix, s);
+  }
+
   function setSpread(prefix, pe) {
     pe = pe || {};
     STAT_KEYS.forEach(function(k) {
@@ -551,9 +568,9 @@
     var initAbility = abilityEl.dataset.init || "";
 
     function applySet(idx) {
-      var s = setsCache[idx]; if (!s) return;
+      var s = setsCache[idx]; if (!s) { spreadNote(prefix, null); return; }
       if (s.nature) natureEl.value = s.nature;
-      setSpread(prefix, s.evs);
+      applySetSpread(prefix, s);
       setMoves(prefix, s.moves, 4);
       if (s.ability) setSelectLoose(abilityEl, s.ability);  // "Good as Gold" == "Good As Gold"
       if (itemEl) itemEl.value = s.item || "";
@@ -619,7 +636,7 @@
     });
     abilityEl.addEventListener("change", recalc);
     setEl.addEventListener("change", function(){
-      if (setEl.value !== "") applySet(parseInt(setEl.value, 10));
+      applySet(setEl.value === "" ? -1 : parseInt(setEl.value, 10));
     });
 
     // Initial load (if Pokémon already set from URL)
@@ -675,11 +692,11 @@
     });
 
     function applyTriplet(idx) {
-      var t = tripletsCache[idx]; if (!t) return;
+      var t = tripletsCache[idx]; if (!t) { spreadNote("def", null); return; }
       // Si la habilidad del set no existe en esta forma (p.ej. una Mega), se deja la actual.
       if (t.ability && abilityEl) setSelectLoose(abilityEl, t.ability);
       if (t.nature) natureEl.value = t.nature;
-      setSpread("def", t.evs);
+      applySetSpread("def", t);
       if (itemEl) itemEl.value = t.item || "";
       syncNatureButtons("def");
       recalc();
@@ -865,7 +882,7 @@
     });
     abilityEl.addEventListener("change", recalc);
     tripletEl.addEventListener("change", function() {
-      if (tripletEl.value !== "") applyTriplet(parseInt(tripletEl.value, 10));
+      applyTriplet(tripletEl.value === "" ? -1 : parseInt(tripletEl.value, 10));
     });
 
     // When a def-move input changes manually, update its badge
@@ -1344,7 +1361,7 @@
   // set lo aplica de nuevo. Los cambios hechos por código no disparan eventos.
   ["atk", "def"].forEach(function(p) {
     var setSel = document.getElementById(p === "atk" ? "atk-set" : "def-triplet");
-    function detach(ev) { if (ev.isTrusted !== false && setSel) setSel.value = ""; }
+    function detach(ev) { if (ev.isTrusted !== false && setSel) { setSel.value = ""; spreadNote(p, null); } }
     var ids = [p + "-nature", p + "-ability", p + "-item"];
     STAT_KEYS.forEach(function(k) { ids.push(p + "-pe-" + k, p + "-pe-" + k + "-val"); });
     if (p === "atk") for (var i = 1; i <= 4; i++) ids.push("atk-move" + i);  // el set del atacante trae movimientos
@@ -1353,10 +1370,10 @@
       if (el) { el.addEventListener("input", detach); el.addEventListener("change", detach); }
     });
     document.querySelectorAll('.pe-step[data-pe-target^="' + p + '-pe-"]').forEach(function(b) {
-      b.addEventListener("click", function() { if (setSel) setSel.value = ""; });
+      b.addEventListener("click", function() { if (setSel) { setSel.value = ""; spreadNote(p, null); } });
     });
     document.querySelectorAll('.nat-btns[data-side="' + p + '"]').forEach(function(g) {
-      g.addEventListener("click", function() { if (setSel) setSel.value = ""; });
+      g.addEventListener("click", function() { if (setSel) { setSel.value = ""; spreadNote(p, null); } });
     });
   });
   updatePeTotal("atk"); updatePeTotal("def");

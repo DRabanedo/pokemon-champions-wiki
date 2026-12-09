@@ -86,6 +86,23 @@ def parse_spread(spread):
     return {"nature": nature.lower(), "sp": dict(zip(_STAT_KEYS, values))}
 
 
+def fallback_spread(conn, pokemon_id, nature=None):
+    """Reparto más usado en Smogon para `pokemon_id` (el mes más reciente que lo
+    tenga, de cualquier regulación), preferiendo la misma naturaleza. Para sets
+    de torneo publicados sin PE. None si Smogon no tiene repartos suyos.
+    Devuelve {'nature', 'sp' (Puntos de Esfuerzo), 'pct', 'format', 'month'}."""
+    rows = conn.execute(
+        """SELECT format, month, name, pct FROM smogon_details
+           WHERE pokemon_id = ? AND kind = 'spread'
+             AND month = (SELECT MAX(month) FROM smogon_details WHERE pokemon_id = ? AND kind = 'spread')
+           ORDER BY pct DESC""", (pokemon_id, pokemon_id)).fetchall()
+    if not rows:
+        return None
+    want = (nature or "").lower()
+    row = next((r for r in rows if want and r["name"].lower().startswith(want + ":")), rows[0])
+    return {**parse_spread(row["name"]), "pct": row["pct"], "format": row["format"], "month": row["month"]}
+
+
 def pokemon_stats(conn, pokemon_id, regulation=None, best_of=1):
     """Ficha de uso de un pokémon en una regulación (mes con detalle, cutoff
     1760). Devuelve None si no hay datos; si no, un dict con:

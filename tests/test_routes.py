@@ -76,3 +76,17 @@ def test_no_duplicate_function_names_in_web():
     names = [n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
     dupes = sorted({n for n in names if names.count(n) > 1})
     assert not dupes, dupes
+
+
+@pytest.mark.parametrize("endpoint", ["sets", "triplets"])
+@pytest.mark.parametrize("name", ["regidrago", "maushold", "incineroar"])
+def test_calc_sets_never_offer_fake_zero_spread(client, endpoint, name):
+    """Un set publicado sin PE (Regidrago en metavgc) no puede llegar a la
+    calculadora como un reparto real de todo 0: o trae PE (los suyos o el
+    reparto más común de Smogon, marcado) o va marcado `no_spread`."""
+    data = client.get(f"/calculadora/{endpoint}?pokemon={name}").get_json()
+    for opt in data:
+        has_pe = any(opt["evs"].values())
+        assert has_pe != bool(opt.get("no_spread")), opt["label"]
+        if opt.get("spread_source") == "smogon":
+            assert "Smogon" in opt["label"] and sum(opt["evs"].values()) <= 66
