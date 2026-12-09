@@ -1976,10 +1976,12 @@ def _calc_move_damage(conn, move, atk, dfn, field):
     if ((a_ab == "technician" and power <= 60)
             or (a_ab == "mega-launcher" and "pulse" in flags)
             or (a_ab == "strong-jaw" and "bite" in flags)
+            or (a_ab == "sharpness" and "slicing" in flags)
             or (a_ab == "steely-spirit" and move_type == "steel")):
         bp_mods.append(6144)
     if (a_ab == "tough-claws" and "contact" in flags) \
-            or (a_ab == "sheer-force" and _has_secondary(move)):
+            or (a_ab == "sheer-force" and _has_secondary(move)) \
+            or (a_ab == "punk-rock" and "sound" in flags):
         bp_mods.append(5325)
     if has_ate:
         bp_mods.append(4915)
@@ -2050,7 +2052,7 @@ def _calc_move_damage(conn, move, atk, dfn, field):
     # La calculadora no pide la vida actual: como Showdown, asume vida llena.
     if d_ab in ("multiscale", "shadow-shield"):
         final_mods.append(2048)
-    if d_ab == "fluffy" and "contact" in flags:
+    if (d_ab == "fluffy" and "contact" in flags) or (d_ab == "punk-rock" and "sound" in flags):
         final_mods.append(2048)
     if d_ab in ("filter", "solid-rock", "prism-armor") and type_eff > 1:
         final_mods.append(3072)

@@ -68,7 +68,19 @@ for (const m of champ.moves.all()) {
 const species = [];
 for (const s of champ.species.all()) {
   if (!(s.num > 0)) continue;
-  species.push({ id: s.id, name: s.name, nfe: !!s.nfe, abilities: s.abilities });
+  species.push({
+    id: s.id, name: s.name, nfe: !!s.nfe, abilities: s.abilities,
+    // Movimientos usables en Champions (incluye los heredados de la forma
+    // base/preevolución). Champions no tiene niveles: todo es "9M".
+    learnset: [...champ.species.getMovePool(s.id)].sort(),
+  });
+}
+
+// Textos de habilidades del mod (Champions cambia algunas, p. ej. Healer).
+const abilities = [];
+for (const a of champ.abilities.all()) {
+  if (!(a.num > 0)) continue;
+  abilities.push({ id: a.id, name: a.name, desc: a.desc || '', shortDesc: a.shortDesc || '' });
 }
 
 fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
@@ -78,5 +90,6 @@ fs.writeFileSync(outPath, JSON.stringify({
   showdownVersion: require('pokemon-showdown/package.json').version,
   moves,
   species,
+  abilities,
 }));
-console.log(`${moves.length} movimientos y ${species.length} especies exportados (mod '${champMod}') -> ${outPath}`);
+console.log(`${moves.length} movimientos, ${species.length} especies y ${abilities.length} habilidades exportados (mod '${champMod}') -> ${outPath}`);

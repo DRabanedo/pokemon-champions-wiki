@@ -53,9 +53,14 @@ regla — anotadas aquí para no repetir el error:
   mecánicas de la calculadora (contacto, sonido, puño...) ya no existen:
   salen de `moves.flags`. No parchear `moves` a mano ni reintroducir listas
   en `web.py`; los cambios Champions vs Gen 9 viven en `move_changes`.
-  Showdown también aporta `moves.secondaries` (Sheer Force), `pokemon.nfe`
-  (Eviolite) y rellena habilidades **solo** de formas que PokeAPI deja sin
-  ninguna (p. ej. Megas nuevas de Champions); para el resto manda PokeAPI.
+  Showdown también manda en los **movimientos aprendibles** (`pokemon_moves`
+  se reemplaza con la lista de Champions, `learn_method='champions'`; solo
+  se conserva PokeAPI si Showdown no tiene lista para ese Pokémon) y en los
+  **textos de habilidades**. Además aporta `moves.secondaries` (Sheer Force),
+  `pokemon.nfe` (Eviolite) y rellena habilidades **solo** de formas que
+  PokeAPI deja sin ninguna (Megas nuevas de Champions). Nombres de Pokémon
+  que no casan con el id de Showdown → `SPECIES_ID_REMAPS` en
+  `populate_showdown.py`.
 - **Nunca un whitelist hardcodeado en `web.py` que duplique una tabla.**
   Pasó dos veces (`COMPETITIVE_POKEMON`, `CHAMPIONS_ITEMS`): alguien filtró
   resultados de búsqueda contra un `frozenset` escrito a mano en vez de

@@ -171,7 +171,24 @@ def populate_showdown(conn):
     print(f"  En Showdown pero no en nuestra BD ({len(unmatched_sd)}): {', '.join(unmatched_sd[:15])}{'...' if len(unmatched_sd) > 15 else ''}")
 
     _overlay_species(conn, data.get("species") or [])
+    _overlay_ability_texts(conn, data.get("abilities") or [])
     return overlaid
+
+
+# Nombres de Pokémon de PokeAPI cuyo id en Showdown no es "quitar guiones".
+SPECIES_ID_REMAPS = {
+    "basculegion-female": "basculegionf",
+    "indeedee-female": "indeedeef",
+    "indeedee-male": "indeedee",
+    "meowstic-male-mega": "meowsticmega",
+    "tauros-paldea-aqua-breed": "taurospaldeaaqua",
+    "tauros-paldea-blaze-breed": "taurospaldeablaze",
+    "tauros-paldea-combat-breed": "taurospaldeacombat",
+}
+
+
+def _species_id(pokemon_name):
+    return SPECIES_ID_REMAPS.get(pokemon_name, pokemon_name.replace("-", ""))
 
 
 def _ability_slug(name):
@@ -179,16 +196,27 @@ def _ability_slug(name):
 
 
 def _overlay_species(conn, species):
-    """`pokemon.nfe` (para Eviolite) y habilidades de formas que PokeAPI aún no
-    tiene (p. ej. Megas nuevas de Champions). Las habilidades solo se rellenan
-    si el Pokémon no tiene ninguna: para el resto manda PokeAPI."""
+    """Datos de especie de Showdown (mod Champions):
+      - `pokemon.nfe` (para Eviolite).
+      - Movimientos aprendibles: Showdown manda (Champions tiene su propia
+        lista, distinta de la de Escarlata/Púrpura, p. ej. Feint en Maushold).
+        Se reemplaza `pokemon_moves` con learn_method='champions' (Champions no
+        tiene niveles ni MT). Si Showdown no tiene lista, se conserva PokeAPI.
+      - Habilidades solo para formas que PokeAPI deja sin ninguna (Megas
+        nuevas de Champions); para el resto manda PokeAPI."""
     sd = {s["id"]: s for s in species}
     ability_ids = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM abilities")}
+    move_ids = {}
+    for r in conn.execute("SELECT id, name FROM moves"):
+        move_ids[ID_REMAPS.get(r["name"], r["name"].replace("-", ""))] = r["id"]
     nfe_set = 0
     unmatched = []
     filled = []
+    learnsets = 0
+    kept_pokeapi = []
+    unknown_moves = set()
     for p in conn.execute("SELECT id, name FROM pokemon").fetchall():
-        s = sd.get(p["name"].replace("-", ""))
+        s = sd.get(_species_id(p["name"]))
         # Formas con nombre largo en PokeAPI (tauros-paldea-combat-breed...):
         # el estado evolutivo es el de la especie base.
         base = s or sd.get(p["name"].split("-")[0])
@@ -201,6 +229,20 @@ def _overlay_species(conn, species):
 
         if s is None:
             continue
+
+        pool = [move_ids[m] for m in s.get("learnset") or [] if m in move_ids]
+        unknown_moves.update(m for m in s.get("learnset") or [] if m not in move_ids)
+        if pool:
+            conn.execute("DELETE FROM pokemon_moves WHERE pokemon_id=?", (p["id"],))
+            conn.executemany(
+                "INSERT OR IGNORE INTO pokemon_moves (pokemon_id, move_id, learn_method, level_learned_at) "
+                "VALUES (?, ?, 'champions', NULL)",
+                [(p["id"], mid) for mid in pool],
+            )
+            learnsets += 1
+        else:
+            kept_pokeapi.append(p["name"])
+
         has_any = conn.execute(
             "SELECT 1 FROM pokemon_abilities WHERE pokemon_id=? LIMIT 1", (p["id"],)
         ).fetchone()
@@ -219,5 +261,28 @@ def _overlay_species(conn, species):
     conn.commit()
     print(f"  Especies con nfe desde Showdown: {nfe_set} (sin equivalente: {len(unmatched)}"
           f"{': ' + ', '.join(unmatched[:10]) if unmatched else ''})")
+    print(f"  Movimientos aprendibles desde Showdown: {learnsets} Pokémon"
+          f" (sin lista en Showdown, se queda PokeAPI: {', '.join(kept_pokeapi) or 'ninguno'})")
+    if unknown_moves:
+        print(f"  Movimientos de Showdown que no están en nuestra BD ({len(unknown_moves)}): "
+              f"{', '.join(sorted(unknown_moves)[:15])}")
     if filled:
         print(f"  Habilidades rellenadas desde Showdown (PokeAPI no tenía): {', '.join(filled)}")
+
+
+def _overlay_ability_texts(conn, abilities):
+    """Textos de habilidades: Showdown (mod Champions) manda, porque refleja
+    los cambios de Champions (Healer 50 %, Unseen Fist...). Si Showdown no
+    tiene texto, se conserva el de PokeAPI."""
+    n = 0
+    for a in abilities:
+        if not (a.get("desc") or a.get("shortDesc")):
+            continue
+        cur = conn.execute(
+            "UPDATE abilities SET effect=COALESCE(NULLIF(?, ''), effect), "
+            "short_effect=COALESCE(NULLIF(?, ''), short_effect) WHERE name=?",
+            (a.get("desc"), a.get("shortDesc"), _ability_slug(a["name"]).replace("(", "").replace(")", "")),
+        )
+        n += cur.rowcount
+    conn.commit()
+    print(f"  Textos de habilidades desde Showdown: {n}")

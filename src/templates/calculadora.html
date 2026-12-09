@@ -430,8 +430,11 @@
             var o = document.createElement("option");
             o.value = i; o.textContent = s.label; setEl.appendChild(o);
           });
-          if (!preserveAbility && data.length > 0) {
-            if (data[0].ability) abilityEl.value = data[0].ability;
+          if (!preserveAbility) {
+            if (data.length > 0 && data[0].ability) abilityEl.value = data[0].ability;
+            // Objeto del set más usado (o vacío: no arrastrar el del Pokémon anterior)
+            if (itemEl) itemEl.value = (data.length > 0 && data[0].item) || "";
+            recalc();
           }
         });
     }
@@ -546,7 +549,7 @@
         });
     }
 
-    function loadFieldUsage() {
+    function loadFieldUsage(fillItem) {
       var name = nameEl.value.trim();
       if (!name) {
         // Reset nature options to base labels
@@ -594,6 +597,19 @@
               hintsEl.appendChild(span);
             });
           }
+          // Al cambiar de Pokémon: objeto más usado (o vacío, no el del anterior)
+          if (fillItem && itemEl) {
+            itemEl.value = (data.item && data.item.length) ? data.item[0].name : "";
+          }
+          // ...y habilidad más usada; si no hay datos y solo tiene una (Megas), esa.
+          if (fillItem && abilityEl && !abilityEl.value) {
+            var abOpts = [].slice.call(abilityEl.options).map(function(o){ return o.value; }).filter(Boolean);
+            var topAb = (data.ability || []).map(function(a){ return a.name; })
+                          .filter(function(n){ return abOpts.indexOf(n) !== -1; })[0];
+            if (topAb) abilityEl.value = topAb;
+            else if (abOpts.length === 1) abilityEl.value = abOpts[0];
+          }
+          if (fillItem) recalc();
         });
     }
 
@@ -687,7 +703,7 @@
       _defMoveUsage = {};
       loadAbilities(function() {
         loadTriplets();
-        loadFieldUsage();
+        loadFieldUsage(true);
         autoFillMoves(true);
         recalc();
       });
