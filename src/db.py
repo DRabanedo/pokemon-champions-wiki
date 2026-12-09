@@ -170,6 +170,13 @@ CREATE TABLE IF NOT EXISTS items (
 
 CREATE INDEX IF NOT EXISTS idx_items_category ON items (category);
 
+-- Pares clave/valor del pipeline (p.ej. last_update = fecha ISO del último
+-- scripts/update_all.py completo). La web la muestra en el pie de página.
+CREATE TABLE IF NOT EXISTS meta (
+    key TEXT PRIMARY KEY,
+    value TEXT
+);
+
 CREATE TABLE IF NOT EXISTS regulations (
     code TEXT PRIMARY KEY,
     order_index INTEGER NOT NULL,
@@ -237,6 +244,19 @@ def get_connection(path: Path = DB_PATH) -> sqlite3.Connection:
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def set_meta(conn: sqlite3.Connection, key: str, value: str) -> None:
+    conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, value))
+    conn.commit()
+
+
+def get_meta(conn: sqlite3.Connection, key: str, default=None):
+    try:
+        row = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    except sqlite3.OperationalError:  # BD antigua sin tabla meta
+        return default
+    return row[0] if row else default
 
 
 def create_schema(conn: sqlite3.Connection) -> None:

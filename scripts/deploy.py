@@ -84,6 +84,29 @@ def _request(method, url, headers, **kwargs):
     return resp
 
 
+def _ensure_static_mapping(base, headers, domain, user):
+    """Garantiza (idempotente) que PythonAnywhere sirva /static/ directamente
+    desde src/static/ en vez de pasar por Flask."""
+    url, path = "/static/", f"/home/{user}/{REMOTE_DIR}/src/static/"
+    api = f"{base}/webapps/{domain}/static_files/"
+    resp = _request("GET", api, headers)
+    if resp.status_code != 200:
+        print(f"Aviso: no se pudieron leer los archivos estáticos ({resp.status_code}); se omite.")
+        return
+    existing = next((m for m in resp.json() if m.get("url") == url), None)
+    if existing and existing.get("path") == path:
+        print("Estáticos: mapeo /static/ ya configurado.")
+        return
+    if existing:
+        resp = _request("PATCH", f"{api}{existing['id']}/", headers, data={"url": url, "path": path})
+    else:
+        resp = _request("POST", api, headers, data={"url": url, "path": path})
+    if resp.status_code not in (200, 201):
+        print(f"Aviso: no se pudo configurar /static/: {resp.status_code} {resp.text[:200]}")
+    else:
+        print(f"Estáticos: /static/ -> {path}")
+
+
 def _changed_files(full):
     """(archivos a subir, archivos a borrar) entre el último despliegue y HEAD."""
     last = STATE_FILE.read_text(encoding="utf-8").strip() if STATE_FILE.exists() else ""
@@ -190,6 +213,7 @@ def main():
     if resp.status_code != 200 or not resp.json():
         sys.exit(f"No se encontró la web app: {resp.status_code} {resp.text[:200]}")
     domain = resp.json()[0]["domain_name"]
+    _ensure_static_mapping(base, headers, domain, user)
     resp = _request("POST", f"{base}/webapps/{domain}/reload/", headers)
     if resp.status_code != 200:
         sys.exit(f"Error recargando {domain}: {resp.status_code} {resp.text[:200]}")

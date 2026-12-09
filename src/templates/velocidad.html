@@ -134,6 +134,31 @@
   </table>
 </div>
 {% endif %}
+
+{% if tiers %}
+<hr class="my-5">
+<h2 class="h4 mb-2" id="meta-speed">Meta speed tiers</h2>
+<p class="text-muted small">
+  Final Speed (level 50, IVs 31) of the most used spreads of the top Pokémon on the Smogon
+  ladder (rating 1760+, last published month). Apply Choice Scarf (×1.5), Tailwind (×2) or
+  Trick Room (slowest moves first) to the whole table to see how the order changes.
+</p>
+<div class="d-flex flex-wrap gap-3 align-items-center mb-2">
+  <select id="tier-reg" class="form-select form-select-sm" style="width:auto">
+    {% for code in tiers|sort(reverse=true) %}<option value="{{ code }}" {{ 'selected' if code == tier_default }}>{{ code }} ({{ tiers[code].month }})</option>{% endfor %}
+  </select>
+  <div class="form-check"><input class="form-check-input tier-mod" type="checkbox" id="tier-scarf"><label class="form-check-label" for="tier-scarf">Choice Scarf ×1.5</label></div>
+  <div class="form-check"><input class="form-check-input tier-mod" type="checkbox" id="tier-tw"><label class="form-check-label" for="tier-tw">Tailwind ×2</label></div>
+  <div class="form-check"><input class="form-check-input tier-mod" type="checkbox" id="tier-tr"><label class="form-check-label" for="tier-tr">Trick Room</label></div>
+</div>
+<div class="table-responsive">
+  <table class="table table-sm table-striped align-middle" id="tier-table">
+    <thead><tr><th>#</th><th>Pokémon</th><th>Usage</th><th>Spread</th><th class="text-center">Base</th><th class="text-center">Spe EPs</th><th class="text-center">Speed</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</div>
+<script type="application/json" id="tier-data">{{ tiers|tojson }}</script>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
@@ -193,6 +218,33 @@
   }
 
   for (var i = 1; i <= 6; i++) setupRow(i);
+})();
+</script>
+
+<script>
+(function () {
+  var dataEl = document.getElementById('tier-data');
+  if (!dataEl) return;
+  var DATA = JSON.parse(dataEl.textContent);
+  var reg = document.getElementById('tier-reg'), body = document.querySelector('#tier-table tbody');
+  var scarf = document.getElementById('tier-scarf'), tw = document.getElementById('tier-tw'), tr = document.getElementById('tier-tr');
+  function esc(t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+  function render() {
+    var rows = DATA[reg.value].rows.map(function (r) {
+      var v = scarf.checked ? Math.floor(r.speed * 3 / 2) : r.speed;
+      if (tw.checked) v *= 2;
+      return {r: r, v: v};
+    });
+    rows.sort(function (a, b) { return tr.checked ? a.v - b.v : b.v - a.v; });
+    body.innerHTML = rows.map(function (x, i) {
+      var name = x.r.name.replace(/-/g, ' ');
+      return '<tr><td>' + (i + 1) + '</td><td><a class="text-capitalize" href="/pokemon/' + encodeURIComponent(x.r.name) + '">' + esc(name) +
+        '</a></td><td>' + x.r.usage_pct.toFixed(1) + '%</td><td class="small text-muted">' + esc(x.r.spread) + ' (' + x.r.spread_pct.toFixed(0) +
+        '%)</td><td class="text-center">' + x.r.base_speed + '</td><td class="text-center">' + x.r.speed_sp + '</td><td class="text-center fw-semibold">' + x.v + '</td></tr>';
+    }).join('');
+  }
+  [reg, scarf, tw, tr].forEach(function (el) { el.addEventListener('change', render); });
+  render();
 })();
 </script>
 {% endblock %}
