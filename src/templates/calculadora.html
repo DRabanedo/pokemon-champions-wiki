@@ -1,37 +1,37 @@
 {% extends "base.html" %}
-{% block title %}Calculator - Pokémon Champions{% endblock %}
+{% block title %}{{ _("Calculator - Pokémon Champions") }}{% endblock %}
 
 {% block content %}
 {# Extras per Pokémon panel: current HP %, Intimidate received, Showdown paste import #}
 {% macro side_extras(p) %}
 <div class="d-flex align-items-center gap-3 flex-wrap mb-2">
   <div class="d-flex align-items-center gap-1">
-    <label class="small mb-0" for="{{ p }}-hp-pct">HP %</label>
+    <label class="small mb-0" for="{{ p }}-hp-pct">{{ _("HP %") }}</label>
     <input type="number" id="{{ p }}-hp-pct" class="form-control form-control-sm text-center px-1" style="width:4.4rem"
            min="1" max="100" value="{{ args.get(p ~ '_hp_pct', 100)|int }}"
-           title="Current HP % of this Pokémon when it is hit (Multiscale / Shadow Shield only work at 100%)">
+           title="{{ _('Current HP % of this Pokémon when it is hit (Multiscale / Shadow Shield only work at 100%)') }}">
   </div>
   <div class="form-check mb-0">
     <input class="form-check-input" type="checkbox" id="{{ p }}-intimidated"
            {% if args.get(p ~ '_intimidated') == '1' %}checked{% endif %}>
     <label class="form-check-label small" for="{{ p }}-intimidated"
-           title="Applies -1 Atk (respects Clear Amulet, Hyper Cutter, Clear Body, Inner Focus, Own Tempo, Oblivious, Scrappy...). Auto-ticked when the opponent has Intimidate.">
-      Intimidated (-1 Atk)</label>
+           title="{{ _('Applies -1 Atk (respects Clear Amulet, Hyper Cutter, Clear Body, Inner Focus, Own Tempo, Oblivious, Scrappy...). Auto-ticked when the opponent has Intimidate.') }}">
+      {{ _("Intimidated (-1 Atk)") }}</label>
   </div>
 </div>
 <details class="mb-2" id="{{ p }}-paste-wrap">
-  <summary class="small text-muted" style="cursor:pointer">Import Showdown paste</summary>
+  <summary class="small text-muted" style="cursor:pointer">{{ _("Import Showdown paste") }}</summary>
   <textarea id="{{ p }}-paste" class="form-control form-control-sm mt-1" rows="5"
             placeholder="Garchomp @ Choice Band&#10;Ability: Rough Skin&#10;EVs: 252 Atk / 4 SpD / 252 Spe&#10;Jolly Nature&#10;- Earthquake"></textarea>
   <div class="d-flex align-items-center gap-2 mt-1">
-    <button type="button" class="btn btn-sm btn-outline-secondary paste-import-btn" data-prefix="{{ p }}">Import</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary paste-import-btn" data-prefix="{{ p }}">{{ _("Import") }}</button>
     <span id="{{ p }}-paste-msg" class="small"></span>
   </div>
 </details>
 {% endmacro %}
 <div class="d-flex justify-content-between align-items-center mb-3">
-  <h1 class="h3 mb-0">Damage Calculator <span class="badge bg-danger fs-6">Champions</span></h1>
-  <small class="text-muted">EPs 0–32 · IVs always 31</small>
+  <h1 class="h3 mb-0">{{ _("Damage Calculator") }} <span class="badge bg-danger fs-6">{{ _("Champions") }}</span></h1>
+  <small class="text-muted">{{ _("EPs 0–32 · IVs always 31") }}</small>
 </div>
 
 
@@ -39,9 +39,9 @@
 <!-- ═══ My Team selector ═══ -->
 <div class="card card-body mb-3 py-2">
   <div class="d-flex align-items-center gap-3 flex-wrap">
-    <label class="small fw-semibold text-muted mb-0 text-nowrap">My Team:</label>
+    <label class="small fw-semibold text-muted mb-0 text-nowrap">{{ _("My Team:") }}</label>
     <select id="my-team-select" class="form-select form-select-sm" style="max-width:220px">
-      <option value="">— select a team —</option>
+      <option value="">{{ _("— select a team —") }}</option>
       {% for t in my_teams %}
       <option value="{{ t.id }}">{{ t.name }}</option>
       {% endfor %}
@@ -57,7 +57,7 @@
   <!-- ─── ATTACKER ─── -->
   <div class="col-lg-5" id="atk-panel">
     <div class="card h-100">
-      <div class="card-header fw-semibold py-2">Attacker</div>
+      <div class="card-header fw-semibold py-2">{{ _("Attacker") }}</div>
       <div class="card-body">
 
         <!-- Sprite + name -->
@@ -65,7 +65,7 @@
           <img id="atk-sprite" src="" width="52" height="52" alt="" style="display:none; object-fit:contain">
           <div class="flex-grow-1">
             <input type="text" id="atk-name" class="form-control form-control-sm"
-                   autocomplete="off" placeholder="Attacker Pokémon…"
+                   autocomplete="off" placeholder="{{ _('Attacker Pokémon…') }}"
                    value="{{ args.get('atk','') }}">
           </div>
         </div>
@@ -74,7 +74,7 @@
         <div id="atk-premega-wrap" class="d-none mb-1">
           <div class="form-check form-check-inline mb-0">
             <input class="form-check-input" type="checkbox" id="atk-premega">
-            <label class="form-check-label small text-warning" for="atk-premega">Pre-mega stats</label>
+            <label class="form-check-label small text-warning" for="atk-premega">{{ _("Pre-mega stats") }}</label>
           </div>
         </div>
 
@@ -84,17 +84,17 @@
         <!-- Ability -->
         <select id="atk-ability" class="form-select form-select-sm mb-2"
                 data-init="{{ args.get('atk_ability', '') }}">
-          <option value="">— ability —</option>
+          <option value="">{{ _("— ability —") }}</option>
         </select>
 
         <!-- Competitive set -->
         <select id="atk-set" class="form-select form-select-sm mb-2">
-          <option value="">— competitive set —</option>
+          <option value="">{{ _("— competitive set —") }}</option>
         </select>
 
         <!-- Item -->
         <input type="text" id="atk-item" class="form-control form-control-sm mb-2"
-               autocomplete="off" placeholder="Item…"
+               autocomplete="off" placeholder="{{ _('Item…') }}"
                value="{{ args.get('atk_item', '') }}">
 
         <!-- EP spread + per-stat stages -->
@@ -110,7 +110,7 @@
               {% if key != 'hp' %}
               <input type="number" id="atk-stage-{{ key }}" class="form-control form-control-sm text-center px-0"
                      min="-6" max="6" value="{{ args.get('atk_stage_' + key, '0')|int }}"
-                     title="{{ label }} stage" placeholder="0">
+                     title="{{ _('%(label)s stage', label=label) }}" placeholder="0">
               {% endif %}
             </div>
             {% endfor %}
@@ -128,7 +128,7 @@
         <div class="mb-2">
           <select id="atk-nature" class="form-select form-select-sm">
             {% for n in natures %}
-            <option value="{{ n }}" {% if args.get('atk_nature','hardy')==n %}selected{% endif %}>{{ n|capitalize }}{% if _nat_fx[n] is defined %} ({{ _nat_fx[n] }}){% endif %}</option>
+            <option value="{{ n }}" {% if args.get('atk_nature','hardy')==n %}selected{% endif %}>{{ nname(n) }}{% if _nat_fx[n] is defined %} ({{ _nat_fx[n] }}){% endif %}</option>
             {% endfor %}
           </select>
         </div>
@@ -138,19 +138,19 @@
           <div class="form-check mb-0">
             <input class="form-check-input" type="checkbox" id="burn-atk"
                    {% if args.get('burn_atk')=='1' %}checked{% endif %}>
-            <label class="form-check-label small" for="burn-atk">Burned</label>
+            <label class="form-check-label small" for="burn-atk">{{ _("Burned") }}</label>
           </div>
         </div>
         {{ side_extras('atk') }}
         <div id="atk-stats" class="d-flex gap-2 justify-content-between text-center mb-3 px-1"></div>
 
         <!-- Moves -->
-        <div class="small fw-semibold text-muted mb-1">Moves</div>
+        <div class="small fw-semibold text-muted mb-1">{{ _("Moves") }}</div>
         <div class="d-flex flex-column gap-1">
           {% for i in range(1,5) %}
           <input type="text" id="atk-move{{ i }}" class="form-control form-control-sm atk-move"
                  autocomplete="off"
-                 placeholder="Move {{ i }}"
+                 placeholder="{{ _('Move %(i)s', i=i) }}"
                  value="{{ args.get('atk_move'~i, '') }}">
           {% endfor %}
         </div>
@@ -162,11 +162,11 @@
   <!-- ─── CONDITIONS ─── -->
   <div class="col-lg-2">
     <div class="card h-100">
-      <div class="card-header fw-semibold py-2 text-center">Conditions</div>
+      <div class="card-header fw-semibold py-2 text-center">{{ _("Conditions") }}</div>
       <div class="card-body d-flex flex-column gap-1 px-2">
 
         <!-- Weather buttons -->
-        <div class="small text-muted mb-0">Weather</div>
+        <div class="small text-muted mb-0">{{ _("Weather") }}</div>
         <div class="btn-group w-100" role="group">
           {% for val, icon in [('','—'),('sun','☀️'),('rain','🌧️'),('sand','🌪️'),('snow','❄️')] %}
           <input type="radio" class="btn-check" name="weather" id="weather-{{ val or 'none' }}" value="{{ val }}"
@@ -176,7 +176,7 @@
         </div>
 
         <!-- Terrain buttons -->
-        <div class="small text-muted mb-0 mt-1">Terrain</div>
+        <div class="small text-muted mb-0 mt-1">{{ _("Terrain") }}</div>
         <div class="btn-group w-100" role="group">
           {% for val, icon in [('','—'),('electric','⚡'),('grassy','🌿'),('psychic','🔮'),('misty','🌫️')] %}
           <input type="radio" class="btn-check" name="terrain" id="terrain-{{ val or 'none' }}" value="{{ val }}"
@@ -190,12 +190,12 @@
         <div class="form-check">
           <input class="form-check-input" type="checkbox" id="spread"
                  {% if args.get('spread')=='1' %}checked{% endif %}>
-          <label class="form-check-label small" for="spread">Doubles ×0.75</label>
+          <label class="form-check-label small" for="spread">{{ _("Doubles ×0.75") }}</label>
         </div>
         <div class="form-check">
           <input class="form-check-input" type="checkbox" id="crit"
                  {% if args.get('crit')=='1' %}checked{% endif %}>
-          <label class="form-check-label small" for="crit">Critical hit</label>
+          <label class="form-check-label small" for="crit">{{ _("Critical hit") }}</label>
         </div>
 
         <hr class="my-1">
@@ -205,27 +205,27 @@
         {% set dash_key = key.replace('_', '-') %}
         <div class="d-flex align-items-center gap-1">
           <input class="form-check-input flex-shrink-0" type="checkbox" id="atk-{{ dash_key }}"
-                 title="Attacker side" {% if args.get('atk_' + key)=='1' %}checked{% endif %}>
+                 title="{{ _('Attacker side') }}" {% if args.get('atk_' + key)=='1' %}checked{% endif %}>
           <span class="small flex-grow-1 text-center" style="font-size:.75rem">{{ label }}</span>
           <input class="form-check-input flex-shrink-0" type="checkbox" id="def-{{ dash_key }}"
-                 title="Defender side" {% if args.get('def_' + key)=='1' %}checked{% endif %}>
+                 title="{{ _('Defender side') }}" {% if args.get('def_' + key)=='1' %}checked{% endif %}>
         </div>
         {% endmacro %}
 
-        {{ cond_row("Tailwind", "tailwind") }}
-        {{ cond_row("Helping Hand", "helping_hand") }}
-        {{ cond_row("Reflect", "reflect") }}
-        {{ cond_row("Light Screen", "light_screen") }}
-        {{ cond_row("Aurora Veil", "aurora_veil") }}
-        {{ cond_row("Friend Guard", "friend_guard") }}
-        {{ cond_row("Battery (SpA)", "battery") }}
-        {{ cond_row("Power Spot", "power_spot") }}
-        {{ cond_row("Steely Spirit", "steely_spirit") }}
-        {{ cond_row("Flower Gift (sun)", "flower_gift") }}
+        {{ cond_row(_("Tailwind"), "tailwind") }}
+        {{ cond_row(_("Helping Hand"), "helping_hand") }}
+        {{ cond_row(_("Reflect"), "reflect") }}
+        {{ cond_row(_("Light Screen"), "light_screen") }}
+        {{ cond_row(_("Aurora Veil"), "aurora_veil") }}
+        {{ cond_row(_("Friend Guard"), "friend_guard") }}
+        {{ cond_row(_("Battery (SpA)"), "battery") }}
+        {{ cond_row(_("Power Spot"), "power_spot") }}
+        {{ cond_row(_("Steely Spirit"), "steely_spirit") }}
+        {{ cond_row(_("Flower Gift (sun)"), "flower_gift") }}
 
         <hr class="my-1">
-        <div class="small text-muted mb-0" title="Ruin ability active on the field from another Pokémon (the ability of the attacker/defender is applied automatically)">Ruin (ally/foe)</div>
-        {% for key, label in [('sword','Sword (-Def)'),('beads','Beads (-SpD)'),('tablets','Tablets (-Atk)'),('vessel','Vessel (-SpA)')] %}
+        <div class="small text-muted mb-0" title="{{ _('Ruin ability active on the field from another Pokémon (the ability of the attacker/defender is applied automatically)') }}">{{ _("Ruin (ally/foe)") }}</div>
+        {% for key, label in [('sword',_('Sword (-Def)')),('beads',_('Beads (-SpD)')),('tablets',_('Tablets (-Atk)')),('vessel',_('Vessel (-SpA)'))] %}
         <div class="form-check mb-0">
           <input class="form-check-input" type="checkbox" id="ruin-{{ key }}"
                  {% if args.get('ruin_' + key)=='1' %}checked{% endif %}>
@@ -240,14 +240,14 @@
   <!-- ─── DEFENDER ─── -->
   <div class="col-lg-5" id="def-panel">
     <div class="card h-100">
-      <div class="card-header fw-semibold py-2">Defender</div>
+      <div class="card-header fw-semibold py-2">{{ _("Defender") }}</div>
       <div class="card-body">
 
         <div class="d-flex align-items-center gap-2 mb-2">
           <img id="def-sprite" src="" width="52" height="52" alt="" style="display:none; object-fit:contain">
           <div class="flex-grow-1">
             <input type="text" id="def-name" class="form-control form-control-sm"
-                   autocomplete="off" placeholder="Defender Pokémon…"
+                   autocomplete="off" placeholder="{{ _('Defender Pokémon…') }}"
                    value="{{ args.get('def','') }}">
           </div>
         </div>
@@ -256,7 +256,7 @@
         <div id="def-premega-wrap" class="d-none mb-1">
           <div class="form-check form-check-inline mb-0">
             <input class="form-check-input" type="checkbox" id="def-premega">
-            <label class="form-check-label small text-warning" for="def-premega">Pre-mega stats</label>
+            <label class="form-check-label small text-warning" for="def-premega">{{ _("Pre-mega stats") }}</label>
           </div>
         </div>
 
@@ -265,17 +265,17 @@
         <!-- Ability -->
         <select id="def-ability" class="form-select form-select-sm mb-2"
                 data-init="{{ args.get('def_ability', '') }}">
-          <option value="">— ability —</option>
+          <option value="">{{ _("— ability —") }}</option>
         </select>
 
         <!-- Quadruplet selector (Ability · Item · Nature · PEs) — ordered by usage % -->
         <select id="def-triplet" class="form-select form-select-sm mb-2">
-          <option value="">— ability · item · nature · PEs (usage %) —</option>
+          <option value="">{{ _("— ability · item · nature · PEs (usage %) —") }}</option>
         </select>
 
         <!-- Item -->
         <input type="text" id="def-item" class="form-control form-control-sm mb-1"
-               autocomplete="off" placeholder="Item…"
+               autocomplete="off" placeholder="{{ _('Item…') }}"
                value="{{ args.get('def_item', '') }}">
         <div id="def-item-hints" class="d-flex gap-1 flex-wrap mb-1" style="min-height:0"></div>
 
@@ -292,7 +292,7 @@
               {% if key != 'hp' %}
               <input type="number" id="def-stage-{{ key }}" class="form-control form-control-sm text-center px-0"
                      min="-6" max="6" value="{{ args.get('def_stage_' + key, '0')|int }}"
-                     title="{{ label }} stage" placeholder="0">
+                     title="{{ _('%(label)s stage', label=label) }}" placeholder="0">
               {% endif %}
             </div>
             {% endfor %}
@@ -310,7 +310,7 @@
         <div class="mb-2">
           <select id="def-nature" class="form-select form-select-sm">
             {% for n in natures %}
-            <option value="{{ n }}" {% if args.get('def_nature','hardy')==n %}selected{% endif %}>{{ n|capitalize }}{% if _nat_fx[n] is defined %} ({{ _nat_fx[n] }}){% endif %}</option>
+            <option value="{{ n }}" {% if args.get('def_nature','hardy')==n %}selected{% endif %}>{{ nname(n) }}{% if _nat_fx[n] is defined %} ({{ _nat_fx[n] }}){% endif %}</option>
             {% endfor %}
           </select>
         </div>
@@ -320,20 +320,20 @@
           <div class="form-check mb-0">
             <input class="form-check-input" type="checkbox" id="burn-def"
                    {% if args.get('burn_def')=='1' %}checked{% endif %}>
-            <label class="form-check-label small" for="burn-def">Burned</label>
+            <label class="form-check-label small" for="burn-def">{{ _("Burned") }}</label>
           </div>
         </div>
         {{ side_extras('def') }}
         <div id="def-stats" class="d-flex gap-2 justify-content-between text-center mb-3 px-1"></div>
 
-        <div class="small fw-semibold text-muted mb-1">Moves <span id="def-moves-label" class="text-muted" style="font-size:.75rem;font-weight:normal"></span></div>
+        <div class="small fw-semibold text-muted mb-1">{{ _("Moves") }} <span id="def-moves-label" class="text-muted" style="font-size:.75rem;font-weight:normal"></span></div>
         <div class="d-flex flex-column gap-1" id="def-moves-wrap">
           {% for i in range(1, 11) %}
           <div class="d-flex align-items-center gap-1" id="def-move{{ i }}-row"
                {% if i > 4 and not args.get('def_move'~i) %}style="display:none"{% endif %}>
             <input type="text" id="def-move{{ i }}" class="form-control form-control-sm def-move flex-grow-1"
                    autocomplete="off"
-                   placeholder="Move {{ i }}"
+                   placeholder="{{ _('Move %(i)s', i=i) }}"
                    value="{{ args.get('def_move'~i, '') }}">
             <span id="def-move{{ i }}-pct" class="badge bg-secondary" style="display:none;font-size:.62rem;min-width:3.2rem;text-align:center"></span>
           </div>
@@ -351,22 +351,22 @@
   <div class="col-lg-6">
     <div class="card">
       <div class="card-header py-2">
-        <span id="atk-res-title" class="fw-semibold">Attacker's moves</span>
-        <span class="text-muted small"> → defender</span>
+        <span id="atk-res-title" class="fw-semibold">{{ _("Attacker's moves") }}</span>
+        <span class="text-muted small"> {{ _("→ defender") }}</span>
       </div>
       <div class="card-body" id="atk-results">
-        <p class="text-muted small mb-0">Enter both Pokémon and their moves to see the calculation.</p>
+        <p class="text-muted small mb-0">{{ _("Enter both Pokémon and their moves to see the calculation.") }}</p>
       </div>
     </div>
   </div>
   <div class="col-lg-6">
     <div class="card">
       <div class="card-header py-2">
-        <span id="def-res-title" class="fw-semibold">Defender's moves</span>
-        <span class="text-muted small"> → attacker</span>
+        <span id="def-res-title" class="fw-semibold">{{ _("Defender's moves") }}</span>
+        <span class="text-muted small"> {{ _("→ attacker") }}</span>
       </div>
       <div class="card-body" id="def-results">
-        <p class="text-muted small mb-0">Enter both Pokémon and their moves to see the calculation.</p>
+        <p class="text-muted small mb-0">{{ _("Enter both Pokémon and their moves to see the calculation.") }}</p>
       </div>
     </div>
   </div>
@@ -375,7 +375,7 @@
 {% if logged_in %}
 <div class="d-flex justify-content-end mb-4">
   <button id="save-calc-btn" type="button" class="btn btn-sm btn-primary" disabled>
-    Save calculation
+    {{ _("Save calculation") }}
   </button>
 </div>
 {% endif %}
@@ -383,7 +383,7 @@
 <!-- ═══ Saved Calculations ═══ -->
 <div id="saved-calcs-section">
   {% if saved_calcs %}
-  <h2 class="h5 mb-2">Saved calculations</h2>
+  <h2 class="h5 mb-2">{{ _("Saved calculations") }}</h2>
   {% endif %}
   <div class="row g-2 row-cols-xl-4 row-cols-lg-3 row-cols-md-2 row-cols-1" id="saved-calcs-list">
     {% for calc in saved_calcs %}
@@ -397,7 +397,13 @@
 <script>
 (function () {
   var STAT_KEYS   = ["hp","atk","def","spa","spd","spe"];
-  var STAT_LABELS = {hp:"HP", atk:"Atk", def:"Def", spa:"SpA", spd:"SpD", spe:"Spe"};
+  var STAT_LABELS = {hp:"HP", atk:{{ _("Atk")|tojson }}, def:{{ _("Def")|tojson }}, spa:{{ _("SpA")|tojson }}, spd:{{ _("SpD")|tojson }}, spe:{{ _("Spe")|tojson }}};
+  var T = {immune:{{ _("Immune")|tojson }}, noEffect:{{ _("No effect")|tojson }}, superEff:{{ _("Super effective")|tojson }}, notVery:{{ _("Not very effective")|tojson }},
+    status:{{ _("Status / no damage")|tojson }}, alwaysCrit:{{ _("Always a critical hit")|tojson }}, crit:{{ _("Crit")|tojson }}, hitsTitle:{{ _("Number of hits")|tojson }},
+    hits:{{ _("hits")|tojson }}, perHit:{{ _("Damage per hit")|tojson }}, currently:{{ _("currently")|tojson }}, noMoves:{{ _("No damaging moves.")|tojson }},
+    clickApply:{{ _("Click to apply")|tojson }}, autofilled:{{ _("auto-filled >25%")|tojson }}, importing:{{ _("Importing…")|tojson }}, cantImport:{{ _("Could not import.")|tojson }},
+    imported:{{ _("Imported")|tojson }}, importFailed:{{ _("Import failed.")|tojson }}, del:{{ _("Delete")|tojson }}, notes:{{ _("Notes…")|tojson }}, saveNote:{{ _("Save note")|tojson }},
+    saved:{{ _("Saved ✓")|tojson }}, savedCalcs:{{ _("Saved calculations")|tojson }}, ab:{{ _("— ability —")|tojson }}, set:{{ _("— competitive set —")|tojson }}, trip:{{ _("— ability · item · nature · PEs (usage %) —")|tojson }}};
   var TYPE_COLOR  = {
     normal:"#A8A878",fighting:"#C03028",flying:"#A890F0",poison:"#A040A0",
     ground:"#E0C068",rock:"#B8A038",bug:"#A8B820",ghost:"#705898",
@@ -469,7 +475,7 @@
 
     function loadAbilities(afterLoad) {
       var name = nameEl.value.trim();
-      abilityEl.innerHTML = "<option value=''>— ability —</option>";
+      abilityEl.innerHTML = "<option value=''>"+T.ab+"</option>";
       if (!name) { if (afterLoad) afterLoad(); return; }
       fetch("/calculadora/abilities?pokemon=" + encodeURIComponent(name))
         .then(function(r){ return r.json(); })
@@ -484,7 +490,7 @@
 
     function loadSets(preserveAbility) {
       var name = nameEl.value.trim();
-      setEl.innerHTML = "<option value=''>— competitive set —</option>";
+      setEl.innerHTML = "<option value=''>"+T.set+"</option>";
       setsCache = [];
       if (!name) return;
       fetch("/calculadora/sets?pokemon=" + encodeURIComponent(name))
@@ -603,7 +609,7 @@
 
     function loadTriplets() {
       var name = nameEl.value.trim();
-      tripletEl.innerHTML = "<option value=''>— ability · item · nature · PEs (usage %) —</option>";
+      tripletEl.innerHTML = "<option value=''>"+T.trip+"</option>";
       tripletsCache = [];
       if (!name) return;
       fetch("/calculadora/triplets?pokemon=" + encodeURIComponent(name))
@@ -656,7 +662,7 @@
               var span = document.createElement("span");
               span.className = "badge bg-secondary";
               span.style.cssText = "cursor:pointer;font-size:.62rem";
-              span.title = "Click to apply";
+              span.title = T.clickApply;
               span.textContent = it.name + " " + it.pct + "%";
               span.addEventListener("click", function() {
                 itemEl.value = it.name;
@@ -722,7 +728,7 @@
             updateMovePctBadges(_defMoveUsage);
             return;
           }
-          if (lbl) lbl.textContent = "auto-filled >25%";
+          if (lbl) lbl.textContent = T.autofilled;
           for (var i = 1; i <= 10; i++) {
             var el  = document.getElementById("def-move"+i);
             var row = document.getElementById("def-move"+i+"-row");
@@ -742,7 +748,7 @@
 
     function loadAbilities(afterLoad) {
       var name = nameEl.value.trim();
-      abilityEl.innerHTML = "<option value=''>— ability —</option>";
+      abilityEl.innerHTML = "<option value=''>"+T.ab+"</option>";
       if (!name) { if (afterLoad) afterLoad(); return; }
       fetch("/calculadora/abilities?pokemon=" + encodeURIComponent(name))
         .then(function(r) { return r.json(); })
@@ -820,11 +826,11 @@
     var ta  = document.getElementById(prefix + "-paste");
     var msg = document.getElementById(prefix + "-paste-msg");
     var api = panelApi[prefix];
-    msg.className = "small text-muted"; msg.textContent = "Importing…";
+    msg.className = "small text-muted"; msg.textContent = T.importing;
     fetch("/calculadora/parse_paste?text=" + encodeURIComponent(ta.value))
       .then(function(r) { return r.json(); })
       .then(function(d) {
-        if (!d.ok) { msg.className = "small text-danger"; msg.textContent = d.error || "Could not import."; return; }
+        if (!d.ok) { msg.className = "small text-danger"; msg.textContent = d.error || T.cantImport; return; }
         var nameEl = document.getElementById(prefix + "-name");
         nameEl.value = d.pokemon;
         api.syncPreMegaWrap();
@@ -850,11 +856,11 @@
           else api.loadSets(true);
           intimManual[prefix === "atk" ? "def" : "atk"] = false;
           msg.className = "small text-success";
-          msg.textContent = "Imported " + d.pokemon.replace(/-/g, " ") + ".";
+          msg.textContent = T.imported + " " + d.pokemon.replace(/-/g, " ") + ".";
           recalc();
         });
       })
-      .catch(function() { msg.className = "small text-danger"; msg.textContent = "Import failed."; });
+      .catch(function() { msg.className = "small text-danger"; msg.textContent = T.importFailed; });
   }
   document.querySelectorAll(".paste-import-btn").forEach(function(b) {
     b.addEventListener("click", function() { importPaste(b.dataset.prefix); });
@@ -998,10 +1004,10 @@
   }
 
   function effLabel(eff) {
-    if (eff === 0)     return '<span class="badge bg-dark">No effect</span>';
+    if (eff === 0)     return '<span class="badge bg-dark">'+T.noEffect+'</span>';
     if (eff >= 4)      return '<span class="badge bg-danger">×'+eff+'</span>';
-    if (eff >= 2)      return '<span class="badge bg-warning text-dark">Super effective</span>';
-    if (eff < 1)       return '<span class="badge bg-secondary">Not very effective</span>';
+    if (eff >= 2)      return '<span class="badge bg-warning text-dark">'+T.superEff+'</span>';
+    if (eff < 1)       return '<span class="badge bg-secondary">'+T.notVery+'</span>';
     return "";
   }
 
@@ -1021,7 +1027,7 @@
            + r.name.replace(/-/g," ").replace(/\b\w/g,function(c){return c.toUpperCase();})
            + usageBadge
            + '</span>'
-           + '<span class="small text-muted">Status / no damage</span>'
+           + '<span class="small text-muted">'+T.status+'</span>'
            + '</div>';
     }
     if (r.immune) {
@@ -1029,14 +1035,14 @@
            + typeBadge
            + '<span class="small fw-semibold flex-grow-1">'
            + r.label + usageBadge + '</span>'
-           + '<span class="badge bg-dark">Immune</span>'
+           + '<span class="badge bg-dark">'+T.immune+'</span>'
            + '</div>';
     }
     var ko = r.ko_label
       ? '<div class="mb-1"><span class="badge '+KO_BADGE(r.ko_n)+'" style="white-space:normal;text-align:left">'+r.ko_label+'</span></div>'
       : "";
     var stab = r.stab ? '<span class="badge bg-success ms-1" style="font-size:.65rem">STAB</span>' : "";
-    var critBadge = r.crit ? '<span class="badge bg-danger ms-1" style="font-size:.65rem" title="Always a critical hit">Crit</span>' : "";
+    var critBadge = r.crit ? '<span class="badge bg-danger ms-1" style="font-size:.65rem" title="'+T.alwaysCrit+'">'+T.crit+'</span>' : "";
     var hitsUi = "";
     if (r.multihit && r.multihit.max > 1) {
       var mh = r.multihit;
@@ -1044,13 +1050,13 @@
         var opts = "";
         for (var h = mh.min; h <= mh.max; h++) opts += '<option value="'+h+'"'+(h === r.hits ? " selected" : "")+'>'+h+'</option>';
         hitsUi = ' <select class="form-select form-select-sm d-inline-block w-auto py-0 hits-sel" style="font-size:.72rem" '
-               + 'data-side="'+side+'" data-idx="'+idx+'" title="Number of hits">'+opts+'</select><span class="small text-muted"> hits</span>';
+               + 'data-side="'+side+'" data-idx="'+idx+'" title="'+T.hitsTitle+'">'+opts+'</select><span class="small text-muted"> '+T.hits+'</span>';
       } else {
-        hitsUi = ' <span class="small text-muted">('+r.hits+' hits)</span>';
+        hitsUi = ' <span class="small text-muted">('+r.hits+' '+T.hits+')</span>';
       }
     }
     var perHit = (r.hit_dmg && r.hit_dmg.length > 1)
-      ? ' <span title="Damage per hit">('+r.hit_dmg.map(function(h){ return h[0]+'–'+h[1]; }).join(' + ')+')</span>'
+      ? ' <span title="'+T.perHit+'">('+r.hit_dmg.map(function(h){ return h[0]+'–'+h[1]; }).join(' + ')+')</span>'
       : "";
     var barMin = Math.min(Math.round(r.pct_min), 100);
     var barMax = Math.min(Math.round(r.pct_max), 100);
@@ -1082,7 +1088,7 @@
         '</div>',
         ko,
         '<div class="small text-muted">'+r.dmg_min+'–'+r.dmg_max+' / '+r.hp+' HP'
-          + (r.cur_hp && r.cur_hp < r.hp ? ' (currently '+r.cur_hp+')' : '') + perHit + '</div>',
+          + (r.cur_hp && r.cur_hp < r.hp ? ' ('+T.currently+' '+r.cur_hp+')' : '') + perHit + '</div>',
       '</div>'
     ].join("");
   }
@@ -1093,7 +1099,7 @@
       var pct = (usageMap && r && r.name) ? usageMap[r.name] : undefined;
       return renderMoveRow(r, pct, side, i + 1);
     }).join("");
-    containerEl.innerHTML = rows || '<p class="text-muted small mb-0">No damaging moves.</p>';
+    containerEl.innerHTML = rows || '<p class="text-muted small mb-0">'+T.noMoves+'</p>';
   }
 
   // Hit-count selector of multi-hit moves (delegated: the rows are re-rendered on each calc)
@@ -1247,7 +1253,7 @@
         return '<div class="d-flex align-items-center gap-2 py-1 border-bottom">'
           + typeBadgeHtml(r.type)
           + '<span class="small fw-semibold flex-grow-1">'+r.label+'</span>'
-          + '<span class="badge bg-dark">Immune</span></div>';
+          + '<span class="badge bg-dark">'+T.immune+'</span></div>';
       }
       var ko = r.ko_label
         ? '<span class="badge '+KO_CLASS(r.ko_n)+' ms-1">'+r.ko_label+'</span>'
@@ -1277,17 +1283,17 @@
         '<span class="fw-semibold small">'+prettyAtk+' <span class="text-muted fw-normal">→</span> '+prettyDef+'</span>',
         '<div class="d-flex align-items-center gap-1">',
           '<span class="text-muted" style="font-size:.7rem">'+today+'</span>',
-          '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 delete-calc-btn" data-id="'+id+'" title="Delete" style="font-size:.75rem;line-height:1.2">&times;</button>',
+          '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 delete-calc-btn" data-id="'+id+'" title="'+T.del+'" style="font-size:.75rem;line-height:1.2">&times;</button>',
         '</div>',
       '</div>',
       '<div class="card-body py-1 px-2" style="font-size:.78rem">',
         atk2def,
         def2atk ? '<div class="mt-1">'+def2atk+'</div>' : '',
         '<div class="mt-1 save-note-form" data-id="'+id+'">',
-          '<textarea class="form-control form-control-sm mb-1 calc-note-text" rows="2" style="font-size:.75rem" placeholder="Notes…">'+(notes||'')+'</textarea>',
+          '<textarea class="form-control form-control-sm mb-1 calc-note-text" rows="2" style="font-size:.75rem" placeholder="'+T.notes+'">'+(notes||'')+'</textarea>',
           '<div class="d-flex align-items-center gap-1">',
-            '<button type="button" class="btn btn-sm btn-outline-secondary py-0 save-note-btn" style="font-size:.72rem">Save note</button>',
-            '<span class="text-muted note-saved-msg d-none" style="font-size:.72rem">Saved ✓</span>',
+            '<button type="button" class="btn btn-sm btn-outline-secondary py-0 save-note-btn" style="font-size:.72rem">'+T.saveNote+'</button>',
+            '<span class="text-muted note-saved-msg d-none" style="font-size:.72rem">'+T.saved+'</span>',
           '</div>',
         '</div>',
       '</div>'
@@ -1366,7 +1372,7 @@
           if (!section.querySelector("h2")) {
             var h = document.createElement("h2");
             h.className = "h5 mb-3";
-            h.textContent = "Saved calculations";
+            h.textContent = T.savedCalcs;
             section.insertBefore(h, list);
           }
           var card = buildSavedCard(d.id, payload.atk_name, payload.def_name, payload.results, "");

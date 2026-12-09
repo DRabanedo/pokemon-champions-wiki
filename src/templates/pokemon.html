@@ -1,25 +1,25 @@
 {% extends "base.html" %}
 
-{% block title %}{{ pokemon.name|capitalize }} - Pokémon Champions{% endblock %}
+{% block title %}{{ _("%(name)s - Pokémon Champions", name=pname(pokemon.name)) }}{% endblock %}
 
 {% block content %}
 <div class="card mb-4">
   <div class="card-body d-flex flex-wrap align-items-center gap-4">
     {% if pokemon.sprite_url %}
-      <img src="{{ pokemon.sprite_url }}" alt="{{ pokemon.name }}" class="pokemon-sprite">
+      <img src="{{ pokemon.sprite_url }}" alt="{{ pname(pokemon.name) }}" class="pokemon-sprite">
     {% endif %}
     <div>
       <div class="text-muted">#{{ "%04d"|format(pokemon.id) }}</div>
-      <h1 class="text-capitalize">{{ pokemon.name }}</h1>
+      <h1 class="text-capitalize">{{ pname(pokemon.name) }}</h1>
       <div class="d-flex gap-2 mb-2">
         {% for t in types %}
-          <a href="{{ url_for('type_detail', name=t.name) }}" class="type-badge type-{{ t.name }} text-capitalize">{{ t.name }}</a>
+          <a href="{{ url_for('type_detail', name=t.name) }}" class="type-badge type-{{ t.name }} text-capitalize">{{ tname(t.name) }}</a>
         {% endfor %}
-        {% if species and species.is_legendary %}<span class="badge bg-warning text-dark">Legendary</span>{% endif %}
-        {% if species and species.is_mythical %}<span class="badge bg-info text-dark">Mythical</span>{% endif %}
+        {% if species and species.is_legendary %}<span class="badge bg-warning text-dark">{{ _("Legendary") }}</span>{% endif %}
+        {% if species and species.is_mythical %}<span class="badge bg-info text-dark">{{ _("Mythical") }}</span>{% endif %}
       </div>
-      {% if pokemon.height and pokemon.weight %}<div>Height: {{ pokemon.height / 10 }} m &middot; Weight: {{ pokemon.weight / 10 }} kg</div>{% endif %}
-      {% if species %}<div class="text-muted text-capitalize">Generation: {{ species.generation }}</div>{% endif %}
+      {% if pokemon.height and pokemon.weight %}<div>{{ _("Height: %(height)s m · Weight: %(weight)s kg", height=pokemon.height / 10, weight=pokemon.weight / 10) }}</div>{% endif %}
+      {% if species %}<div class="text-muted text-capitalize">{{ _("Generation: %(generation)s", generation=species.generation) }}</div>{% endif %}
     </div>
   </div>
   {% if species and species.flavor_text %}
@@ -30,7 +30,7 @@
 
 <div class="row">
   <div class="col-md-5 mb-4">
-    <h5>Base stats</h5>
+    <h5>{{ _("Base stats") }}</h5>
     {% for label, value, pct, color in stats %}
       <div class="mb-2">
         <div class="d-flex justify-content-between"><span>{{ label }}</span><span class="fw-semibold">{{ value }}</span></div>
@@ -39,14 +39,14 @@
     {% endfor %}
   </div>
   <div class="col-md-7 mb-4">
-    <h5>Abilities</h5>
+    <h5>{{ _("Abilities") }}</h5>
     <table class="table table-sm align-middle">
-      <thead><tr><th>Name</th><th>Hidden</th><th>Effect</th></tr></thead>
+      <thead><tr><th>{{ _("Name") }}</th><th>{{ _("Hidden") }}</th><th>{{ _("Effect") }}</th></tr></thead>
       <tbody>
         {% for a in abilities %}
         <tr>
-          <td><a href="{{ url_for('ability_detail', name=a.name) }}" class="text-capitalize">{{ a.name }}</a></td>
-          <td>{{ "Yes" if a.is_hidden else "No" }}</td>
+          <td><a href="{{ url_for('ability_detail', name=a.name) }}" class="text-capitalize">{{ aname(a.name) }}</a></td>
+          <td>{{ _("Yes") if a.is_hidden else _("No") }}</td>
           <td class="text-muted small">{{ a.short_effect or "" }}</td>
         </tr>
         {% endfor %}
@@ -59,9 +59,9 @@
 {% set sg = smogon.stats %}
 <div class="card mb-4" id="smogon-panel">
   <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-    <h5 class="mb-0">Ladder stats (Smogon)</h5>
+    <h5 class="mb-0">{{ _("Ladder stats (Smogon)") }}</h5>
     {% if smogon.regulations|length > 1 %}
-    <div class="btn-group btn-group-sm" role="group" aria-label="Regulation">
+    <div class="btn-group btn-group-sm" role="group" aria-label="{{ _('Regulation') }}">
       {% for reg in smogon.regulations %}
       <a href="{{ url_for('pokemon_detail', name=pokemon.name, reg=reg) }}#smogon-panel"
          class="btn btn-outline-secondary {% if reg == smogon.regulation %}active{% endif %}">{{ reg }}</a>
@@ -71,13 +71,13 @@
   </div>
   <div class="card-body">
     <div class="d-flex flex-wrap gap-4 align-items-center mb-3">
-      <div><div class="text-muted small">Usage</div><div class="fs-4 fw-bold">{{ "%.1f"|format(sg.usage_pct) }}%</div></div>
-      <div><div class="text-muted small">Rank</div><div class="fs-4 fw-bold">#{{ sg.rank }}</div></div>
+      <div><div class="text-muted small">{{ _("Usage") }}</div><div class="fs-4 fw-bold">{{ "%.1f"|format(sg.usage_pct) }}%</div></div>
+      <div><div class="text-muted small">{{ _("Rank") }}</div><div class="fs-4 fw-bold">#{{ sg.rank }}</div></div>
       {% if smogon.trend %}
       {% set tr = smogon.trend %}
       <div>
-        <div class="text-muted small">Usage trend ({{ tr.first }} to {{ tr.last }}, peak {{ tr.ymax }}%)</div>
-        <svg viewBox="0 0 {{ tr.width }} {{ tr.height }}" width="{{ tr.width }}" height="{{ tr.height }}" role="img" aria-label="Usage trend">
+        <div class="text-muted small">{{ _("Usage trend (%(first)s to %(last)s, peak %(ymax)s%%)", first=tr.first, last=tr.last, ymax=tr.ymax) }}</div>
+        <svg viewBox="0 0 {{ tr.width }} {{ tr.height }}" width="{{ tr.width }}" height="{{ tr.height }}" role="img" aria-label="{{ _('Usage trend') }}">
           <polyline points="{{ tr.polyline }}" fill="none" stroke="currentColor" stroke-width="2" opacity="0.7"/>
           {% for d in tr.dots %}
           <circle cx="{{ d.x }}" cy="{{ d.y }}" r="3" fill="currentColor"><title>{{ d.month }} ({{ d.regulation }}): {{ "%.1f"|format(d.pct) }}% (#{{ d.rank }})</title></circle>
@@ -87,94 +87,94 @@
       {% endif %}
     </div>
     <div class="row g-3">
-      {% for title, rows in [("Abilities", sg.abilities), ("Items", sg["items"]), ("Moves", sg.moves)] %}
+      {% for title, rows, kind in [(_("Abilities"), sg.abilities, "ability"), (_("Items"), sg["items"], "item"), (_("Moves"), sg.moves, "move")] %}
       {% if rows %}
       <div class="col-md-4">
         <div class="fw-semibold mb-1">{{ title }}</div>
         <table class="table table-sm mb-0"><tbody>
-          {% for r in rows[:8] %}<tr><td class="text-capitalize">{{ r.name|replace("-", " ") }}</td><td class="text-end text-muted">{{ "%.1f"|format(r.pct) }}%</td></tr>{% endfor %}
+          {% for r in rows[:8] %}<tr><td class="text-capitalize">{{ gname(kind, r.name) }}</td><td class="text-end text-muted">{{ "%.1f"|format(r.pct) }}%</td></tr>{% endfor %}
         </tbody></table>
       </div>
       {% endif %}
       {% endfor %}
       {% if sg.spreads %}
       <div class="col-md-6">
-        <div class="fw-semibold mb-1">Spreads <span class="text-muted small">(stat points)</span></div>
+        <div class="fw-semibold mb-1">{{ _("Spreads") }} <span class="text-muted small">{{ _("(stat points)") }}</span></div>
         <table class="table table-sm mb-0"><tbody>
           {% for r in sg.spreads[:6] %}
-          <tr><td><span class="text-capitalize">{{ r.nature }}</span>
+          <tr><td><span class="text-capitalize">{{ nname(r.nature|lower) }}</span>
             <span class="text-muted small">{{ r.sp.hp }}/{{ r.sp.atk }}/{{ r.sp.def }}/{{ r.sp.spa }}/{{ r.sp.spd }}/{{ r.sp.spe }}</span></td>
             <td class="text-end text-muted">{{ "%.1f"|format(r.pct) }}%</td></tr>
           {% endfor %}
         </tbody></table>
-        <div class="text-muted small">Order: HP / Atk / Def / SpA / SpD / Spe</div>
+        <div class="text-muted small">{{ _("Order: HP / Atk / Def / SpA / SpD / Spe") }}</div>
       </div>
       {% endif %}
       {% if sg.counters %}
       <div class="col-md-6">
-        <div class="fw-semibold mb-1">Counters</div>
+        <div class="fw-semibold mb-1">{{ _("Counters") }}</div>
         {% for c in sg.counters[:8] %}
         <a href="{{ url_for('pokemon_detail', name=c.name) }}" class="d-inline-flex align-items-center me-2 text-capitalize">
-          {% if c.sprite_url %}<img src="{{ c.sprite_url }}" width="28" height="28" alt="">{% endif %}{{ c.name }}</a>
+          {% if c.sprite_url %}<img src="{{ c.sprite_url }}" width="28" height="28" alt="">{% endif %}{{ pname(c.name) }}</a>
         {% endfor %}
       </div>
       {% endif %}
     </div>
   </div>
   <div class="card-footer text-muted small">
-    Source: Smogon monthly ladder stats, {{ sg.period.month }}, regulation {{ smogon.regulation }}, {{ "{:,}".format(sg.period.battles or 0) }} battles (cutoff {{ sg.period.cutoff }}).
+    {{ _("Source: Smogon monthly ladder stats, %(month)s, regulation %(regulation)s, %(battles)s battles (cutoff %(cutoff)s).", month=sg.period.month, regulation=smogon.regulation, battles="{:,}".format(sg.period.battles or 0), cutoff=sg.period.cutoff) }}
   </div>
 </div>
 {% else %}
-<p class="text-muted small mb-4">No Smogon ladder data for this Pokémon.</p>
+<p class="text-muted small mb-4">{{ _("No Smogon ladder data for this Pokémon.") }}</p>
 {% endif %}
 
 {% if smogon and smogon.stats.teammates or tournament_teammates %}
 <div class="row g-3 mb-4">
   {% if smogon and smogon.stats.teammates %}
   <div class="col-md-6">
-    <h5>Teammates (Smogon ladder)</h5>
+    <h5>{{ _("Teammates (Smogon ladder)") }}</h5>
     {% for t in smogon.stats.teammates[:8] %}
     <div class="d-flex align-items-center gap-2 mb-1">
       {% if t.sprite_url %}<img src="{{ t.sprite_url }}" width="32" height="32" alt="">{% endif %}
-      {% if t.pokemon_id %}<a href="{{ url_for('pokemon_detail', name=t.name) }}" class="text-capitalize">{{ t.name|replace("-", " ") }}</a>
-      {% else %}<span class="text-capitalize">{{ t.name }}</span>{% endif %}
+      {% if t.pokemon_id %}<a href="{{ url_for('pokemon_detail', name=t.name) }}" class="text-capitalize">{{ pname(t.name) }}</a>
+      {% else %}<span class="text-capitalize">{{ pname(t.name) }}</span>{% endif %}
       <span class="ms-auto text-muted small">{{ "%.1f"|format(t.pct) }}%</span>
     </div>
     {% endfor %}
-    <div class="text-muted small mt-1">Source: Smogon ladder, {{ smogon.stats.period.month }}.</div>
+    <div class="text-muted small mt-1">{{ _("Source: Smogon ladder, %(month)s.", month=smogon.stats.period.month) }}</div>
   </div>
   {% endif %}
   {% if tournament_teammates %}
   <div class="col-md-6">
-    <h5>Common teammates in tournaments</h5>
+    <h5>{{ _("Common teammates in tournaments") }}</h5>
     {% for t in tournament_teammates %}
     <div class="d-flex align-items-center gap-2 mb-1">
       {% if t.sprite_url %}<img src="{{ t.sprite_url }}" width="32" height="32" alt="">{% endif %}
-      <a href="{{ url_for('pokemon_detail', name=t.name) }}" class="text-capitalize">{{ t.name|replace("-", " ") }}</a>
-      <span class="ms-auto text-muted small">{{ t.pct }}% ({{ t.teams }} teams)</span>
+      <a href="{{ url_for('pokemon_detail', name=t.name) }}" class="text-capitalize">{{ pname(t.name) }}</a>
+      <span class="ms-auto text-muted small">{{ _("%(pct)s%% (%(teams)s teams)", pct=t.pct, teams=t.teams) }}</span>
     </div>
     {% endfor %}
-    <div class="text-muted small mt-1">Source: tournament teams in this wiki ({{ tournament_team_total }} teams with {{ pokemon.name|replace("-", " ")|capitalize }}).</div>
+    <div class="text-muted small mt-1">{{ _("Source: tournament teams in this wiki (%(tournament_team_total)s teams with %(name)s).", tournament_team_total=tournament_team_total, name=pname(pokemon.name)) }}</div>
   </div>
   {% endif %}
 </div>
 {% endif %}
 
-<h5>Moves ({{ moves|length }})</h5>
-<input type="search" id="move-filter" class="form-control mb-2" placeholder="Filter moves by name...">
+<h5>{{ _("Moves (%(moves)s)", moves=moves|length) }}</h5>
+<input type="search" id="move-filter" class="form-control mb-2" placeholder="{{ _('Filter moves by name...') }}">
 <div class="table-responsive mb-4" style="max-height: 480px; overflow-y: auto;">
   <table class="table table-sm table-striped align-middle mb-0" id="moves-table">
     <thead class="sticky-top">
       <tr>
-        <th class="text-center" title="Usage in competitive sets">Use%</th>
-        <th>Move</th>
-        <th>Type</th>
-        <th class="text-center">Power</th>
-        <th class="text-center">Accuracy</th>
-        <th class="text-center">PP</th>
-        <th class="text-center">Priority</th>
-        <th>Description</th>
+        <th class="text-center" title="{{ _('Usage in competitive sets') }}">{{ _("Use%") }}</th>
+        <th>{{ _("Move") }}</th>
+        <th>{{ _("Type") }}</th>
+        <th class="text-center">{{ _("Power") }}</th>
+        <th class="text-center">{{ _("Accuracy") }}</th>
+        <th class="text-center">{{ _("PP") }}</th>
+        <th class="text-center">{{ _("Priority") }}</th>
+        <th>{{ _("Description") }}</th>
       </tr>
     </thead>
     <tbody>
@@ -189,10 +189,10 @@
             <span class="text-muted">—</span>
           {% endif %}
         </td>
-        <td><a href="{{ url_for('move_detail', name=m.name) }}" class="text-capitalize">{{ m.name|replace("-", " ") }}</a>
+        <td><a href="{{ url_for('move_detail', name=m.name) }}" class="text-capitalize">{{ mname(m.name) }}</a>
           {% if m.changes %}<span class="badge bg-warning text-dark ms-1" style="cursor: help;" data-bs-toggle="tooltip"
-            title="Cambiado en Champions: {% for c in m.changes %}{{ c.label }} {{ c.before }} → {{ c.after }}{% if not loop.last %}; {% endif %}{% endfor %}">Champions</span>{% endif %}</td>
-        <td>{% if m.type_name %}<span class="type-badge type-{{ m.type_name }} text-capitalize">{{ m.type_name }}</span>{% endif %}</td>
+            title="{{ _('Changed in Champions:') }} {% for c in m.changes %}{{ c.label }} {{ c.before }} → {{ c.after }}{% if not loop.last %}; {% endif %}{% endfor %}">{{ _("Champions") }}</span>{% endif %}</td>
+        <td>{% if m.type_name %}<span class="type-badge type-{{ m.type_name }} text-capitalize">{{ tname(m.type_name) }}</span>{% endif %}</td>
         <td class="text-center">{{ m.power if m.power is not none else "-" }}</td>
         <td class="text-center">{{ m.accuracy if m.accuracy is not none else "-" }}</td>
         <td class="text-center">{{ m.pp if m.pp is not none else "-" }}</td>
@@ -216,7 +216,7 @@
 
 {% if competitive_sets %}
 <div class="mb-4">
-  <h5>Competitive sets</h5>
+  <h5>{{ _("Competitive sets") }}</h5>
   <div class="row">
     {% for s in competitive_sets %}
     <div class="col-lg-6 mb-3">
@@ -230,9 +230,9 @@
           {% if s.team_ids %}
           <div class="mt-2">
             {% if s.team_ids|length == 1 %}
-              <a href="{{ url_for('team_detail', team_id=s.team_ids[0]) }}" class="btn btn-sm btn-outline-secondary">View full team</a>
+              <a href="{{ url_for('team_detail', team_id=s.team_ids[0]) }}" class="btn btn-sm btn-outline-secondary">{{ _("View full team") }}</a>
             {% else %}
-              <a href="{{ url_for('teams_list', ids=s.team_ids|join(',')) }}" class="btn btn-sm btn-outline-secondary">View teams ({{ s.team_ids|length }})</a>
+              <a href="{{ url_for('teams_list', ids=s.team_ids|join(',')) }}" class="btn btn-sm btn-outline-secondary">{{ _("View teams (%(team_ids)s)", team_ids=s.team_ids|length) }}</a>
             {% endif %}
           </div>
           {% endif %}

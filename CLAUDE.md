@@ -136,6 +136,15 @@ regla — anotadas aquí para no repetir el error:
   en `backups/` antes de cada despliegue y sube `instance/auth.json`.
   `--pull-user-db` trae el del servidor.
 
+- **Idiomas (en/es): todo texto nuevo de la interfaz pasa por `_("English")`
+  y se añade a `src/translations/es.json`** (plantillas, flash/errores/etiquetas
+  en `.py`; constantes de módulo con `N_()` y se traducen al mostrarlas).
+  Correr `python scripts/check_translations.py` (0 FALTAN) y `pytest`. Los
+  nombres en español de Pokémon/movimientos/habilidades/objetos/tipos/
+  naturalezas vienen de PokeAPI vía pipeline (`name_es`), **nunca a mano**.
+  Las URL/slugs siguen en inglés. Al mostrar nombres usar `pname()`/`mname()`/
+  `aname()`/`tname()`/`iname()`/`nname()`, no `slug|replace('-', ' ')`.
+
 ## Fecha del proyecto
 
 Este proyecto vive en una línea temporal ficticia ambientada en 2026

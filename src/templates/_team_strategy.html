@@ -1,23 +1,23 @@
 {% if strategy %}
 <div class="card card-body mb-4">
-  <h2 class="h5 mb-3">Team Strategy</h2>
+  <h2 class="h5 mb-3">{{ _("Team Strategy") }}</h2>
 
   <div class="d-flex flex-wrap gap-2 mb-4">
     {% for label, badge_class in strategy.strategies %}
     <span class="badge {{ badge_class }} fs-6 px-3 py-2">{{ label }}</span>
     {% endfor %}
     {% if not strategy.strategies %}
-    <span class="text-muted small">No speed control or weather detected.</span>
+    <span class="text-muted small">{{ _("No speed control or weather detected.") }}</span>
     {% endif %}
   </div>
 
   {% if strategy.member_roles %}
-  <h3 class="h6 mb-2">Team Roles</h3>
+  <h3 class="h6 mb-2">{{ _("Team Roles") }}</h3>
   <div class="mb-4">
     {% for member in strategy.member_roles %}
     <div class="d-flex align-items-center gap-2 mb-2">
       {% if member.sprite %}<img src="{{ member.sprite }}" width="28" height="28" alt="">{% endif %}
-      <span class="text-capitalize small fw-semibold" style="min-width:140px">{{ member.name }}</span>
+      <span class="text-capitalize small fw-semibold" style="min-width:140px">{{ pname(member.name) }}</span>
       <div class="d-flex flex-wrap gap-1">
         {% for label, badge_class in member.display_roles %}
         <span class="badge {{ badge_class }}">{{ label }}</span>
@@ -29,7 +29,7 @@
   {% endif %}
 
   {% if strategy.synergies %}
-  <h3 class="h6 mb-2">Key Synergies</h3>
+  <h3 class="h6 mb-2">{{ _("Key Synergies") }}</h3>
   <div class="table-responsive mb-4">
     <table class="table table-sm align-middle mb-0">
       <tbody>
@@ -37,12 +37,12 @@
         <tr>
           <td class="text-nowrap">
             {% if syn.a_sprite %}<img src="{{ syn.a_sprite }}" width="28" height="28" alt="">{% endif %}
-            <span class="text-capitalize small">{{ syn.a_name }}</span>
+            <span class="text-capitalize small">{{ pname(syn.a_name) }}</span>
           </td>
           <td class="text-muted px-1">↔</td>
           <td class="text-nowrap">
             {% if syn.b_sprite %}<img src="{{ syn.b_sprite }}" width="28" height="28" alt="">{% endif %}
-            <span class="text-capitalize small">{{ syn.b_name }}</span>
+            <span class="text-capitalize small">{{ pname(syn.b_name) }}</span>
           </td>
           <td class="text-nowrap"><span class="badge {{ syn.badge_class }}">{{ syn.label }}</span></td>
           <td class="small text-muted">{{ syn.desc }}</td>
@@ -54,7 +54,7 @@
   {% endif %}
 
   {% if strategy.summary %}
-  <h3 class="h6 mb-1">How to use it</h3>
+  <h3 class="h6 mb-1">{{ _("How to use it") }}</h3>
   <p class="text-muted mb-0">{{ strategy.summary }}</p>
   {% endif %}
 </div>

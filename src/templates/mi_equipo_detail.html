@@ -1,23 +1,23 @@
 {% extends "base.html" %}
 
-{% block title %}{{ team.name }} - Pokémon Champions{% endblock %}
+{% block title %}{{ _("%(name)s - Pokémon Champions", name=team.name) }}{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-2">
   <h1 class="h3 mb-0">{{ team.name }}</h1>
   <div class="d-flex gap-2">
-    {% if team.paste %}<button type="button" class="btn btn-sm btn-outline-primary" data-showdown-copy="{{ team.paste }}">Copy for Showdown</button>{% endif %}
-    <a href="{{ url_for('mi_equipo_editar', team_id=team.id) }}" class="btn btn-outline-secondary">Edit</a>
-    <form method="post" action="{{ url_for('mi_equipo_eliminar', team_id=team.id) }}" onsubmit="return confirm('Delete this team?');">
+    {% if team.paste %}<button type="button" class="btn btn-sm btn-outline-primary" data-showdown-copy="{{ team.paste }}">{{ _("Copy for Showdown") }}</button>{% endif %}
+    <a href="{{ url_for('mi_equipo_editar', team_id=team.id) }}" class="btn btn-outline-secondary">{{ _("Edit") }}</a>
+    <form method="post" action="{{ url_for('mi_equipo_eliminar', team_id=team.id) }}" onsubmit='return confirm({{ _("Delete this team?")|tojson }});'>
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" class="btn btn-outline-danger">Delete</button>
+      <button type="submit" class="btn btn-outline-danger">{{ _("Delete") }}</button>
     </form>
   </div>
 </div>
-<p class="text-muted mb-4">Created: {{ team.created_at }}</p>
+<p class="text-muted mb-4">{{ _("Created: %(created_at)s", created_at=team.created_at) }}</p>
 
 {% if not team.members %}
-<p class="text-muted">This team has no Pokémon. <a href="{{ url_for('mi_equipo_editar', team_id=team.id) }}">Edit it</a> to add some.</p>
+<p class="text-muted">{{ _("This team has no Pokémon.") }} <a href="{{ url_for('mi_equipo_editar', team_id=team.id) }}">{{ _("Edit it") }}</a> {{ _("to add some.") }}</p>
 {% endif %}
 
 <div class="row g-3 mb-4">
@@ -26,8 +26,8 @@
     <div class="card h-100">
       <div class="card-header d-flex align-items-center gap-2">
         {% if member.pokemon.sprite_url %}<img src="{{ member.pokemon.sprite_url }}" width="32" height="32" alt="">{% endif %}
-        <a href="{{ url_for('pokemon_detail', name=member.pokemon.name) }}" class="text-capitalize fw-bold">{{ member.pokemon.name }}</a>
-        <span class="text-muted small">Lv. {{ member.level }}</span>
+        <a href="{{ url_for('pokemon_detail', name=member.pokemon.name) }}" class="text-capitalize fw-bold">{{ pname(member.pokemon.name) }}</a>
+        <span class="text-muted small">{{ _("Lv. %(level)s", level=member.level) }}</span>
       </div>
       <div class="card-body">
         {% with s = member.set %}{% include "_competitive_set.html" %}{% endwith %}
@@ -39,31 +39,31 @@
 
 {% if team.members %}
 <div class="mb-4">
-  <a href="{{ url_for('mi_equipo_amenazas', team_id=team.id) }}" class="btn btn-outline-primary">Threat matrix vs. the top 20 meta Pokémon</a>
+  <a href="{{ url_for('mi_equipo_amenazas', team_id=team.id) }}" class="btn btn-outline-primary">{{ _("Threat matrix vs. the top 20 meta Pokémon") }}</a>
 </div>
 
 <!-- ═══ Lead Analysis ═══ -->
 <div class="card card-body mb-4">
-  <h2 class="h5 mb-3">Lead Analysis</h2>
+  <h2 class="h5 mb-3">{{ _("Lead Analysis") }}</h2>
 
 
 
-  <h3 class="h6 mb-2">General lead notes</h3>
+  <h3 class="h6 mb-2">{{ _("General lead notes") }}</h3>
   <form method="post" action="{{ url_for('mi_equipo_lead_notes', team_id=team.id) }}" class="mb-4">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% for i in range(1, 7) %}
     <input type="hidden" name="rival{{ i }}" value="{{ rival_names[i-1] }}">
     {% endfor %}
     <textarea name="lead_notes" class="form-control mb-2" rows="3"
-              placeholder="Notes about leads, rival matchups, opening strategies…">{{ team.lead_notes }}</textarea>
-    <button type="submit" class="btn btn-sm btn-primary">Save notes</button>
+              placeholder="{{ _('Notes about leads, rival matchups, opening strategies…') }}">{{ team.lead_notes }}</textarea>
+    <button type="submit" class="btn btn-sm btn-primary">{{ _("Save notes") }}</button>
   </form>
 
   <!-- Saved decisions history -->
   {% if lead_decisions %}
-  <h3 class="h6 text-muted mb-2">Saved decisions</h3>
+  <h3 class="h6 text-muted mb-2">{{ _("Saved decisions") }}</h3>
   <input type="text" id="lead-search" class="form-control form-control-sm mb-3"
-         placeholder="Search by rival Pokémon…" autocomplete="off">
+         placeholder="{{ _('Search by rival Pokémon…') }}" autocomplete="off">
   <div class="d-flex flex-column gap-2 mb-4" id="lead-decisions-list">
     {% for dec in lead_decisions %}
     <div class="card border-0 bg-light lead-decision-card"
@@ -72,11 +72,11 @@
         <div class="d-flex align-items-start gap-3 flex-wrap">
           <div class="flex-grow-1">
             <div class="d-flex align-items-center flex-wrap gap-1 mb-2">
-              <span class="small text-muted me-1">vs</span>
+              <span class="small text-muted me-1">{{ _("vs") }}</span>
               {% for r in dec.rivals %}
               <div class="text-center" style="min-width:36px;">
-                {% if r.sprite_url %}<img src="{{ r.sprite_url }}" width="36" height="36" alt="{{ r.name }}" style="image-rendering:pixelated;">{% endif %}
-                <div style="font-size:.6rem;" class="text-muted text-capitalize">{{ r.name | replace('-', ' ') }}</div>
+                {% if r.sprite_url %}<img src="{{ r.sprite_url }}" width="36" height="36" alt="{{ pname(r.name) }}" style="image-rendering:pixelated;">{% endif %}
+                <div style="font-size:.6rem;" class="text-muted text-capitalize">{{ pname(r.name) }}</div>
               </div>
               {% endfor %}
             </div>
@@ -84,18 +84,18 @@
             <!-- View mode -->
             <div class="lead-view">
               <div class="d-flex align-items-center gap-2 mb-2">
-                <span class="badge bg-success align-self-center">Lead</span>
+                <span class="badge bg-success align-self-center">{{ _("Lead") }}</span>
                 {% for m in team.members %}{% if m.pokemon.name == dec.lead_a %}
                 <div class="text-center">
                   {% if m.pokemon.sprite_url %}<img src="{{ m.pokemon.sprite_url }}" width="40" height="40" alt="" style="image-rendering:pixelated;">{% endif %}
-                  <div style="font-size:.65rem;" class="text-capitalize">{{ dec.lead_a | replace('-', ' ') }}</div>
+                  <div style="font-size:.65rem;" class="text-capitalize">{{ pname(dec.lead_a) }}</div>
                 </div>
                 {% endif %}{% endfor %}
                 <span class="text-muted">+</span>
                 {% for m in team.members %}{% if m.pokemon.name == dec.lead_b %}
                 <div class="text-center">
                   {% if m.pokemon.sprite_url %}<img src="{{ m.pokemon.sprite_url }}" width="40" height="40" alt="" style="image-rendering:pixelated;">{% endif %}
-                  <div style="font-size:.65rem;" class="text-capitalize">{{ dec.lead_b | replace('-', ' ') }}</div>
+                  <div style="font-size:.65rem;" class="text-capitalize">{{ pname(dec.lead_b) }}</div>
                 </div>
                 {% endif %}{% endfor %}
               </div>
@@ -109,7 +109,7 @@
                 <select name="lead_a" class="form-select form-select-sm" style="width:auto;" required>
                   {% for m in team.members %}
                   <option value="{{ m.pokemon.name }}" {{ 'selected' if m.pokemon.name == dec.lead_a }}>
-                    {{ m.pokemon.name | capitalize }}
+                    {{ pname(m.pokemon.name) }}
                   </option>
                   {% endfor %}
                 </select>
@@ -117,30 +117,30 @@
                 <select name="lead_b" class="form-select form-select-sm" style="width:auto;" required>
                   {% for m in team.members %}
                   <option value="{{ m.pokemon.name }}" {{ 'selected' if m.pokemon.name == dec.lead_b }}>
-                    {{ m.pokemon.name | capitalize }}
+                    {{ pname(m.pokemon.name) }}
                   </option>
                   {% endfor %}
                 </select>
-                <button type="submit" class="btn btn-sm btn-success">Save</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary lead-cancel-btn">Cancel</button>
+                <button type="submit" class="btn btn-sm btn-success">{{ _("Save") }}</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary lead-cancel-btn">{{ _("Cancel") }}</button>
               </div>
             </form>
 
             <form method="post" action="{{ url_for('mi_equipo_lead_note', team_id=team.id, decision_id=dec.id) }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <textarea name="notes" class="form-control form-control-sm mb-1" rows="2"
-                        placeholder="Notes about this matchup…">{{ dec.notes }}</textarea>
-              <button type="submit" class="btn btn-sm btn-outline-secondary">Save note</button>
+                        placeholder="{{ _('Notes about this matchup…') }}">{{ dec.notes }}</textarea>
+              <button type="submit" class="btn btn-sm btn-outline-secondary">{{ _("Save note") }}</button>
             </form>
           </div>
 
           <div class="d-flex flex-column align-items-end gap-1">
             <span class="text-muted small">{{ dec.created_at[:10] }}</span>
-            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 lead-edit-btn" title="Edit">&#9998;</button>
+            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 lead-edit-btn" title="{{ _('Edit') }}">&#9998;</button>
             <form method="post" action="{{ url_for('mi_equipo_lead_delete', team_id=team.id, decision_id=dec.id) }}"
-                  onsubmit="return confirm('Delete this decision?');" class="mb-0">
+                  onsubmit='return confirm({{ _("Delete this decision?")|tojson }});' class="mb-0">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-1" title="Delete">&times;</button>
+              <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-1" title="{{ _('Delete') }}">&times;</button>
             </form>
           </div>
         </div>
@@ -151,7 +151,7 @@
   {% endif %}
 
   <!-- Analysis form -->
-  <p class="text-muted small mb-2">Enter a rival team to find your best lead against them.</p>
+  <p class="text-muted small mb-2">{{ _("Enter a rival team to find your best lead against them.") }}</p>
   <form method="get" class="mb-3">
     {% if trick_room %}<input type="hidden" name="trick_room" value="1">{% endif %}
     <div class="row g-2 mb-2">
@@ -159,34 +159,34 @@
       <div class="col-lg-2 col-md-4 col-6">
         <input type="text" name="rival{{ i }}" id="rival-input-{{ i }}" class="form-control form-control-sm"
                autocomplete="off"
-               placeholder="Rival {{ i }}"
+               placeholder="{{ _('Rival %(i)s', i=i) }}"
                value="{{ rival_names[i-1] }}">
       </div>
       {% endfor %}
     </div>
     <div class="d-flex gap-2">
-      <button type="submit" class="btn btn-sm btn-primary">Analyze</button>
+      <button type="submit" class="btn btn-sm btn-primary">{{ _("Analyze") }}</button>
       {% if rival_pokemon %}
-      <a href="{{ url_for('mi_equipo_detail', team_id=team.id) }}" class="btn btn-sm btn-outline-secondary">Clear</a>
+      <a href="{{ url_for('mi_equipo_detail', team_id=team.id) }}" class="btn btn-sm btn-outline-secondary">{{ _("Clear") }}</a>
       {% endif %}
     </div>
   </form>
 
   {% if rival_pokemon %}
   <div class="mb-3">
-    <div class="small fw-semibold text-muted mb-1">Rival team:</div>
+    <div class="small fw-semibold text-muted mb-1">{{ _("Rival team:") }}</div>
     <div class="d-flex flex-wrap gap-3">
       {% for r in rival_pokemon %}
       <div class="d-flex align-items-center gap-1">
         {% if r.sprite_url %}<img src="{{ r.sprite_url }}" width="28" height="28" alt="">{% endif %}
-        <span class="small text-capitalize">{{ r.name }}</span>
+        <span class="small text-capitalize">{{ pname(r.name) }}</span>
       </div>
       {% endfor %}
     </div>
   </div>
 
   {% if lead_analysis %}
-  <h3 class="h6 mb-2">Recommended leads</h3>
+  <h3 class="h6 mb-2">{{ _("Recommended leads") }}</h3>
   {% for rec in lead_analysis %}
   <div class="card mb-2 {{ 'border-primary' if loop.first else '' }}">
     <div class="card-body py-2">
@@ -194,14 +194,14 @@
         <span class="badge {{ 'bg-primary' if loop.first else ('bg-secondary' if loop.index == 2 else 'bg-light text-dark border') }} px-2">#{{ loop.index }}</span>
         <div class="d-flex align-items-center gap-1">
           {% if rec.a.pokemon.sprite_url %}<img src="{{ rec.a.pokemon.sprite_url }}" width="36" height="36" alt="">{% endif %}
-          <span class="small fw-semibold text-capitalize">{{ rec.a.pokemon.name }}</span>
+          <span class="small fw-semibold text-capitalize">{{ pname(rec.a.pokemon.name) }}</span>
         </div>
         <span class="text-muted fw-bold">+</span>
         <div class="d-flex align-items-center gap-1">
           {% if rec.b.pokemon.sprite_url %}<img src="{{ rec.b.pokemon.sprite_url }}" width="36" height="36" alt="">{% endif %}
-          <span class="small fw-semibold text-capitalize">{{ rec.b.pokemon.name }}</span>
+          <span class="small fw-semibold text-capitalize">{{ pname(rec.b.pokemon.name) }}</span>
         </div>
-        <span class="badge bg-light text-dark border">Score {{ rec.score }}</span>
+        <span class="badge bg-light text-dark border">{{ _("Score %(score)s", score=rec.score) }}</span>
         <form method="post" action="{{ url_for('mi_equipo_lead_save', team_id=team.id) }}" class="ms-auto mb-0">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           {% for i in range(1, 7) %}
@@ -210,7 +210,7 @@
           <input type="hidden" name="lead_a" value="{{ rec.a.pokemon.name }}">
           <input type="hidden" name="lead_b" value="{{ rec.b.pokemon.name }}">
           <button type="submit" class="btn btn-sm {{ 'btn-primary' if loop.first else 'btn-outline-primary' }}">
-            Save this lead
+            {{ _("Save this lead") }}
           </button>
         </form>
       </div>
@@ -219,34 +219,34 @@
   </div>
   {% endfor %}
   {% else %}
-  <p class="text-muted small">Not enough Pokémon in your team to suggest a lead pair.</p>
+  <p class="text-muted small">{{ _("Not enough Pokémon in your team to suggest a lead pair.") }}</p>
   {% endif %}
 
   <!-- Custom lead picks -->
   <div class="card mt-3 border-secondary">
     <div class="card-body py-2">
-      <h3 class="h6 mb-2 text-secondary">Choose your own lead</h3>
+      <h3 class="h6 mb-2 text-secondary">{{ _("Choose your own lead") }}</h3>
       {% for slot in range(1, 3) %}
       <form method="post" action="{{ url_for('mi_equipo_lead_save', team_id=team.id) }}" class="d-flex align-items-center gap-2 mb-2 flex-wrap">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% for i in range(1, 7) %}
         <input type="hidden" name="rival{{ i }}" value="{{ rival_names[i-1] }}">
         {% endfor %}
-        <span class="small text-muted">Option {{ slot }}:</span>
+        <span class="small text-muted">{{ _("Option %(slot)s:", slot=slot) }}</span>
         <select name="lead_a" class="form-select form-select-sm" style="width:auto;" required>
-          <option value="" disabled selected>Pokémon 1</option>
+          <option value="" disabled selected>{{ _("Pokémon 1") }}</option>
           {% for m in team.members %}
-          <option value="{{ m.pokemon.name }}">{{ m.pokemon.name | capitalize }}</option>
+          <option value="{{ m.pokemon.name }}">{{ pname(m.pokemon.name) }}</option>
           {% endfor %}
         </select>
         <span class="text-muted">+</span>
         <select name="lead_b" class="form-select form-select-sm" style="width:auto;" required>
-          <option value="" disabled selected>Pokémon 2</option>
+          <option value="" disabled selected>{{ _("Pokémon 2") }}</option>
           {% for m in team.members %}
-          <option value="{{ m.pokemon.name }}">{{ m.pokemon.name | capitalize }}</option>
+          <option value="{{ m.pokemon.name }}">{{ pname(m.pokemon.name) }}</option>
           {% endfor %}
         </select>
-        <button type="submit" class="btn btn-sm btn-outline-secondary">Save</button>
+        <button type="submit" class="btn btn-sm btn-outline-secondary">{{ _("Save") }}</button>
       </form>
       {% endfor %}
     </div>
@@ -259,19 +259,19 @@
   <div class="col-lg-6">
     <div class="card card-body h-100">
       <div class="d-flex justify-content-between align-items-center mb-2">
-        <h2 class="h5 mb-0">Internal speed order</h2>
+        <h2 class="h5 mb-0">{{ _("Internal speed order") }}</h2>
         {% if trick_room %}
-        <a href="{{ url_for('mi_equipo_detail', team_id=team.id) }}" class="btn btn-sm btn-outline-secondary">Remove Trick Room</a>
+        <a href="{{ url_for('mi_equipo_detail', team_id=team.id) }}" class="btn btn-sm btn-outline-secondary">{{ _("Remove Trick Room") }}</a>
         {% else %}
-        <a href="{{ url_for('mi_equipo_detail', team_id=team.id, trick_room=1) }}" class="btn btn-sm btn-outline-secondary">Trick Room</a>
+        <a href="{{ url_for('mi_equipo_detail', team_id=team.id, trick_room=1) }}" class="btn btn-sm btn-outline-secondary">{{ _("Trick Room") }}</a>
         {% endif %}
       </div>
       {% if trick_room %}
-      <p class="text-muted small">Ascending order (Trick Room): slowest first.</p>
+      <p class="text-muted small">{{ _("Ascending order (Trick Room): slowest first.") }}</p>
       {% endif %}
       <table class="table table-sm align-middle mb-0">
         <thead>
-          <tr><th>#</th><th>Pokémon</th><th>Speed</th></tr>
+          <tr><th>#</th><th>{{ _("Pokémon") }}</th><th>{{ _("Speed") }}</th></tr>
         </thead>
         <tbody>
           {% for row in speed_rows %}
@@ -280,7 +280,7 @@
             <td>
               <a href="{{ url_for('pokemon_detail', name=row.member.pokemon.name) }}" class="d-flex align-items-center gap-2 text-capitalize">
                 {% if row.member.pokemon.sprite_url %}<img src="{{ row.member.pokemon.sprite_url }}" width="28" height="28" alt="">{% endif %}
-                {{ row.member.pokemon.name }}
+                {{ pname(row.member.pokemon.name) }}
               </a>
             </td>
             <td class="fw-bold">{{ row.speed }}</td>
@@ -293,25 +293,23 @@
 
   <div class="col-lg-6">
     <div class="card card-body h-100">
-      <h2 class="h5 mb-2">Type coverage</h2>
+      <h2 class="h5 mb-2">{{ _("Type coverage") }}</h2>
       <p class="text-muted small">
-        "Best attack" is the best multiplier any member achieves (with STAB)
-        against that type; "Shared weakness" counts how many members are weak
-        to attacks of that type.
+        {{ _("\"Best attack\" is the best multiplier any member achieves (with STAB) against that type; \"Shared weakness\" counts how many members are weak to attacks of that type.") }}
       </p>
       <div class="table-responsive">
         <table class="table table-sm align-middle mb-0">
           <thead>
-            <tr><th>Type</th><th>Best attack</th><th>Shared weakness</th></tr>
+            <tr><th>{{ _("Type") }}</th><th>{{ _("Best attack") }}</th><th>{{ _("Shared weakness") }}</th></tr>
           </thead>
           <tbody>
             {% for entry in coverage %}
             <tr>
-              <td><span class="type-badge type-{{ entry.type }} text-capitalize">{{ entry.type }}</span></td>
+              <td><span class="type-badge type-{{ entry.type }} text-capitalize">{{ tname(entry.type) }}</span></td>
               <td><span class="badge {{ entry.offense_badge }}">{{ entry.offense_label }}</span></td>
               <td>
                 {% if entry.weak_count %}
-                <span class="badge {{ entry.weak_badge }}">{{ entry.weak_count }} Pokémon</span>
+                <span class="badge {{ entry.weak_badge }}">{{ _("%(weak_count)s Pokémon", weak_count=entry.weak_count) }}</span>
                 {% else %}
                 <span class="text-muted">-</span>
                 {% endif %}

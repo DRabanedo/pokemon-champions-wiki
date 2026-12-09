@@ -30,6 +30,13 @@ CREATE TABLE IF NOT EXISTS abilities (
     generation TEXT
 );
 
+-- Naturalezas (PokeAPI): solo sirven para el nombre en español (name_es).
+CREATE TABLE IF NOT EXISTS natures (
+    id INTEGER PRIMARY KEY,
+    name TEXT UNIQUE NOT NULL,
+    name_es TEXT
+);
+
 CREATE TABLE IF NOT EXISTS moves (
     id INTEGER PRIMARY KEY,
     name TEXT UNIQUE NOT NULL,
@@ -294,6 +301,21 @@ def create_schema(conn: sqlite3.Connection) -> None:
     poke_cols = [row["name"] for row in conn.execute("PRAGMA table_info(pokemon)")]
     if "nfe" not in poke_cols:
         conn.execute("ALTER TABLE pokemon ADD COLUMN nfe INTEGER")
+
+    # Migración: nombres (y descripciones) en español, de PokeAPI `names[]` /
+    # `flavor_text_entries[]` con language "es". Los rellena populate.py (y
+    # populate_items.py para objetos); la web cae al nombre inglés si es NULL.
+    for table, columns in (
+        ("types", ("name_es",)),
+        ("abilities", ("name_es", "flavor_es")),
+        ("moves", ("name_es", "flavor_es")),
+        ("pokemon_species", ("name_es",)),
+        ("pokemon", ("name_es",)),
+    ):
+        have = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        for col in columns:
+            if col not in have:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
 
     conn.execute("CREATE INDEX IF NOT EXISTS idx_competitive_sets_team ON competitive_sets (team_id)")
 

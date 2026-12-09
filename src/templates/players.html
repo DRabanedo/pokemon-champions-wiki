@@ -1,26 +1,25 @@
 {% extends "base.html" %}
 
-{% block title %}Players - Pokémon Champions{% endblock %}
+{% block title %}{{ _("Players - Pokémon Champions") }}{% endblock %}
 
 {% block content %}
-<a href="{{ url_for('teams_list') }}" class="d-inline-block mb-3">&larr; Back to teams</a>
-<h1 class="h3 mb-1">Players</h1>
+<a href="{{ url_for('teams_list') }}" class="d-inline-block mb-3">{{ _("← Back to teams") }}</a>
+<h1 class="h3 mb-1">{{ _("Players") }}</h1>
 <p class="text-muted small mb-3">
-  Ranked by best placement, then number of top 8 / top 4 finishes. Players are read from the tournament
-  team titles; swiss records (e.g. 3-3-0) and unplaced teams don't count as a placement.
+  {{ _("Ranked by best placement, then number of top 8 / top 4 finishes. Players are read from the tournament team titles; swiss records (e.g. 3-3-0) and unplaced teams don't count as a placement.") }}
 </p>
 
 <form method="get" class="d-flex gap-2 mb-3" style="max-width:420px;">
-  <input type="text" name="q" class="form-control form-control-sm" placeholder="Search player..." value="{{ q }}">
-  <button type="submit" class="btn btn-danger btn-sm">Search</button>
-  {% if q %}<a href="{{ url_for('players_list') }}" class="btn btn-outline-secondary btn-sm">Clear</a>{% endif %}
+  <input type="text" name="q" class="form-control form-control-sm" placeholder="{{ _('Search player...') }}" value="{{ q }}">
+  <button type="submit" class="btn btn-danger btn-sm">{{ _("Search") }}</button>
+  {% if q %}<a href="{{ url_for('players_list') }}" class="btn btn-outline-secondary btn-sm">{{ _("Clear") }}</a>{% endif %}
 </form>
-<p class="text-muted small">{{ total }} player{{ 's' if total != 1 }}</p>
+<p class="text-muted small">{{ ngettext('%(n)s player', '%(n)s players', total) }}</p>
 
 <div class="table-responsive mb-3">
   <table class="table table-sm align-middle">
     <thead>
-      <tr><th>#</th><th>Player</th><th>Best</th><th>Wins</th><th>Top 4</th><th>Top 8</th><th>Teams</th><th>Regulations</th></tr>
+      <tr><th>#</th><th>{{ _("Player") }}</th><th>{{ _("Best") }}</th><th>{{ _("Wins") }}</th><th>{{ _("Top 4") }}</th><th>{{ _("Top 8") }}</th><th>{{ _("Teams") }}</th><th>{{ _("Regulations") }}</th></tr>
     </thead>
     <tbody>
       {% for p in players %}
@@ -38,21 +37,21 @@
     </tbody>
   </table>
 </div>
-{% if not players %}<p class="text-muted">No players found.</p>{% endif %}
+{% if not players %}<p class="text-muted">{{ _("No players found.") }}</p>{% endif %}
 
 {% if total_pages > 1 %}
 {% set args = request.args.to_dict(flat=false) %}
 <nav class="d-flex justify-content-center align-items-center gap-3 mt-2 mb-5">
   {% if page > 1 %}
-    <a href="{{ url_for('players_list', **dict(args, page=page - 1)) }}" class="btn btn-sm btn-outline-secondary">&laquo; Prev</a>
+    <a href="{{ url_for('players_list', **dict(args, page=page - 1)) }}" class="btn btn-sm btn-outline-secondary">{{ _("« Prev") }}</a>
   {% else %}
-    <span class="btn btn-sm btn-outline-secondary disabled">&laquo; Prev</span>
+    <span class="btn btn-sm btn-outline-secondary disabled">{{ _("« Prev") }}</span>
   {% endif %}
-  <span class="text-muted small">Page {{ page }} of {{ total_pages }}</span>
+  <span class="text-muted small">{{ _("Page %(page)s of %(total_pages)s", page=page, total_pages=total_pages) }}</span>
   {% if page < total_pages %}
-    <a href="{{ url_for('players_list', **dict(args, page=page + 1)) }}" class="btn btn-sm btn-outline-secondary">Next &raquo;</a>
+    <a href="{{ url_for('players_list', **dict(args, page=page + 1)) }}" class="btn btn-sm btn-outline-secondary">{{ _("Next »") }}</a>
   {% else %}
-    <span class="btn btn-sm btn-outline-secondary disabled">Next &raquo;</span>
+    <span class="btn btn-sm btn-outline-secondary disabled">{{ _("Next »") }}</span>
   {% endif %}
 </nav>
 {% endif %}

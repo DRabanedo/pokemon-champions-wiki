@@ -1,14 +1,13 @@
 {% extends "base.html" %}
 
-{% block title %}Import team - Pokémon Champions{% endblock %}
+{% block title %}{{ _("Import team - Pokémon Champions") }}{% endblock %}
 
 {% block content %}
-<a href="{{ url_for('mis_equipos') }}" class="d-inline-block mb-3">&larr; Back to My Teams</a>
+<a href="{{ url_for('mis_equipos') }}" class="d-inline-block mb-3">{{ _("← Back to My Teams") }}</a>
 
-<h1 class="h3 mb-1">Import team from paste</h1>
+<h1 class="h3 mb-1">{{ _("Import team from paste") }}</h1>
 <p class="text-muted mb-4">
-  Paste your team's Showdown export (standard Pokepaste format).
-  EVs, nature, item, ability and moves are imported automatically.
+  {{ _("Paste your team's Showdown export (standard Pokepaste format). EVs, nature, item, ability and moves are imported automatically.") }}
 </p>
 
 {% if errors %}
@@ -22,12 +21,12 @@
 <form method="post">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="mb-3">
-    <label class="form-label fw-semibold">Team name</label>
+    <label class="form-label fw-semibold">{{ _("Team name") }}</label>
     <input type="text" name="name" class="form-control" value="{{ prefill_name }}"
-           placeholder="e.g. TR Farigiraf Team" required>
+           placeholder="{{ _('e.g. TR Farigiraf Team') }}" required>
   </div>
   <div class="mb-3">
-    <label class="form-label fw-semibold">Paste</label>
+    <label class="form-label fw-semibold">{{ _("Paste") }}</label>
     <textarea name="paste" class="form-control font-monospace" rows="22"
               placeholder="Garchomp @ Rocky Helmet
 Ability: Rough Skin
@@ -40,8 +39,8 @@ Jolly Nature
 - Protect">{{ prefill_paste }}</textarea>
   </div>
   <div class="d-flex gap-2">
-    <button type="submit" class="btn btn-primary">Import team</button>
-    <a href="{{ url_for('mis_equipos') }}" class="btn btn-outline-secondary">Cancel</a>
+    <button type="submit" class="btn btn-primary">{{ _("Import team") }}</button>
+    <a href="{{ url_for('mis_equipos') }}" class="btn btn-outline-secondary">{{ _("Cancel") }}</a>
   </div>
 </form>
 {% endblock %}

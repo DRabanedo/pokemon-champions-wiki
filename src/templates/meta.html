@@ -1,32 +1,30 @@
 {% extends "base.html" %}
 
-{% block title %}Metagame - Pokémon Champions{% endblock %}
+{% block title %}{{ _("Metagame - Pokémon Champions") }}{% endblock %}
 
 {% block content %}
-<h1 class="h3 mb-2">Metagame Report (Pokémon Champions)</h1>
+<h1 class="h3 mb-2">{{ _("Metagame Report (Pokémon Champions)") }}</h1>
 <p class="text-muted mb-4">
-  Usage statistics calculated from the {{ stats.total_teams }} tournament teams of
-  <a href="{{ url_for('teams_list') }}">Pokémon Champions</a>
-  saved ({{ stats.total_sets }} sets in total). Percentages for
-  items, abilities, natures and moves are approximate: when a
-  set recommends several alternatives, all of them count.
+  {{ _("Usage statistics calculated from the %(total_teams)s tournament teams of", total_teams=stats.total_teams) }}
+  <a href="{{ url_for('teams_list') }}">{{ _("Pokémon Champions") }}</a>
+  {{ _("saved (%(total_sets)s sets in total). Percentages for items, abilities, natures and moves are approximate: when a set recommends several alternatives, all of them count.", total_sets=stats.total_sets) }}
 </p>
 
 {% if not stats.top_pokemon %}
-<p class="text-muted">No Pokémon Champions team data yet.</p>
+<p class="text-muted">{{ _("No Pokémon Champions team data yet.") }}</p>
 {% else %}
 <div class="row g-3">
   <div class="col-lg-6">
     <div class="card card-body h-100">
-      <h2 class="h5 mb-3">Most used Pokémon</h2>
+      <h2 class="h5 mb-3">{{ _("Most used Pokémon") }}</h2>
       {% for p in stats.top_pokemon %}
       <div class="mb-2">
         <div class="d-flex justify-content-between align-items-center">
           <a href="{{ url_for('pokemon_detail', name=p.name) }}" class="d-flex align-items-center gap-2 text-capitalize">
             {% if p.sprite_url %}<img src="{{ p.sprite_url }}" width="32" height="32" alt="">{% endif %}
-            {{ p.name }}
+            {{ pname(p.name) }}
           </a>
-          <span class="text-muted small">{{ p.count }} teams &middot; {{ p.pct }}%</span>
+          <span class="text-muted small">{{ _("%(count)s teams · %(pct)s%%", count=p.count, pct=p.pct) }}</span>
         </div>
         <div class="stat-bar"><div class="stat-bar-fill" style="width: {{ p.pct }}%; background-color: var(--bs-danger);"></div></div>
       </div>
@@ -36,11 +34,11 @@
 
   <div class="col-lg-6">
     <div class="card card-body h-100">
-      <h2 class="h5 mb-3">Most used items</h2>
+      <h2 class="h5 mb-3">{{ _("Most used items") }}</h2>
       {% for entry in stats.top_items %}
       <div class="mb-2">
         <div class="d-flex justify-content-between">
-          <span class="text-capitalize">{{ entry.name|replace("-", " ") }}</span>
+          <span class="text-capitalize">{{ iname(entry.name) }}</span>
           <span class="text-muted small">{{ entry.pct }}%</span>
         </div>
         <div class="stat-bar"><div class="stat-bar-fill" style="width: {{ entry.pct }}%; background-color: var(--bs-danger);"></div></div>
@@ -51,11 +49,11 @@
 
   <div class="col-lg-6">
     <div class="card card-body h-100">
-      <h2 class="h5 mb-3">Most used abilities</h2>
+      <h2 class="h5 mb-3">{{ _("Most used abilities") }}</h2>
       {% for entry in stats.top_abilities %}
       <div class="mb-2">
         <div class="d-flex justify-content-between">
-          <a href="{{ url_for('ability_detail', name=entry.name) }}" class="text-capitalize">{{ entry.name|replace("-", " ") }}</a>
+          <a href="{{ url_for('ability_detail', name=entry.name) }}" class="text-capitalize">{{ aname(entry.name) }}</a>
           <span class="text-muted small">{{ entry.pct }}%</span>
         </div>
         <div class="stat-bar"><div class="stat-bar-fill" style="width: {{ entry.pct }}%; background-color: var(--bs-danger);"></div></div>
@@ -66,11 +64,11 @@
 
   <div class="col-lg-6">
     <div class="card card-body h-100">
-      <h2 class="h5 mb-3">Most used natures</h2>
+      <h2 class="h5 mb-3">{{ _("Most used natures") }}</h2>
       {% for entry in stats.top_natures %}
       <div class="mb-2">
         <div class="d-flex justify-content-between">
-          <span class="text-capitalize">{{ entry.name }}</span>
+          <span class="text-capitalize">{{ nname(entry.name|lower) }}</span>
           <span class="text-muted small">{{ entry.pct }}%</span>
         </div>
         <div class="stat-bar"><div class="stat-bar-fill" style="width: {{ entry.pct }}%; background-color: var(--bs-danger);"></div></div>
@@ -81,11 +79,11 @@
 
   <div class="col-lg-6">
     <div class="card card-body h-100">
-      <h2 class="h5 mb-3">Most used moves</h2>
+      <h2 class="h5 mb-3">{{ _("Most used moves") }}</h2>
       {% for entry in stats.top_moves %}
       <div class="mb-2">
         <div class="d-flex justify-content-between">
-          <a href="{{ url_for('move_detail', name=entry.name) }}" class="text-capitalize">{{ entry.name|replace("-", " ") }}</a>
+          <a href="{{ url_for('move_detail', name=entry.name) }}" class="text-capitalize">{{ mname(entry.name) }}</a>
           <span class="text-muted small">{{ entry.pct }}%</span>
         </div>
         <div class="stat-bar"><div class="stat-bar-fill" style="width: {{ entry.pct }}%; background-color: var(--bs-danger);"></div></div>

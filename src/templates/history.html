@@ -1,22 +1,20 @@
 {% extends "base.html" %}
 
-{% block title %}Meta History - Pokémon Champions{% endblock %}
+{% block title %}{{ _("Meta History - Pokémon Champions") }}{% endblock %}
 
 {% block content %}
-<h1 class="h3 mb-1">Meta History</h1>
+<h1 class="h3 mb-1">{{ _("Meta History") }}</h1>
 <p class="text-muted">
-  How the Champions format evolved: what each regulation added, and the
-  teams that won real tournaments under it.
+  {{ _("How the Champions format evolved: what each regulation added, and the teams that won real tournaments under it.") }}
 </p>
 
 {% if trend_chart %}
-<h2 class="h4 mt-4 mb-2">📈 Usage trends</h2>
+<h2 class="h4 mt-4 mb-2">{{ _("📈 Usage trends") }}</h2>
 <p class="text-muted small">
-  Usage of the most used Pokémon on the Smogon ladder (rating 1760+), month by month.
-  Dashed lines mark regulation changes; a month with a change appears once per regulation.
+  {{ _("Usage of the most used Pokémon on the Smogon ladder (rating 1760+), month by month. Dashed lines mark regulation changes; a month with a change appears once per regulation.") }}
 </p>
 <div class="card mb-4"><div class="card-body p-2">
-  <svg viewBox="0 0 {{ trend_chart.width }} {{ trend_chart.height }}" class="w-100" role="img" aria-label="Pokémon usage by month and regulation" style="max-height:420px">
+  <svg viewBox="0 0 {{ trend_chart.width }} {{ trend_chart.height }}" class="w-100" role="img" aria-label="{{ _('Pokémon usage by month and regulation') }}" style="max-height:420px">
     {% for t in trend_chart.yticks %}
     <line x1="{{ trend_chart.left }}" x2="{{ trend_chart.right }}" y1="{{ t.y }}" y2="{{ t.y }}" stroke="currentColor" stroke-opacity=".12"/>
     <text x="{{ trend_chart.left - 6 }}" y="{{ t.y + 4 }}" text-anchor="end" font-size="11" fill="currentColor" fill-opacity=".6">{{ t.label }}</text>
@@ -40,15 +38,15 @@
     {% for s in trend_chart.series %}
     <a href="{{ url_for('pokemon_detail', name=s.name) }}" class="text-decoration-none text-capitalize">
       <span style="display:inline-block;width:12px;height:12px;background:{{ s.color }};border-radius:2px"></span>
-      {{ s.name|replace('-', ' ') }}</a>
+      {{ pname(s.name) }}</a>
     {% endfor %}
   </div>
 </div></div>
 {% endif %}
 
-<h2 class="h4 mt-4 mb-3">🏆 Tournament Winners</h2>
+<h2 class="h4 mt-4 mb-3">{{ _("🏆 Tournament Winners") }}</h2>
 {% if not winners %}
-<p class="text-muted">No tournament winners found yet.</p>
+<p class="text-muted">{{ _("No tournament winners found yet.") }}</p>
 {% endif %}
 <div class="row">
   {% for team in winners %}
@@ -65,30 +63,29 @@
       <div class="card-body">
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;" class="mb-3">
           {% for m in team.members %}
-            <a href="{{ url_for('pokemon_detail', name=m.name) }}" class="text-center text-decoration-none" title="{{ m.name|replace('-',' ')|capitalize }}">
-              {% if m.sprite_url %}<img src="{{ m.sprite_url }}" alt="{{ m.name }}" width="40" height="40" style="image-rendering:pixelated;">{% endif %}
-              <div class="text-capitalize" style="font-size:.6rem;line-height:1.2;">{{ m.name|replace("-", " ") }}</div>
+            <a href="{{ url_for('pokemon_detail', name=m.name) }}" class="text-center text-decoration-none" title="{{ pname(m.name) }}">
+              {% if m.sprite_url %}<img src="{{ m.sprite_url }}" alt="{{ pname(m.name) }}" width="40" height="40" style="image-rendering:pixelated;">{% endif %}
+              <div class="text-capitalize" style="font-size:.6rem;line-height:1.2;">{{ pname(m.name) }}</div>
             </a>
           {% endfor %}
         </div>
-        <a href="{{ url_for('team_detail', team_id=team.id) }}" class="btn btn-sm btn-outline-secondary">View full team</a>
+        <a href="{{ url_for('team_detail', team_id=team.id) }}" class="btn btn-sm btn-outline-secondary">{{ _("View full team") }}</a>
       </div>
     </div>
   </div>
   {% endfor %}
 </div>
 
-<h2 class="h4 mt-5 mb-3">📜 Regulations</h2>
+<h2 class="h4 mt-5 mb-3">{{ _("📜 Regulations") }}</h2>
 <p class="text-muted small">
-  What each regulation added with respect to the previous one. Balance
-  changes to moves are listed in the section below.
+  {{ _("What each regulation added with respect to the previous one. Balance changes to moves are listed in the section below.") }}
 </p>
 {% for reg in regulations %}
 <div class="card mb-3">
   <div class="card-header d-flex align-items-center gap-2 flex-wrap">
     <span class="badge bg-danger fs-6">{{ reg.code }}</span>
     <span class="text-muted small">{{ reg.date_start }} &ndash; {{ reg.date_end }}</span>
-    {% if loop.first %}<span class="badge bg-success ms-auto">Current</span>{% endif %}
+    {% if loop.first %}<span class="badge bg-success ms-auto">{{ _("Current") }}</span>{% endif %}
   </div>
   <div class="card-body">
     {% if reg.description %}<p>{{ reg.description }}</p>{% endif %}
@@ -96,14 +93,14 @@
     <div class="row g-3">
       {% if reg.pokemon_additions_count %}
       <div class="col-md-4">
-        <div class="small text-muted fw-semibold mb-1">Pokémon added</div>
-        <div>{{ reg.pokemon_additions_count }} new Pokémon with respect to the previous regulation</div>
+        <div class="small text-muted fw-semibold mb-1">{{ _("Pokémon added") }}</div>
+        <div>{{ _("%(pokemon_additions_count)s new Pokémon with respect to the previous regulation", pokemon_additions_count=reg.pokemon_additions_count) }}</div>
       </div>
       {% endif %}
 
       {% if reg.new_megas %}
       <div class="col-md-4">
-        <div class="small text-muted fw-semibold mb-1">New Mega Evolutions</div>
+        <div class="small text-muted fw-semibold mb-1">{{ _("New Mega Evolutions") }}</div>
         <div class="d-flex flex-wrap gap-1">
           {% for mega in reg.new_megas %}
             {% if mega.slug %}
@@ -118,7 +115,7 @@
 
       {% if reg.new_items %}
       <div class="col-md-4">
-        <div class="small text-muted fw-semibold mb-1">New items</div>
+        <div class="small text-muted fw-semibold mb-1">{{ _("New items") }}</div>
         <div class="d-flex flex-wrap gap-1">
           {% for item in reg.new_items %}
             <span class="badge bg-light text-dark border">{{ item }}</span>
@@ -130,7 +127,7 @@
 
     {% if reg.tournaments %}
     <div class="mt-3">
-      <span class="small text-muted fw-semibold">Tournaments:</span>
+      <span class="small text-muted fw-semibold">{{ _("Tournaments:") }}</span>
       <span class="small">{{ reg.tournaments|join(", ") }}</span>
     </div>
     {% endif %}
@@ -138,19 +135,18 @@
 </div>
 {% endfor %}
 
-<h2 class="h4 mt-5 mb-3">⚔️ Cambios de movimientos en Champions</h2>
+<h2 class="h4 mt-5 mb-3">{{ _("⚔️ Move changes in Champions") }}</h2>
 <p class="text-muted small">
-  Diferencias de cada movimiento entre Gen 9 y Pokémon Champions (buffs y nerfs
-  de poder, precisión, tipo, efectos...). Fuente: Pokémon Showdown, mod Champions.
+  {{ _("Differences for each move between Gen 9 and Pokémon Champions (power, accuracy, type and effect buffs and nerfs...). Source: Pokémon Showdown, Champions mod.") }}
 </p>
 {% if balance_changes %}
 <div class="table-responsive mb-3">
   <table class="table table-sm table-striped align-middle">
-    <thead><tr><th>Movimiento</th><th>Campo</th><th>Antes (Gen 9)</th><th>Ahora (Champions)</th></tr></thead>
+    <thead><tr><th>{{ _("Move") }}</th><th>{{ _("Field") }}</th><th>{{ _("Before (Gen 9)") }}</th><th>{{ _("Now (Champions)") }}</th></tr></thead>
     <tbody>
     {% for c in balance_changes %}
       <tr>
-        <td><a href="{{ url_for('move_detail', name=c.move) }}" class="text-capitalize">{{ c.move|replace("-", " ") }}</a></td>
+        <td><a href="{{ url_for('move_detail', name=c.move) }}" class="text-capitalize">{{ mname(c.move) }}</a></td>
         <td>{{ c.label }}</td>
         <td class="text-muted text-capitalize">{{ c.before }}</td>
         <td class="fw-semibold text-capitalize">{{ c.after }}</td>
@@ -160,41 +156,40 @@
   </table>
 </div>
 {% else %}
-<p class="text-muted">No hay cambios de movimientos registrados.</p>
+<p class="text-muted">{{ _("No move changes recorded.") }}</p>
 {% endif %}
 {% if pp_only_changes %}
 <details class="mb-3">
-  <summary class="small text-muted">Movimientos con solo cambio de PP ({{ pp_only_changes|length }})</summary>
+  <summary class="small text-muted">{{ _("Moves with only a PP change (%(pp_only_changes)s)", pp_only_changes=pp_only_changes|length) }}</summary>
   <div class="small mt-2">
-    {% for c in pp_only_changes %}<a href="{{ url_for('move_detail', name=c.move) }}" class="text-capitalize me-2">{{ c.move|replace("-", " ") }}</a><span class="text-muted me-3">{{ c.before }}&rarr;{{ c.after }}</span>{% endfor %}
+    {% for c in pp_only_changes %}<a href="{{ url_for('move_detail', name=c.move) }}" class="text-capitalize me-2">{{ mname(c.move) }}</a><span class="text-muted me-3">{{ c.before }}&rarr;{{ c.after }}</span>{% endfor %}
   </div>
 </details>
 {% endif %}
 
 {% if reg_changes %}
-<h2 class="h4 mt-5 mb-3">🔄 Cambios entre regulaciones (Showdown)</h2>
+<h2 class="h4 mt-5 mb-3">{{ _("🔄 Changes between regulations (Showdown)") }}</h2>
 <p class="text-muted small">
-  Diferencias de datos entre Reg {{ reg_changes.from_reg }} y Reg {{ reg_changes.to_reg }}
-  según los mods de Pokémon Showdown: objetos legales, movimientos y learnsets.
+  {{ _("Data differences between Reg %(from_reg)s and Reg %(to_reg)s according to the Pokémon Showdown mods: legal items, moves and learnsets.", from_reg=reg_changes.from_reg, to_reg=reg_changes.to_reg) }}
 </p>
 
-<h3 class="h6">Objetos</h3>
+<h3 class="h6">{{ _("Items") }}</h3>
 <p>
   {% for i in reg_changes["items_added"] %}<span class="badge bg-success me-1 mb-1">+ {{ i.label|title }}</span>{% endfor %}
   {% for i in reg_changes["items_removed"] %}<span class="badge bg-danger me-1 mb-1">&minus; {{ i.label|title }}</span>{% endfor %}
-  {% if not reg_changes["items_added"] and not reg_changes["items_removed"] %}<span class="text-muted small">Sin cambios.</span>{% endif %}
+  {% if not reg_changes["items_added"] and not reg_changes["items_removed"] %}<span class="text-muted small">{{ _("No changes.") }}</span>{% endif %}
 </p>
 
 {% if reg_changes.moves %}
-<h3 class="h6">Movimientos ({{ reg_changes.moves|map(attribute='move')|unique|list|length }})</h3>
+<h3 class="h6">{{ _("Moves (%(moves)s)", moves=reg_changes.moves|map(attribute='move')|unique|list|length) }}</h3>
 <details class="mb-3">
-  <summary class="small text-muted">Ver campos modificados ({{ reg_changes.moves|length }})</summary>
+  <summary class="small text-muted">{{ _("View modified fields (%(moves)s)", moves=reg_changes.moves|length) }}</summary>
   <table class="table table-sm table-striped align-middle mt-2">
-    <thead><tr><th>Movimiento</th><th>Campo</th><th>Reg {{ reg_changes.from_reg }}</th><th>Reg {{ reg_changes.to_reg }}</th></tr></thead>
+    <thead><tr><th>{{ _("Move") }}</th><th>{{ _("Field") }}</th><th>{{ _("Reg %(from_reg)s", from_reg=reg_changes.from_reg) }}</th><th>{{ _("Reg %(to_reg)s", to_reg=reg_changes.to_reg) }}</th></tr></thead>
     <tbody>
     {% for c in reg_changes.moves %}
       <tr>
-        <td><a href="{{ url_for('move_detail', name=c.move) }}" class="text-capitalize">{{ c.move|replace("-", " ") }}</a></td>
+        <td><a href="{{ url_for('move_detail', name=c.move) }}" class="text-capitalize">{{ mname(c.move) }}</a></td>
         <td>{{ c.label }}</td>
         <td class="text-muted text-capitalize">{{ c.before }}</td>
         <td class="fw-semibold text-capitalize">{{ c.after }}</td>
@@ -206,19 +201,19 @@
 {% endif %}
 
 {% if reg_changes.learnsets %}
-<h3 class="h6">Learnsets ({{ reg_changes.learnsets|length }} pokémon)</h3>
+<h3 class="h6">{{ _("Learnsets (%(learnsets)s pokémon)", learnsets=reg_changes.learnsets|length) }}</h3>
 <details class="mb-3">
-  <summary class="small text-muted">Ver movimientos añadidos/retirados por pokémon</summary>
+  <summary class="small text-muted">{{ _("View moves added/removed per Pokémon") }}</summary>
   <div class="mt-2">
   {% for name, d in reg_changes.learnsets %}
     <details class="mb-1">
-      <summary class="text-capitalize">{{ name|replace("-", " ") }}
+      <summary class="text-capitalize">{{ pname(name) }}
         {% if d.added %}<span class="badge bg-success">+{{ d.added|length }}</span>{% endif %}
         {% if d.removed %}<span class="badge bg-danger">&minus;{{ d.removed|length }}</span>{% endif %}
       </summary>
       <div class="small ms-3">
-        {% if d.added %}<div><span class="text-success">+</span> {% for m in d.added %}<a href="{{ url_for('move_detail', name=m) }}" class="text-capitalize me-2">{{ m|replace("-", " ") }}</a>{% endfor %}</div>{% endif %}
-        {% if d.removed %}<div><span class="text-danger">&minus;</span> {% for m in d.removed %}<a href="{{ url_for('move_detail', name=m) }}" class="text-capitalize me-2">{{ m|replace("-", " ") }}</a>{% endfor %}</div>{% endif %}
+        {% if d.added %}<div><span class="text-success">+</span> {% for m in d.added %}<a href="{{ url_for('move_detail', name=m) }}" class="text-capitalize me-2">{{ mname(m) }}</a>{% endfor %}</div>{% endif %}
+        {% if d.removed %}<div><span class="text-danger">&minus;</span> {% for m in d.removed %}<a href="{{ url_for('move_detail', name=m) }}" class="text-capitalize me-2">{{ mname(m) }}</a>{% endfor %}</div>{% endif %}
       </div>
     </details>
   {% endfor %}

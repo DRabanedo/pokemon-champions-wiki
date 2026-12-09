@@ -1,32 +1,27 @@
 {% extends "base.html" %}
 
-{% block title %}Speed Comparator - Pokémon Champions{% endblock %}
+{% block title %}{{ _("Speed Comparator - Pokémon Champions") }}{% endblock %}
 
 {% block content %}
-<h1 class="h3 mb-2">Speed Comparator</h1>
+<h1 class="h3 mb-2">{{ _("Speed Comparator") }}</h1>
 <p class="text-muted mb-4">
-  Calculate the final speed of up to 6 Pokémon (level, Speed EPs from 0 to 32,
-  nature and stat changes; IVs are always 31) and sort them from fastest to
-  slowest. Type a Pokémon to load its Speed EPs/nature from a saved competitive
-  set with one click. Enable "Choice Scarf" (×1.5) or Tailwind (×2 for the
-  chosen side) to see how the order changes; with Trick Room the order is
-  reversed (slowest first).
+  {{ _("Calculate the final speed of up to 6 Pokémon (level, Speed EPs from 0 to 32, nature and stat changes; IVs are always 31) and sort them from fastest to slowest. Type a Pokémon to load its Speed EPs/nature from a saved competitive set with one click. Enable \"Choice Scarf\" (×1.5) or Tailwind (×2 for the chosen side) to see how the order changes; with Trick Room the order is reversed (slowest first).") }}
 </p>
 
 <form method="get" class="mb-4">
   <div class="row g-3 mb-3">
     <div class="col-auto">
-      <label class="form-label">Tailwind</label>
+      <label class="form-label">{{ _("Tailwind") }}</label>
       <select name="tailwind" class="form-select form-select-sm">
-        <option value="">None</option>
-        <option value="mine" {% if args.get('tailwind') == 'mine' %}selected{% endif %}>My side</option>
-        <option value="rival" {% if args.get('tailwind') == 'rival' %}selected{% endif %}>Rival's side</option>
+        <option value="">{{ _("None") }}</option>
+        <option value="mine" {% if args.get('tailwind') == 'mine' %}selected{% endif %}>{{ _("My side") }}</option>
+        <option value="rival" {% if args.get('tailwind') == 'rival' %}selected{% endif %}>{{ _("Rival's side") }}</option>
       </select>
     </div>
     <div class="col-auto d-flex align-items-end">
       <div class="form-check">
         <input class="form-check-input" type="checkbox" name="trick_room" value="1" id="trick_room" {% if args.get('trick_room') == '1' %}checked{% endif %}>
-        <label class="form-check-label" for="trick_room">Trick Room</label>
+        <label class="form-check-label" for="trick_room">{{ _("Trick Room") }}</label>
       </div>
     </div>
   </div>
@@ -36,14 +31,14 @@
       <thead>
         <tr>
           <th>#</th>
-          <th>Pokémon</th>
-          <th>Competitive set</th>
-          <th>Level</th>
-          <th>Spe EPs</th>
-          <th>Nature</th>
-          <th>Stage</th>
-          <th>Scarf</th>
-          <th>Side</th>
+          <th>{{ _("Pokémon") }}</th>
+          <th>{{ _("Competitive set") }}</th>
+          <th>{{ _("Level") }}</th>
+          <th>{{ _("Spe EPs") }}</th>
+          <th>{{ _("Nature") }}</th>
+          <th>{{ _("Stage") }}</th>
+          <th>{{ _("Scarf") }}</th>
+          <th>{{ _("Side") }}</th>
         </tr>
       </thead>
       <tbody>
@@ -55,7 +50,7 @@
           </td>
           <td style="min-width: 180px;">
             <select id="p{{ i }}_set" class="form-select form-select-sm">
-              <option value="">Custom</option>
+              <option value="">{{ _("Custom") }}</option>
             </select>
           </td>
           <td style="min-width: 70px;">
@@ -67,7 +62,7 @@
           <td style="min-width: 110px;">
             <select name="p{{ i }}_nature" id="p{{ i }}_nature" class="form-select form-select-sm">
               {% for n in natures %}
-              <option value="{{ n }}" {% if args.get('p' ~ i ~ '_nature', 'hardy') == n %}selected{% endif %}>{{ n|capitalize }}</option>
+              <option value="{{ n }}" {% if args.get('p' ~ i ~ '_nature', 'hardy') == n %}selected{% endif %}>{{ nname(n) }}</option>
               {% endfor %}
             </select>
           </td>
@@ -84,8 +79,8 @@
           <td style="min-width: 110px;">
             <select name="p{{ i }}_side" class="form-select form-select-sm">
               <option value="">-</option>
-              <option value="mine" {% if args.get('p' ~ i ~ '_side') == 'mine' %}selected{% endif %}>My team</option>
-              <option value="rival" {% if args.get('p' ~ i ~ '_side') == 'rival' %}selected{% endif %}>Rival</option>
+              <option value="mine" {% if args.get('p' ~ i ~ '_side') == 'mine' %}selected{% endif %}>{{ _("My team") }}</option>
+              <option value="rival" {% if args.get('p' ~ i ~ '_side') == 'rival' %}selected{% endif %}>{{ _("Rival") }}</option>
             </select>
           </td>
         </tr>
@@ -94,21 +89,21 @@
     </table>
   </div>
 
-  <button type="submit" class="btn btn-primary">Calculate</button>
-  <a href="{{ url_for('velocidad') }}" class="btn btn-outline-secondary">Clear</a>
+  <button type="submit" class="btn btn-primary">{{ _("Calculate") }}</button>
+  <a href="{{ url_for('velocidad') }}" class="btn btn-outline-secondary">{{ _("Clear") }}</a>
 </form>
 
 {% if rows %}
 <div class="card card-body">
-  <h2 class="h5 mb-3">Speed order{% if args.get('trick_room') == '1' %} (Trick Room: slowest first){% endif %}</h2>
+  <h2 class="h5 mb-3">{{ _("Speed order") }}{% if args.get('trick_room') == '1' %} {{ _("(Trick Room: slowest first)") }}{% endif %}</h2>
   <table class="table table-sm align-middle mb-0">
     <thead>
       <tr>
         <th>#</th>
-        <th>Pokémon</th>
-        <th>Speed</th>
-        <th>Side</th>
-        <th>Scarf</th>
+        <th>{{ _("Pokémon") }}</th>
+        <th>{{ _("Speed") }}</th>
+        <th>{{ _("Side") }}</th>
+        <th>{{ _("Scarf") }}</th>
       </tr>
     </thead>
     <tbody>
@@ -118,16 +113,16 @@
         <td>
           <a href="{{ url_for('pokemon_detail', name=row.pokemon.name) }}" class="d-flex align-items-center gap-2 text-capitalize">
             {% if row.pokemon.sprite_url %}<img src="{{ row.pokemon.sprite_url }}" width="32" height="32" alt="">{% endif %}
-            {{ row.pokemon.name }}
+            {{ pname(row.pokemon.name) }}
           </a>
         </td>
         <td class="fw-bold">{{ row.speed }}</td>
         <td>
-          {% if row.side == 'mine' %}<span class="badge bg-primary">My team</span>
-          {% elif row.side == 'rival' %}<span class="badge bg-danger">Rival</span>
+          {% if row.side == 'mine' %}<span class="badge bg-primary">{{ _("My team") }}</span>
+          {% elif row.side == 'rival' %}<span class="badge bg-danger">{{ _("Rival") }}</span>
           {% else %}<span class="text-muted">-</span>{% endif %}
         </td>
-        <td>{% if row.scarf %}<span class="badge bg-secondary">Scarf</span>{% endif %}</td>
+        <td>{% if row.scarf %}<span class="badge bg-secondary">{{ _("Scarf") }}</span>{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -137,23 +132,21 @@
 
 {% if tiers %}
 <hr class="my-5">
-<h2 class="h4 mb-2" id="meta-speed">Meta speed tiers</h2>
+<h2 class="h4 mb-2" id="meta-speed">{{ _("Meta speed tiers") }}</h2>
 <p class="text-muted small">
-  Final Speed (level 50, IVs 31) of the most used spreads of the top Pokémon on the Smogon
-  ladder (rating 1760+, last published month). Apply Choice Scarf (×1.5), Tailwind (×2) or
-  Trick Room (slowest moves first) to the whole table to see how the order changes.
+  {{ _("Final Speed (level 50, IVs 31) of the most used spreads of the top Pokémon on the Smogon ladder (rating 1760+, last published month). Apply Choice Scarf (×1.5), Tailwind (×2) or Trick Room (slowest moves first) to the whole table to see how the order changes.") }}
 </p>
 <div class="d-flex flex-wrap gap-3 align-items-center mb-2">
   <select id="tier-reg" class="form-select form-select-sm" style="width:auto">
     {% for code in tiers|sort(reverse=true) %}<option value="{{ code }}" {{ 'selected' if code == tier_default }}>{{ code }} ({{ tiers[code].month }})</option>{% endfor %}
   </select>
-  <div class="form-check"><input class="form-check-input tier-mod" type="checkbox" id="tier-scarf"><label class="form-check-label" for="tier-scarf">Choice Scarf ×1.5</label></div>
-  <div class="form-check"><input class="form-check-input tier-mod" type="checkbox" id="tier-tw"><label class="form-check-label" for="tier-tw">Tailwind ×2</label></div>
-  <div class="form-check"><input class="form-check-input tier-mod" type="checkbox" id="tier-tr"><label class="form-check-label" for="tier-tr">Trick Room</label></div>
+  <div class="form-check"><input class="form-check-input tier-mod" type="checkbox" id="tier-scarf"><label class="form-check-label" for="tier-scarf">{{ _("Choice Scarf ×1.5") }}</label></div>
+  <div class="form-check"><input class="form-check-input tier-mod" type="checkbox" id="tier-tw"><label class="form-check-label" for="tier-tw">{{ _("Tailwind ×2") }}</label></div>
+  <div class="form-check"><input class="form-check-input tier-mod" type="checkbox" id="tier-tr"><label class="form-check-label" for="tier-tr">{{ _("Trick Room") }}</label></div>
 </div>
 <div class="table-responsive">
   <table class="table table-sm table-striped align-middle" id="tier-table">
-    <thead><tr><th>#</th><th>Pokémon</th><th>Usage</th><th>Spread</th><th class="text-center">Base</th><th class="text-center">Spe EPs</th><th class="text-center">Speed</th></tr></thead>
+    <thead><tr><th>#</th><th>{{ _("Pokémon") }}</th><th>{{ _("Usage") }}</th><th>{{ _("Spread") }}</th><th class="text-center">{{ _("Base") }}</th><th class="text-center">{{ _("Spe EPs") }}</th><th class="text-center">{{ _("Speed") }}</th></tr></thead>
     <tbody></tbody>
   </table>
 </div>
@@ -192,7 +185,7 @@
       setSelect.innerHTML = "";
       var custom = document.createElement("option");
       custom.value = "";
-      custom.textContent = "Custom";
+      custom.textContent = {{ _("Custom")|tojson }};
       setSelect.appendChild(custom);
       if (!name) return;
       fetch("/calculadora/sets?pokemon=" + encodeURIComponent(name))
@@ -237,7 +230,7 @@
     });
     rows.sort(function (a, b) { return tr.checked ? a.v - b.v : b.v - a.v; });
     body.innerHTML = rows.map(function (x, i) {
-      var name = x.r.name.replace(/-/g, ' ');
+      var name = x.r.label || x.r.name.replace(/-/g, ' ');
       return '<tr><td>' + (i + 1) + '</td><td><a class="text-capitalize" href="/pokemon/' + encodeURIComponent(x.r.name) + '">' + esc(name) +
         '</a></td><td>' + x.r.usage_pct.toFixed(1) + '%</td><td class="small text-muted">' + esc(x.r.spread) + ' (' + x.r.spread_pct.toFixed(0) +
         '%)</td><td class="text-center">' + x.r.base_speed + '</td><td class="text-center">' + x.r.speed_sp + '</td><td class="text-center fw-semibold">' + x.v + '</td></tr>';
