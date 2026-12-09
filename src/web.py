@@ -6,9 +6,12 @@ import re
 
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, url_for
 
-from . import damage_calc, db
+from . import auth, damage_calc, db, user_db
+from .auth import login_required
 
 app = Flask(__name__)
+user_db.ensure(db.DB_PATH)  # crea user.db y migra datos legados de pokedex.db
+auth.init_app(app)
 
 # Asegura que las tablas nuevas (p.ej. "Mi equipo") existen sin tener que
 # re-ejecutar populate.py; create_schema usa CREATE TABLE/INDEX IF NOT EXISTS.
@@ -320,6 +323,7 @@ def _item_label(item):
 def get_db():
     if "db" not in g:
         g.db = db.get_connection()
+        user_db.attach(g.db)  # my_teams, saved_calculations... (ver user_db.py)
     return g.db
 
 
@@ -483,13 +487,24 @@ def _build_set(row, set_name_override=None, team_ids=None, mega_ability=None):
     }
 
 
+def _sets_for_pokemon(conn, pokemon_id):
+    """Sets de un pokémon: los de pokedex.db más los manuales de user.db
+    (`user_sets`, que se presentan con format='user' como siempre)."""
+    return conn.execute(
+        """SELECT id, pokemon_id, format, set_name, ability, item, nature, teratypes,
+                  evs, ivs, moves, team_id FROM main.competitive_sets WHERE pokemon_id = ?
+           UNION ALL
+           SELECT id, pokemon_id, 'user', set_name, ability, item, nature, teratypes,
+                  evs, ivs, moves, NULL FROM user_sets WHERE pokemon_id = ?
+           ORDER BY format ASC, set_name""",
+        (pokemon_id, pokemon_id),
+    ).fetchall()
+
+
 def _load_competitive_sets(conn, pokemon_id):
     # Orden ascendente: "champions" precede a "championsvgc2026" alfabéticamente,
     # así los sets de Pokémon Champions se muestran antes que los de respaldo.
-    rows = conn.execute(
-        "SELECT * FROM competitive_sets WHERE pokemon_id = ? ORDER BY format ASC, set_name",
-        (pokemon_id,),
-    ).fetchall()
+    rows = _sets_for_pokemon(conn, pokemon_id)
     mega_ability = _mega_ability_name(conn, pokemon_id)
 
     # Los sets de "champions" vienen de equipos de torneo individuales y se
@@ -873,10 +888,7 @@ def _set_options_for_pokemon(conn, pokemon_id):
     naturaleza, EVs/IVs y los 4 movimientos (la primera opción de cada
     ranura). Los sets "champions" idénticos se agrupan por popularidad, igual
     que en la ficha del pokémon."""
-    rows = conn.execute(
-        "SELECT * FROM competitive_sets WHERE pokemon_id = ? ORDER BY format ASC, set_name",
-        (pokemon_id,),
-    ).fetchall()
+    rows = _sets_for_pokemon(conn, pokemon_id)
     # Una Mega usa en combate su propia habilidad, no la de la forma base.
     mega_ability = _mega_ability_name(conn, pokemon_id)
 
@@ -2651,7 +2663,9 @@ def calculadora():
     natures = sorted(damage_calc.NATURES.keys())
 
     # Load my teams with full member sets for the attacker selector
-    teams_rows = conn.execute("SELECT id, name FROM my_teams ORDER BY name").fetchall()
+    # Equipos y cálculos guardados son privados: anónimos no los ven.
+    logged = auth.is_logged_in()
+    teams_rows = conn.execute("SELECT id, name FROM my_teams ORDER BY name").fetchall() if logged else []
     my_teams = []
     for t in teams_rows:
         members = conn.execute(
@@ -2681,7 +2695,7 @@ def calculadora():
 
     saved_rows = conn.execute(
         "SELECT * FROM saved_calculations ORDER BY created_at DESC"
-    ).fetchall()
+    ).fetchall() if logged else []
     saved_calcs = [
         {
             "id": r["id"],
@@ -2706,6 +2720,7 @@ def calculadora():
 
 
 @app.route("/calculadora/save", methods=["POST"])
+@login_required
 def calculadora_save():
     conn = get_db()
     data = request.get_json(force=True) or {}
@@ -2723,6 +2738,7 @@ def calculadora_save():
 
 
 @app.route("/calculadora/delete/<int:calc_id>", methods=["POST"])
+@login_required
 def calculadora_delete(calc_id):
     conn = get_db()
     conn.execute("DELETE FROM saved_calculations WHERE id = ?", (calc_id,))
@@ -2731,6 +2747,7 @@ def calculadora_delete(calc_id):
 
 
 @app.route("/calculadora/note/<int:calc_id>", methods=["POST"])
+@login_required
 def calculadora_note(calc_id):
     conn = get_db()
     notes = (request.get_json(force=True) or {}).get("notes", "")
@@ -2935,6 +2952,7 @@ def api_sprite(name):
 
 
 @app.route("/database")
+@login_required
 def database():
     return render_template("database.html")
 
@@ -3000,6 +3018,7 @@ def calculadora_abilities():
 
 
 @app.route("/sets-input", methods=["GET", "POST"])
+@login_required
 def sets_input():
     conn = get_db()
     errors = []
@@ -3029,9 +3048,9 @@ def sets_input():
                         not_found.append(pm["name"])
                         continue
                     conn.execute(
-                        """INSERT INTO competitive_sets
-                           (pokemon_id, format, set_name, ability, item, nature, evs, ivs, moves)
-                           VALUES (?, 'user', ?, ?, ?, ?, ?, ?, ?)""",
+                        """INSERT INTO user_sets
+                           (pokemon_id, set_name, ability, item, nature, evs, ivs, moves)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                         (
                             pokemon["id"],
                             prefill_name,
@@ -3051,9 +3070,8 @@ def sets_input():
 
     rows = conn.execute(
         """SELECT cs.set_name, p.name AS poke_name, p.sprite_url, cs.item
-           FROM competitive_sets cs
+           FROM user_sets cs
            JOIN pokemon p ON p.id = cs.pokemon_id
-           WHERE cs.format = 'user'
            ORDER BY cs.set_name, p.name""",
     ).fetchall()
     groups: dict = {}
@@ -3076,11 +3094,12 @@ def sets_input():
 
 
 @app.route("/sets-input/delete", methods=["POST"])
+@login_required
 def sets_input_delete():
     name = request.form.get("name", "").strip()
     if name:
         conn = get_db()
-        conn.execute("DELETE FROM competitive_sets WHERE format = 'user' AND set_name = ?", (name,))
+        conn.execute("DELETE FROM user_sets WHERE set_name = ?", (name,))
         conn.commit()
     return redirect(url_for("sets_input"))
 
@@ -3105,6 +3124,7 @@ def matchups():
 
 
 @app.route("/mis-equipos")
+@login_required
 def mis_equipos():
     conn = get_db()
     row = conn.execute("SELECT value FROM global_notes WHERE key = 'general'").fetchone()
@@ -3118,6 +3138,7 @@ def mis_equipos():
 
 
 @app.route("/mis-equipos/notas", methods=["POST"])
+@login_required
 def mis_equipos_notas():
     conn = get_db()
     notes = request.form.get("notes", "")
@@ -3131,6 +3152,7 @@ def mis_equipos_notas():
 
 
 @app.route("/mis-equipos/nuevo", methods=["GET", "POST"])
+@login_required
 def mi_equipo_nuevo():
     conn = get_db()
     errors = []
@@ -3156,6 +3178,7 @@ def mi_equipo_nuevo():
 
 
 @app.route("/mis-equipos/importar", methods=["GET", "POST"])
+@login_required
 def mi_equipo_importar():
     conn = get_db()
     errors = []
@@ -3260,6 +3283,7 @@ def _load_lead_decisions(conn, team_id):
 
 
 @app.route("/mis-equipos/<int:team_id>")
+@login_required
 def mi_equipo_detail(team_id):
     conn = get_db()
     team = _load_my_team(conn, team_id)
@@ -3288,6 +3312,7 @@ def mi_equipo_detail(team_id):
 
 
 @app.route("/mis-equipos/<int:team_id>/editar", methods=["GET", "POST"])
+@login_required
 def mi_equipo_editar(team_id):
     conn = get_db()
     team = _load_my_team(conn, team_id)
@@ -3317,6 +3342,7 @@ def mi_equipo_editar(team_id):
 
 
 @app.route("/mis-equipos/<int:team_id>/eliminar", methods=["POST"])
+@login_required
 def mi_equipo_eliminar(team_id):
     conn = get_db()
     conn.execute("DELETE FROM my_team_members WHERE team_id = ?", (team_id,))
@@ -3326,6 +3352,7 @@ def mi_equipo_eliminar(team_id):
 
 
 @app.route("/mis-equipos/<int:team_id>/notas", methods=["POST"])
+@login_required
 def mi_equipo_notas(team_id):
     conn = get_db()
     if conn.execute("SELECT id FROM my_teams WHERE id = ?", (team_id,)).fetchone() is None:
@@ -3337,6 +3364,7 @@ def mi_equipo_notas(team_id):
 
 
 @app.route("/mis-equipos/<int:team_id>/lead-notes", methods=["POST"])
+@login_required
 def mi_equipo_lead_notes(team_id):
     conn = get_db()
     if conn.execute("SELECT id FROM my_teams WHERE id = ?", (team_id,)).fetchone() is None:
@@ -3349,6 +3377,7 @@ def mi_equipo_lead_notes(team_id):
 
 
 @app.route("/mis-equipos/<int:team_id>/lead-save", methods=["POST"])
+@login_required
 def mi_equipo_lead_save(team_id):
     import json as _json
     conn = get_db()
@@ -3367,6 +3396,7 @@ def mi_equipo_lead_save(team_id):
 
 
 @app.route("/mis-equipos/<int:team_id>/lead-delete/<int:decision_id>", methods=["POST"])
+@login_required
 def mi_equipo_lead_delete(team_id, decision_id):
     conn = get_db()
     conn.execute("DELETE FROM lead_decisions WHERE id = ? AND team_id = ?", (decision_id, team_id))
@@ -3375,6 +3405,7 @@ def mi_equipo_lead_delete(team_id, decision_id):
 
 
 @app.route("/mis-equipos/<int:team_id>/lead-edit/<int:decision_id>", methods=["POST"])
+@login_required
 def mi_equipo_lead_edit(team_id, decision_id):
     conn = get_db()
     if conn.execute("SELECT id FROM lead_decisions WHERE id = ? AND team_id = ?", (decision_id, team_id)).fetchone() is None:
@@ -3388,6 +3419,7 @@ def mi_equipo_lead_edit(team_id, decision_id):
 
 
 @app.route("/mis-equipos/<int:team_id>/lead-note/<int:decision_id>", methods=["POST"])
+@login_required
 def mi_equipo_lead_note(team_id, decision_id):
     conn = get_db()
     if conn.execute("SELECT id FROM lead_decisions WHERE id = ? AND team_id = ?", (decision_id, team_id)).fetchone() is None:

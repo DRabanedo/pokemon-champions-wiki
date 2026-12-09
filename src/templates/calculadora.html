@@ -329,11 +329,13 @@
   </div>
 </div>
 
+{% if logged_in %}
 <div class="d-flex justify-content-end mb-4">
   <button id="save-calc-btn" type="button" class="btn btn-sm btn-primary" disabled>
     Save calculation
   </button>
 </div>
+{% endif %}
 
 <!-- ═══ Saved Calculations ═══ -->
 <div id="saved-calcs-section">
@@ -994,6 +996,7 @@
 
   /* ── My Team attacker selector ── */
   var MY_TEAMS = {{ my_teams | tojson }};
+  var CSRF = (document.querySelector('meta[name="csrf-token"]') || {}).content || "";
   var teamSelect = document.getElementById("my-team-select");
   var membersBar = document.getElementById("team-members-bar");
 
@@ -1108,7 +1111,7 @@
     if (delBtn) {
       delBtn.addEventListener("click", function() {
         var id = delBtn.dataset.id;
-        fetch("/calculadora/delete/"+id, {method:"POST"})
+        fetch("/calculadora/delete/"+id, {method:"POST", headers:{"X-CSRFToken":CSRF}})
           .then(function(r){ return r.json(); })
           .then(function(d){
             if (d.ok) {
@@ -1129,7 +1132,7 @@
         var msg = noteForm.querySelector(".note-saved-msg");
         fetch("/calculadora/note/"+id, {
           method:"POST",
-          headers:{"Content-Type":"application/json"},
+          headers:{"Content-Type":"application/json", "X-CSRFToken":CSRF},
           body:JSON.stringify({notes:notes})
         }).then(function(r){ return r.json(); })
           .then(function(d){
@@ -1163,7 +1166,7 @@
       };
       fetch("/calculadora/save", {
         method:"POST",
-        headers:{"Content-Type":"application/json"},
+        headers:{"Content-Type":"application/json", "X-CSRFToken":CSRF},
         body:JSON.stringify(payload)
       }).then(function(r){ return r.json(); })
         .then(function(d){

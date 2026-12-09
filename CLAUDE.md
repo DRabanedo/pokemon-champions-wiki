@@ -99,6 +99,24 @@ regla — anotadas aquí para no repetir el error:
   históricos guardándolos con `team_code=NULL`. Antes de descartar una
   fuente por "no tiene lo que busco", mirar qué SÍ tiene.
 
+## Login y datos del usuario (`user.db`)
+
+- Auth en `src/auth.py`: una contraseña de admin (hash en `instance/auth.json`,
+  gitignored, o env `APP_PASSWORD_HASH`/`APP_SECRET_KEY`); `scripts/set_password.py`
+  la fija. Lectura pública, salvo `/mis-equipos*`, `/sets-input`, `/database` y
+  cálculos guardados (requieren login). TODO POST exige login + CSRF
+  (`before_request` en `auth.init_app`, red de seguridad además de `@login_required`).
+  Un formulario/fetch POST nuevo necesita `csrf_token` oculto / cabecera `X-CSRFToken`.
+- **Las tablas del usuario (`my_teams`, `my_team_members`, `global_notes`,
+  `lead_decisions`, `saved_calculations`, `user_sets`) viven en `user.db`
+  (`src/user_db.py`), NUNCA en `pokedex.db`.** Ni `db.SCHEMA`, ni los populate,
+  ni `update_all.py` pueden crearlas: una copia vacía en `main` taparía el
+  `user.db` adjuntado (ATTACH `userdata`). Los sets de `/sets-input` van a
+  `user_sets`, no a `competitive_sets`. `user_db.ensure()` migra datos legados.
+- `deploy.py` nunca sube `user.db` (salvo si el servidor no tiene), hace backup
+  en `backups/` antes de cada despliegue y sube `instance/auth.json`.
+  `--pull-user-db` trae el del servidor.
+
 ## Fecha del proyecto
 
 Este proyecto vive en una línea temporal ficticia ambientada en 2026

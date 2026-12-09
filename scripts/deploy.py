@@ -6,7 +6,15 @@ Hace, por la API de PythonAnywhere:
      (tal como están en el último commit, no los cambios sin commitear) y
      borra los que se eliminaron. La primera vez sube todos.
   2. Sube pokedex.db (no está en git: se genera con scripts/update_all.py).
-  3. Recarga la web app.
+  3. Sube instance/auth.json (contraseña y clave de sesión; ver
+     scripts/set_password.py) si existe en local. Nunca se imprime.
+  4. Recarga la web app.
+
+Datos del usuario (user.db: equipos, notas, cálculos y sets manuales): lo que
+creas en la web vive en el user.db del SERVIDOR, así que este script NO lo
+sube (ni user.db-wal/-shm), salvo la primera vez, si en el servidor aún no
+existe. Antes de cada despliegue descarga el user.db del servidor a
+backups/user-YYYYmmdd-HHMM.db (en .gitignore) para no perder nunca nada.
 
 Como sube el código directamente, en PythonAnywhere ya NO hay que hacer
 `git pull`: su copia del repo queda desactualizada a nivel git, pero los
@@ -24,12 +32,17 @@ Uso:
   python scripts/deploy.py          # código cambiado + pokedex.db + reload
   python scripts/deploy.py --no-db  # solo código
   python scripts/deploy.py --full   # resube todo el código
+  python scripts/deploy.py --pull-user-db  # NO despliega: copia el user.db del
+                                    # servidor sobre el local (tras guardar
+                                    # backups de ambos) para trabajar en local
 """
 
 import os
+import shutil
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 import requests
@@ -38,6 +51,10 @@ ROOT = Path(__file__).resolve().parent.parent
 STATE_FILE = ROOT / ".deploy_last_commit"
 TOKEN_FILE = ROOT / ".pa_api_token"
 REMOTE_DIR = "pokemon-champions-wiki"
+BACKUP_DIR = ROOT / "backups"
+AUTH_FILE = ROOT / "instance" / "auth.json"
+# Nunca se suben como "código" aunque alguien los añadiera a git por error.
+NEVER_UPLOAD = ("user.db", "user.db-wal", "user.db-shm", "user.db-journal", "instance/auth.json", "pokedex.db")
 
 
 def _git(*args):
@@ -80,17 +97,56 @@ def _changed_files(full):
     return upload, delete
 
 
+def _backup_remote_user_db(files_url, headers):
+    """Descarga el user.db del servidor a backups/. Devuelve (existe, ruta)."""
+    resp = _request("GET", files_url + "user.db", headers)
+    if resp.status_code == 404:
+        return False, None
+    if resp.status_code != 200:
+        sys.exit(f"Error descargando user.db del servidor: {resp.status_code} {resp.text[:200]}")
+    BACKUP_DIR.mkdir(exist_ok=True)
+    dest = BACKUP_DIR / f"user-{datetime.now():%Y%m%d-%H%M}.db"
+    dest.write_bytes(resp.content)
+    print(f"Backup del user.db del servidor: {dest.relative_to(ROOT)} ({len(resp.content) / 1e3:.0f} KB)")
+    return True, dest
+
+
+def _pull_user_db(files_url, headers):
+    exists, backup = _backup_remote_user_db(files_url, headers)
+    if not exists:
+        sys.exit("El servidor aún no tiene user.db; no hay nada que traer.")
+    local = ROOT / "user.db"
+    if local.exists():
+        BACKUP_DIR.mkdir(exist_ok=True)
+        keep = BACKUP_DIR / f"user-local-{datetime.now():%Y%m%d-%H%M}.db"
+        shutil.copy2(local, keep)
+        print(f"Backup del user.db local: {keep.relative_to(ROOT)}")
+    for suffix in ("-wal", "-shm", "-journal"):
+        (ROOT / f"user.db{suffix}").unlink(missing_ok=True)
+    shutil.copy2(backup, local)
+    print("user.db local reemplazado por el del servidor.")
+
+
 def main():
     full = "--full" in sys.argv
     skip_db = "--no-db" in sys.argv
     user, base, headers = _config()
     files_url = f"{base}/files/path/home/{user}/{REMOTE_DIR}/"
 
+    if "--pull-user-db" in sys.argv:
+        _pull_user_db(files_url, headers)
+        return
+
+    # Antes de tocar nada: copia de seguridad de los datos creados en la web.
+    remote_has_user_db, _ = _backup_remote_user_db(files_url, headers)
+
     if _git("status", "--porcelain", "--untracked-files=no").strip():
         print("Aviso: hay cambios sin commitear; se despliega el último commit, no esos cambios.")
 
     head = _git("rev-parse", "HEAD").decode().strip()
     upload, delete = _changed_files(full)
+    upload = [p for p in upload if p not in NEVER_UPLOAD]
+    delete = [p for p in delete if p not in NEVER_UPLOAD]
     print(f"Código: {len(upload)} archivo(s) a subir, {len(delete)} a borrar (commit {head[:7]}).")
     for path in upload:
         content = _git("show", f"HEAD:{path}")
@@ -109,6 +165,26 @@ def main():
             resp = _request("POST", files_url + "pokedex.db", headers, files={"content": ("pokedex.db", f)})
         if resp.status_code not in (200, 201):
             sys.exit(f"Error subiendo pokedex.db: {resp.status_code} {resp.text[:200]}")
+
+    if AUTH_FILE.exists():
+        print("Subiendo instance/auth.json...")
+        with open(AUTH_FILE, "rb") as f:
+            resp = _request("POST", files_url + "instance/auth.json", headers, files={"content": ("auth.json", f)})
+        if resp.status_code not in (200, 201):
+            sys.exit(f"Error subiendo instance/auth.json: {resp.status_code}")
+    else:
+        print("Aviso: no hay instance/auth.json local (scripts/set_password.py); el servidor mantiene el que tenga.")
+
+    user_db_path = ROOT / "user.db"
+    if not remote_has_user_db:
+        if user_db_path.exists():
+            print("El servidor no tiene user.db: subiendo el local (solo ocurre esta vez)...")
+            with open(user_db_path, "rb") as f:
+                resp = _request("POST", files_url + "user.db", headers, files={"content": ("user.db", f)})
+            if resp.status_code not in (200, 201):
+                sys.exit(f"Error subiendo user.db: {resp.status_code} {resp.text[:200]}")
+        else:
+            print("El servidor no tiene user.db y no hay uno local; la web creará uno vacío.")
 
     resp = _request("GET", f"{base}/webapps/", headers)
     if resp.status_code != 200 or not resp.json():

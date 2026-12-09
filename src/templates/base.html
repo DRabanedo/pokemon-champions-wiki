@@ -9,6 +9,7 @@
   </script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if logged_in %}<meta name="csrf-token" content="{{ csrf_token() }}">{% endif %}
   <title>{% block title %}Pokémon Champions{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -25,10 +26,12 @@
       {% set ep = request.endpoint or '' %}
       {% set explore_eps = ('pokedex', 'moves_list', 'objetos', 'velocidad', 'matchups', 'history') %}
       <div class="d-flex gap-2 me-auto">
+        {% if logged_in %}
         <a href="{{ url_for('mis_equipos') }}"
            class="btn btn-sm rounded-pill px-3 {{ 'btn-light text-danger fw-semibold' if ep.startswith('mi_equipo') else 'btn-outline-light' }}">
           My Teams
         </a>
+        {% endif %}
         <a href="{{ url_for('calculadora') }}"
            class="btn btn-sm rounded-pill px-3 {{ 'btn-light text-danger fw-semibold' if ep.startswith('calculadora') else 'btn-outline-light' }}">
           Calculator
@@ -52,19 +55,32 @@
             <li><a class="dropdown-item {{ 'active' if ep == 'history' }}" href="{{ url_for('history') }}">Meta History</a></li>
           </ul>
         </div>
+        {% if logged_in %}
         <a href="{{ url_for('sets_input') }}"
            class="btn btn-sm rounded-pill px-3 {{ 'btn-light text-danger fw-semibold' if ep in ('sets_input', 'sets_input_delete') else 'btn-outline-light' }}">
           DB Manual Input
         </a>
+        {% endif %}
       </div>
 
       <a href="{{ url_for('aleatorio') }}" class="btn btn-sm btn-outline-light rounded-pill px-3" title="Random Pokémon">
         🎲
       </a>
+      {% if logged_in %}
       <a href="{{ url_for('database') }}"
          class="btn btn-sm rounded-pill px-3 {{ 'btn-light text-danger fw-semibold' if ep == 'database' else 'btn-outline-light' }}">
         Database
       </a>
+      <form method="post" action="{{ url_for('logout') }}" class="d-inline m-0">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-sm btn-outline-light rounded-pill px-3">Logout</button>
+      </form>
+      {% else %}
+      <a href="{{ url_for('login', next=request.full_path.rstrip('?') if request.method == 'GET' and request.endpoint != 'login' else None) }}"
+         class="btn btn-sm rounded-pill px-3 {{ 'btn-light text-danger fw-semibold' if ep == 'login' else 'btn-outline-light' }}">
+        Login
+      </a>
+      {% endif %}
       <button id="theme-toggle" type="button" class="btn btn-sm btn-outline-light rounded-pill px-3">🌙 Dark</button>
     </div>
   </nav>

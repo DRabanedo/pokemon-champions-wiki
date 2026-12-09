@@ -9,3 +9,7 @@ _subir_a_github/
 .pa_api_token
 .deploy_last_commit
 tools/showdown/node_modules/
+user.db
+user.db-*
+instance/
+backups/
