@@ -38,6 +38,10 @@
 </div>
 
 {% if team.members %}
+<div class="mb-4">
+  <a href="{{ url_for('mi_equipo_amenazas', team_id=team.id) }}" class="btn btn-outline-primary">Threat matrix vs. the top 20 meta Pokémon</a>
+</div>
+
 <!-- ═══ Lead Analysis ═══ -->
 <div class="card card-body mb-4">
   <h2 class="h5 mb-3">Lead Analysis</h2>
