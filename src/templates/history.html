@@ -133,4 +133,60 @@
   </div>
 </details>
 {% endif %}
+
+{% if reg_changes %}
+<h2 class="h4 mt-5 mb-3">🔄 Cambios entre regulaciones (Showdown)</h2>
+<p class="text-muted small">
+  Diferencias de datos entre Reg {{ reg_changes.from_reg }} y Reg {{ reg_changes.to_reg }}
+  según los mods de Pokémon Showdown: objetos legales, movimientos y learnsets.
+</p>
+
+<h3 class="h6">Objetos</h3>
+<p>
+  {% for i in reg_changes["items_added"] %}<span class="badge bg-success me-1 mb-1">+ {{ i.label|title }}</span>{% endfor %}
+  {% for i in reg_changes["items_removed"] %}<span class="badge bg-danger me-1 mb-1">&minus; {{ i.label|title }}</span>{% endfor %}
+  {% if not reg_changes["items_added"] and not reg_changes["items_removed"] %}<span class="text-muted small">Sin cambios.</span>{% endif %}
+</p>
+
+{% if reg_changes.moves %}
+<h3 class="h6">Movimientos ({{ reg_changes.moves|map(attribute='move')|unique|list|length }})</h3>
+<details class="mb-3">
+  <summary class="small text-muted">Ver campos modificados ({{ reg_changes.moves|length }})</summary>
+  <table class="table table-sm table-striped align-middle mt-2">
+    <thead><tr><th>Movimiento</th><th>Campo</th><th>Reg {{ reg_changes.from_reg }}</th><th>Reg {{ reg_changes.to_reg }}</th></tr></thead>
+    <tbody>
+    {% for c in reg_changes.moves %}
+      <tr>
+        <td><a href="{{ url_for('move_detail', name=c.move) }}" class="text-capitalize">{{ c.move|replace("-", " ") }}</a></td>
+        <td>{{ c.label }}</td>
+        <td class="text-muted text-capitalize">{{ c.before }}</td>
+        <td class="fw-semibold text-capitalize">{{ c.after }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</details>
+{% endif %}
+
+{% if reg_changes.learnsets %}
+<h3 class="h6">Learnsets ({{ reg_changes.learnsets|length }} pokémon)</h3>
+<details class="mb-3">
+  <summary class="small text-muted">Ver movimientos añadidos/retirados por pokémon</summary>
+  <div class="mt-2">
+  {% for name, d in reg_changes.learnsets %}
+    <details class="mb-1">
+      <summary class="text-capitalize">{{ name|replace("-", " ") }}
+        {% if d.added %}<span class="badge bg-success">+{{ d.added|length }}</span>{% endif %}
+        {% if d.removed %}<span class="badge bg-danger">&minus;{{ d.removed|length }}</span>{% endif %}
+      </summary>
+      <div class="small ms-3">
+        {% if d.added %}<div><span class="text-success">+</span> {% for m in d.added %}<a href="{{ url_for('move_detail', name=m) }}" class="text-capitalize me-2">{{ m|replace("-", " ") }}</a>{% endfor %}</div>{% endif %}
+        {% if d.removed %}<div><span class="text-danger">&minus;</span> {% for m in d.removed %}<a href="{{ url_for('move_detail', name=m) }}" class="text-capitalize me-2">{{ m|replace("-", " ") }}</a>{% endfor %}</div>{% endif %}
+      </div>
+    </details>
+  {% endfor %}
+  </div>
+</details>
+{% endif %}
+{% endif %}
 {% endblock %}

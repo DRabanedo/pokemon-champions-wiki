@@ -60,6 +60,22 @@ CREATE TABLE IF NOT EXISTS move_changes (
     PRIMARY KEY (move_id, field)
 );
 
+-- Cambios entre la regulación anterior y la actual según Showdown (mods
+-- distintos, ver populate_showdown.py). Se reconstruye en cada refresco.
+--   kind='move'     subject=movimiento (slug)  field=campo   before/after=valor
+--   kind='item'     subject=objeto (slug)      field='legal' before/after=legal|illegal
+--   kind='learnset' subject=pokémon (slug)     field=added|removed  after/before=movimientos (slugs, coma)
+CREATE TABLE IF NOT EXISTS regulation_changes (
+    kind TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    field TEXT NOT NULL,
+    before TEXT,
+    after TEXT,
+    from_reg TEXT NOT NULL,
+    to_reg TEXT NOT NULL,
+    PRIMARY KEY (kind, subject, field, from_reg, to_reg)
+);
+
 CREATE TABLE IF NOT EXISTS pokemon_species (
     id INTEGER PRIMARY KEY,
     name TEXT UNIQUE NOT NULL,

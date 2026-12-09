@@ -2,18 +2,43 @@
 // Exporta los movimientos del mod de Pokémon Champions de Pokémon Showdown
 // (y los mismos campos del Gen 9 base, para poder comparar).
 //
-// Uso: node export_moves.js <salida.json> [mod=champions] [baseMod=gen9]
+// Uso: node export_moves.js <salida.json> [mod] [baseMod=gen9]
 //
-// El mod "champions" es el de la regulación vigente (VGC 2026 Reg M-B);
-// "championsregma" hereda de él y solo cambia objetos/formats-data. Si Showdown
-// renombra el mod en otra temporada, pasarlo como 2º argumento.
+// Showdown NO viene de npm: lo descarga/compila src/populate_showdown.py en
+// tools/showdown/vendor/pokemon-showdown, fijado al commit SHOWDOWN_SHA de ese
+// fichero (el paquete npm va por detrás de las regulaciones). Para subir de
+// versión basta cambiar ese SHA en populate_showdown.py y re-ejecutar el
+// pipeline; el vendor se rehace solo. Otra copia: variable SHOWDOWN_DIR.
+//
+// Mod actual: se deduce de config/formats.ts (vía Dex.formats), cogiendo el
+// formato "[Gen 9 Champions] VGC 2026 Reg M-<letra>" de letra más alta; su
+// `mod` es el vigente (hoy Reg M-D -> 'champions'). El mod de la regulación
+// anterior es el del formato VGC más reciente cuyo mod sea distinto (hoy
+// M-B -> 'championsregmb'; M-C comparte mod 'champions', solo cambia el
+// banlist). Con ese par se exportan los datos "prev" para comparar regulaciones.
+// Pasar [mod] como 2º argumento fuerza uno concreto (sin comparación).
 const fs = require('fs');
 const path = require('path');
-const { Dex } = require('pokemon-showdown');
+const sdDir = process.env.SHOWDOWN_DIR || path.join(__dirname, 'vendor', 'pokemon-showdown');
+const { Dex } = require(path.join(sdDir, 'dist', 'sim'));
 
 const outPath = process.argv[2] || path.join(__dirname, 'moves.json');
-const champMod = process.argv[3] || 'champions';
 const baseMod = process.argv[4] || 'gen9';
+
+// Regulaciones VGC de Champions: [{reg:'M-D', letter, mod, name}] de más nueva a más vieja.
+const regs = Dex.formats.all()
+  .map(f => ({ f, m: /^\[Gen 9 Champions\] VGC 2026 Reg (M-([A-Z]))$/.exec(f.name) }))
+  .filter(x => x.m)
+  .map(x => ({ reg: x.m[1], letter: x.m[2], mod: x.f.mod, name: x.f.name }))
+  .sort((a, b) => b.letter.localeCompare(a.letter));
+if (!regs.length) {
+  console.error('No hay formatos "[Gen 9 Champions] VGC 2026 Reg M-?" en esta versión de Showdown.');
+  process.exit(2);
+}
+const current = regs[0];
+const champMod = process.argv[3] || current.mod;
+const prevReg = process.argv[3] ? null : regs.find(r => r.mod !== current.mod);
+const allMods = [...new Set(regs.map(r => r.mod))];
 
 function pick(m) {
   return {
@@ -89,14 +114,34 @@ const items = champ.items.all()
   .filter(i => i.num > 0 && !i.isNonstandard)
   .map(i => ({ id: i.id, name: i.name }));
 
+// Regulación anterior (otro mod): mismos datos para calcular qué cambió entre
+// regulaciones (movimientos, legalidad de objetos, learnsets).
+let prev = null;
+if (prevReg) {
+  const pm = Dex.mod(prevReg.mod);
+  prev = {
+    reg: prevReg.reg,
+    mod: prevReg.mod,
+    moves: pm.moves.all().filter(m => m.num > 0 && !/^Hidden Power /.test(m.name)).map(pick),
+    items: pm.items.all().filter(i => i.num > 0 && !i.isNonstandard).map(i => ({ id: i.id, name: i.name })),
+    species: pm.species.all().filter(s => s.num > 0)
+      .map(s => ({ id: s.id, learnset: [...pm.species.getMovePool(s.id)].sort() })),
+  };
+}
+
 fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
 fs.writeFileSync(outPath, JSON.stringify({
   mod: champMod,
   baseMod,
-  showdownVersion: require('pokemon-showdown/package.json').version,
+  format: current.name,
+  regulation: current.reg,
+  mods: regs.map(r => ({ reg: r.reg, mod: r.mod })),
+  allMods,
+  showdownVersion: JSON.parse(fs.readFileSync(path.join(sdDir, 'package.json'), 'utf8')).version,
   moves,
   species,
   abilities,
   items,
+  prev,
 }));
-console.log(`${moves.length} movimientos, ${species.length} especies y ${abilities.length} habilidades exportados (mod '${champMod}') -> ${outPath}`);
+console.log(`${moves.length} movimientos, ${species.length} especies y ${abilities.length} habilidades exportados (mod '${champMod}', ${current.reg}) -> ${outPath}`);

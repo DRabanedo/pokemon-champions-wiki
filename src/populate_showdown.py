@@ -2,8 +2,8 @@
 
 PokeAPI no refleja los cambios de equilibrio de Pokémon Champions (poder,
 precisión, PP, tipo...) ni trae descripción para algunos movimientos de Gen 9.
-Showdown sí: su mod `champions` (regulación vigente, VGC 2026 Reg M-B) los
-lleva al día. Esto es un *overlay*: corre justo después de `populate` (que
+Showdown sí: su mod de Champions (el del formato "VGC 2026 Reg M-?" más
+reciente; hoy `champions` = Reg M-D) los lleva al día. Esto es un *overlay*: corre justo después de `populate` (que
 inserta los movimientos de PokeAPI) y puede repetirse sin problema.
 
 Precedencia: Showdown (mod Champions) gana en poder, precisión, PP, prioridad,
@@ -17,13 +17,25 @@ Showdown no tiene descripción. Además guarda:
 Requiere Node + npm (el exportador vive en tools/showdown/).
 """
 
+import io
 import json
+import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
+import urllib.request
 from pathlib import Path
 
 TOOL_DIR = Path(__file__).resolve().parent.parent / "tools" / "showdown"
+VENDOR_DIR = TOOL_DIR / "vendor" / "pokemon-showdown"
+
+# Pokémon Showdown se usa desde su repo (no desde npm: el paquete npm va por
+# detrás de las regulaciones de Champions) fijado a un commit concreto para que
+# los datos sean reproducibles. PARA ACTUALIZAR: poner aquí el SHA de un commit
+# reciente de smogon/pokemon-showdown (master) y volver a correr el pipeline;
+# se descarga y compila solo (tools/showdown/vendor/, ignorado por git).
+SHOWDOWN_SHA = "59d1ddf8aa3d01bb54ad3a5a0721b8543f5ceeb4"  # master, 2026-12-08
 
 # Campos de combate que se comparan Gen 9 base vs Champions.
 DIFF_FIELDS = ("basePower", "accuracy", "pp", "priority", "type", "category", "target", "flags", "secondary")
@@ -58,14 +70,40 @@ def _node():
     return node, npm
 
 
+def ensure_showdown(node, npm):
+    """Descarga y compila Pokémon Showdown en el commit SHOWDOWN_SHA (una vez)."""
+    stamp = VENDOR_DIR / ".sha"
+    if stamp.exists() and stamp.read_text().strip() == SHOWDOWN_SHA and (VENDOR_DIR / "dist" / "sim").exists():
+        return
+    print(f"  Descargando pokemon-showdown @ {SHOWDOWN_SHA[:10]} desde GitHub...")
+    if VENDOR_DIR.exists():
+        shutil.rmtree(VENDOR_DIR)
+    url = f"https://codeload.github.com/smogon/pokemon-showdown/tar.gz/{SHOWDOWN_SHA}"
+    with urllib.request.urlopen(url, timeout=180) as resp:
+        blob = resp.read()
+    VENDOR_DIR.mkdir(parents=True)
+    with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tf:
+        for member in tf.getmembers():
+            parts = Path(member.name).parts[1:]  # quita la carpeta raíz del tarball
+            if not parts or ".." in parts or member.islnk() or member.issym():
+                continue
+            member.name = "/".join(parts)
+            tf.extract(member, VENDOR_DIR)
+    print("  Instalando dependencias y compilando (npm install + node build)...")
+    r = subprocess.run([npm, "install", "--omit=dev", "--omit=optional", "--no-audit", "--no-fund"],
+                       cwd=str(VENDOR_DIR))
+    if r.returncode != 0:
+        raise RuntimeError("npm install falló en tools/showdown/vendor/pokemon-showdown")
+    r = subprocess.run([node, "build"], cwd=str(VENDOR_DIR))
+    if r.returncode != 0:
+        raise RuntimeError("node build falló en tools/showdown/vendor/pokemon-showdown")
+    stamp.write_text(SHOWDOWN_SHA)
+
+
 def run_exporter():
     """Ejecuta tools/showdown/export_moves.js y devuelve el JSON parseado."""
     node, npm = _node()
-    if not (TOOL_DIR / "node_modules" / "pokemon-showdown").exists():
-        print("  Instalando pokemon-showdown (npm install)...")
-        r = subprocess.run([npm, "install", "--no-audit", "--no-fund"], cwd=str(TOOL_DIR))
-        if r.returncode != 0:
-            raise RuntimeError("npm install falló en tools/showdown")
+    ensure_showdown(node, npm)
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "moves.json"
         r = subprocess.run(
@@ -105,7 +143,8 @@ def compute_changes(move):
 def populate_showdown(conn):
     data = run_exporter()
     sd_moves = {m["id"]: m for m in data["moves"]}
-    print(f"  Showdown {data['showdownVersion']}, mod '{data['mod']}': {len(sd_moves)} movimientos")
+    print(f"  Showdown @ {SHOWDOWN_SHA[:10]} (paquete {data['showdownVersion']}), formato '{data['format']}' "
+          f"-> mod '{data['mod']}' ({data['regulation']}): {len(sd_moves)} movimientos")
 
     type_ids = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM types")}
     ours = conn.execute(
@@ -173,6 +212,7 @@ def populate_showdown(conn):
     _overlay_species(conn, data.get("species") or [])
     _overlay_ability_texts(conn, data.get("abilities") or [])
     _store_champions_items(conn, data.get("items") or [])
+    _store_regulation_changes(conn, data)
     return overlaid
 
 
@@ -189,6 +229,74 @@ def _store_champions_items(conn, items):
     )
     conn.commit()
     print(f"  Objetos legales en Champions según Showdown: {len(items)}")
+
+
+def _slug(name):
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def _store_regulation_changes(conn, data):
+    """Diferencias entre la regulación anterior (otro mod de Showdown) y la
+    actual: campos de combate de movimientos, legalidad de objetos y learnsets
+    por Pokémon. Si Showdown no tiene mod anterior, se vacía la tabla."""
+    prev = data.get("prev")
+    conn.execute("DELETE FROM regulation_changes")
+    mods = ", ".join(f"{m['reg']}->{m['mod']}" for m in data.get("mods", []))
+    print(f"  Mods de regulación en Showdown: {mods}")
+    if not prev:
+        conn.commit()
+        print("  Sin mod de regulación anterior: no hay comparación entre regulaciones.")
+        return
+    from_reg, to_reg = prev["reg"], data["regulation"]
+    rows = []
+
+    # Movimientos: mismos campos que move_changes, mod anterior vs actual.
+    cur_moves = {m["id"]: m for m in data["moves"]}
+    prev_moves = {m["id"]: m for m in prev["moves"]}
+    ours = {}  # id Showdown -> nombre (slug) en nuestra BD
+    for r in conn.execute("SELECT id, name FROM moves"):
+        ours[ID_REMAPS.get(r["name"], r["name"].replace("-", ""))] = r["name"]
+    for sid, cm in cur_moves.items():
+        pm = prev_moves.get(sid)
+        if pm is None or sid not in ours:
+            continue
+        for f in DIFF_FIELDS:
+            b, c = _norm(f, pm), _norm(f, cm)
+            if b != c:
+                rows.append(("move", ours[sid], f, str(b), str(c), from_reg, to_reg))
+    n_moves = len({r[1] for r in rows})
+
+    # Objetos: legalidad (sin isNonstandard) en cada mod.
+    cur_items = {i["id"]: i["name"] for i in data["items"]}
+    prev_items = {i["id"]: i["name"] for i in prev["items"]}
+    added = sorted(set(cur_items) - set(prev_items))
+    removed = sorted(set(prev_items) - set(cur_items))
+    for iid in added:
+        rows.append(("item", _slug(cur_items[iid]), "legal", "illegal", "legal", from_reg, to_reg))
+    for iid in removed:
+        rows.append(("item", _slug(prev_items[iid]), "legal", "legal", "illegal", from_reg, to_reg))
+
+    # Learnsets por Pokémon.
+    cur_sp = {s["id"]: set(s["learnset"]) for s in data["species"]}
+    prev_sp = {s["id"]: set(s["learnset"]) for s in prev["species"]}
+    n_learn = 0
+    for p in conn.execute("SELECT name FROM pokemon").fetchall():
+        sid = _species_id(p["name"])
+        if sid not in cur_sp or sid not in prev_sp:
+            continue
+        add = sorted(ours[m] for m in cur_sp[sid] - prev_sp[sid] if m in ours)
+        rem = sorted(ours[m] for m in prev_sp[sid] - cur_sp[sid] if m in ours)
+        if add:
+            rows.append(("learnset", p["name"], "added", None, ", ".join(add), from_reg, to_reg))
+        if rem:
+            rows.append(("learnset", p["name"], "removed", ", ".join(rem), None, from_reg, to_reg))
+        if add or rem:
+            n_learn += 1
+    conn.executemany("INSERT OR REPLACE INTO regulation_changes VALUES (?,?,?,?,?,?,?)", rows)
+    conn.commit()
+    print(f"  Cambios {from_reg} -> {to_reg} (mod '{prev['mod']}' -> '{data['mod']}'): "
+          f"{n_moves} movimientos, {len(added)} objetos añadidos / {len(removed)} retirados, "
+          f"{n_learn} pokémon con learnset distinto")
 
 
 # Nombres de Pokémon de PokeAPI cuyo id en Showdown no es "quitar guiones".

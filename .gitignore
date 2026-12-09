@@ -14,3 +14,4 @@ logs/
 .pytest_cache/
 *.db-shm
 *.db-wal
+tools/showdown/vendor/
