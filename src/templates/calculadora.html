@@ -2,6 +2,33 @@
 {% block title %}Calculator - Pokémon Champions{% endblock %}
 
 {% block content %}
+{# Extras per Pokémon panel: current HP %, Intimidate received, Showdown paste import #}
+{% macro side_extras(p) %}
+<div class="d-flex align-items-center gap-3 flex-wrap mb-2">
+  <div class="d-flex align-items-center gap-1">
+    <label class="small mb-0" for="{{ p }}-hp-pct">HP %</label>
+    <input type="number" id="{{ p }}-hp-pct" class="form-control form-control-sm text-center px-1" style="width:4.4rem"
+           min="1" max="100" value="{{ args.get(p ~ '_hp_pct', 100)|int }}"
+           title="Current HP % of this Pokémon when it is hit (Multiscale / Shadow Shield only work at 100%)">
+  </div>
+  <div class="form-check mb-0">
+    <input class="form-check-input" type="checkbox" id="{{ p }}-intimidated"
+           {% if args.get(p ~ '_intimidated') == '1' %}checked{% endif %}>
+    <label class="form-check-label small" for="{{ p }}-intimidated"
+           title="Applies -1 Atk (respects Clear Amulet, Hyper Cutter, Clear Body, Inner Focus, Own Tempo, Oblivious, Scrappy...). Auto-ticked when the opponent has Intimidate.">
+      Intimidated (-1 Atk)</label>
+  </div>
+</div>
+<details class="mb-2" id="{{ p }}-paste-wrap">
+  <summary class="small text-muted" style="cursor:pointer">Import Showdown paste</summary>
+  <textarea id="{{ p }}-paste" class="form-control form-control-sm mt-1" rows="5"
+            placeholder="Garchomp @ Choice Band&#10;Ability: Rough Skin&#10;EVs: 252 Atk / 4 SpD / 252 Spe&#10;Jolly Nature&#10;- Earthquake"></textarea>
+  <div class="d-flex align-items-center gap-2 mt-1">
+    <button type="button" class="btn btn-sm btn-outline-secondary paste-import-btn" data-prefix="{{ p }}">Import</button>
+    <span id="{{ p }}-paste-msg" class="small"></span>
+  </div>
+</details>
+{% endmacro %}
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h1 class="h3 mb-0">Damage Calculator <span class="badge bg-danger fs-6">Champions</span></h1>
   <small class="text-muted">EPs 0–32 · IVs always 31</small>
@@ -114,6 +141,7 @@
             <label class="form-check-label small" for="burn-atk">Burned</label>
           </div>
         </div>
+        {{ side_extras('atk') }}
         <div id="atk-stats" class="d-flex gap-2 justify-content-between text-center mb-3 px-1"></div>
 
         <!-- Moves -->
@@ -190,6 +218,20 @@
         {{ cond_row("Light Screen", "light_screen") }}
         {{ cond_row("Aurora Veil", "aurora_veil") }}
         {{ cond_row("Friend Guard", "friend_guard") }}
+        {{ cond_row("Battery (SpA)", "battery") }}
+        {{ cond_row("Power Spot", "power_spot") }}
+        {{ cond_row("Steely Spirit", "steely_spirit") }}
+        {{ cond_row("Flower Gift (sun)", "flower_gift") }}
+
+        <hr class="my-1">
+        <div class="small text-muted mb-0" title="Ruin ability active on the field from another Pokémon (the ability of the attacker/defender is applied automatically)">Ruin (ally/foe)</div>
+        {% for key, label in [('sword','Sword (-Def)'),('beads','Beads (-SpD)'),('tablets','Tablets (-Atk)'),('vessel','Vessel (-SpA)')] %}
+        <div class="form-check mb-0">
+          <input class="form-check-input" type="checkbox" id="ruin-{{ key }}"
+                 {% if args.get('ruin_' + key)=='1' %}checked{% endif %}>
+          <label class="form-check-label small" for="ruin-{{ key }}" style="font-size:.75rem">{{ label }}</label>
+        </div>
+        {% endfor %}
 
       </div>
     </div>
@@ -281,6 +323,7 @@
             <label class="form-check-label small" for="burn-def">Burned</label>
           </div>
         </div>
+        {{ side_extras('def') }}
         <div id="def-stats" class="d-flex gap-2 justify-content-between text-center mb-3 px-1"></div>
 
         <div class="small fw-semibold text-muted mb-1">Moves <span id="def-moves-label" class="text-muted" style="font-size:.75rem;font-weight:normal"></span></div>
@@ -373,6 +416,26 @@
   AC.load("move");
   AC.load("item");
 
+  var URL_ARGS = {{ args.to_dict() | tojson }};   // deep-link params (?atk=…&atk_item=…)
+  var panelApi = {};                              // per-panel loaders, filled by setupSets/setupDef
+  var hitsSel = {};                               // chosen hit count per move slot ("atk1", "def3"…)
+  Object.keys(URL_ARGS).forEach(function(k) {
+    var m = /^(atk|def)_hits(\d+)$/.exec(k);
+    if (m && parseInt(URL_ARGS[k], 10) > 0) hitsSel[m[1] + m[2]] = parseInt(URL_ARGS[k], 10);
+  });
+  var intimManual = {atk: ("atk_intimidated" in URL_ARGS), def: ("def_intimidated" in URL_ARGS)};
+
+  function looseKey(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+  // Select an <option> by value ignoring case/hyphens ("rough-skin" == "Rough Skin")
+  function setSelectLoose(sel, value) {
+    var want = looseKey(value);
+    if (!want) return false;
+    for (var i = 0; i < sel.options.length; i++) {
+      if (looseKey(sel.options[i].value) === want) { sel.selectedIndex = i; return true; }
+    }
+    return false;
+  }
+
   /* ── competitive sets + abilities ── */
   var atkApplyMember = null; // exposed by setupSets("atk")
 
@@ -464,11 +527,14 @@
       var wrapInit = document.getElementById(prefix+"-premega-wrap");
       if (wrapInit && isMegaInit) wrapInit.classList.remove("d-none");
       loadAbilities(function(){
-        if (initAbility) abilityEl.value = initAbility;
-        loadSets(!!initAbility);
+        if (initAbility) setSelectLoose(abilityEl, initAbility);
+        // Deep link with its own item/moves/ability: don't let the top set overwrite them
+        loadSets(!!(initAbility || (itemEl && itemEl.value.trim()) || URL_ARGS[prefix + "_move1"]));
         recalc();
       });
     }
+
+    panelApi[prefix] = {loadAbilities: loadAbilities, loadSets: loadSets, syncPreMegaWrap: syncPreMegaWrap};
 
     // Expose team-member loader for the attacker panel
     if (prefix === "atk") {
@@ -723,13 +789,16 @@
       })(_mi);
     }
 
+    panelApi.def = {loadAbilities: loadAbilities, loadTriplets: loadTriplets,
+                    loadFieldUsage: loadFieldUsage, syncPreMegaWrap: syncPreMegaWrap};
+
     // Initial load (URL params)
     if (nameEl.value.trim()) {
       var isMegaInit = /\-mega/i.test(nameEl.value);
       var wrapInit = document.getElementById("def-premega-wrap");
       if (wrapInit && isMegaInit) wrapInit.classList.remove("d-none");
       loadAbilities(function() {
-        if (initAbility) abilityEl.value = initAbility;
+        if (initAbility) setSelectLoose(abilityEl, initAbility);
         loadTriplets();
         loadFieldUsage();
         // Populate _defMoveUsage from move_usage without overwriting existing moves
@@ -746,6 +815,51 @@
   }
   setupDef();
 
+  /* ── Import a Showdown paste into a panel ── */
+  function importPaste(prefix) {
+    var ta  = document.getElementById(prefix + "-paste");
+    var msg = document.getElementById(prefix + "-paste-msg");
+    var api = panelApi[prefix];
+    msg.className = "small text-muted"; msg.textContent = "Importing…";
+    fetch("/calculadora/parse_paste?text=" + encodeURIComponent(ta.value))
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (!d.ok) { msg.className = "small text-danger"; msg.textContent = d.error || "Could not import."; return; }
+        var nameEl = document.getElementById(prefix + "-name");
+        nameEl.value = d.pokemon;
+        api.syncPreMegaWrap();
+        api.loadAbilities(function() {
+          var abilityEl = document.getElementById(prefix + "-ability");
+          if (d.ability) setSelectLoose(abilityEl, d.ability);
+          document.getElementById(prefix + "-item").value = d.item || "";
+          document.getElementById(prefix + "-nature").value = d.nature;
+          STAT_KEYS.forEach(function(k) {
+            var v = (d.pe && d.pe[k]) || 0;
+            document.getElementById(prefix + "-pe-" + k).value = v;
+            document.getElementById(prefix + "-pe-" + k + "-val").textContent = v;
+          });
+          var slots = prefix === "atk" ? 4 : 10;
+          for (var i = 1; i <= slots; i++) {
+            var el  = document.getElementById(prefix + "-move" + i);
+            var row = document.getElementById(prefix + "-move" + i + "-row");
+            el.value = d.moves[i - 1] || "";
+            if (row) row.style.display = (i <= 4 || el.value) ? "" : "none";
+            delete hitsSel[prefix + i];
+          }
+          if (prefix === "def") { api.loadTriplets(); api.loadFieldUsage(false); }
+          else api.loadSets(true);
+          intimManual[prefix === "atk" ? "def" : "atk"] = false;
+          msg.className = "small text-success";
+          msg.textContent = "Imported " + d.pokemon.replace(/-/g, " ") + ".";
+          recalc();
+        });
+      })
+      .catch(function() { msg.className = "small text-danger"; msg.textContent = "Import failed."; });
+  }
+  document.querySelectorAll(".paste-import-btn").forEach(function(b) {
+    b.addEventListener("click", function() { importPaste(b.dataset.prefix); });
+  });
+
   AC.init(document.getElementById("atk-name"), "pokemon");
   AC.init(document.getElementById("def-name"), "pokemon");
   for (var i = 1; i <= 4; i++) AC.init(document.getElementById("atk-move"+i), "move");
@@ -761,6 +875,25 @@
   function recalc() {
     clearTimeout(timer);
     timer = setTimeout(doCalc, 180);
+  }
+
+  var COND_KEYS = ["tailwind","helping_hand","reflect","light_screen","aurora_veil","friend_guard",
+                   "battery","power_spot","steely_spirit","flower_gift"];
+
+  // "<side> is intimidated": auto-ticked while the OPPOSING Pokémon has Intimidate and this
+  // side's moves include a physical one (or are not calculated yet); a manual tick/untick wins
+  // until the opposing ability or Pokémon changes.
+  function syncIntimidate() {
+    [["atk","def"],["def","atk"]].forEach(function(pair) {
+      var side = pair[0], other = pair[1];
+      if (intimManual[side]) return;
+      var cb = document.getElementById(side + "-intimidated");
+      var oppAb = looseKey(document.getElementById(other + "-ability").value);
+      var moves = (lastCalcData && lastCalcData[side + "_moves"]) || [];
+      var known = moves.filter(function(m) { return m && !m.skip; });
+      var physical = !known.length || known.some(function(m) { return m.damage_class === "physical"; });
+      cb.checked = oppAb === "intimidate" && physical;
+    });
   }
 
   function buildParams() {
@@ -783,10 +916,22 @@
     if (document.getElementById("crit").checked)     p.set("crit","1");
     if (document.getElementById("burn-atk").checked) p.set("burn_atk","1");
     if (document.getElementById("burn-def").checked) p.set("burn_def","1");
-    ["tailwind","helping_hand","reflect","light_screen","aurora_veil","friend_guard"].forEach(function(k) {
+    COND_KEYS.forEach(function(k) {
       var dash = k.replace(/_/g,"-");
       if (document.getElementById("atk-"+dash) && document.getElementById("atk-"+dash).checked) p.set("atk_"+k,"1");
       if (document.getElementById("def-"+dash) && document.getElementById("def-"+dash).checked) p.set("def_"+k,"1");
+    });
+    ["sword","beads","tablets","vessel"].forEach(function(k) {
+      if (document.getElementById("ruin-"+k).checked) p.set("ruin_"+k, "1");
+    });
+    syncIntimidate();
+    ["atk","def"].forEach(function(s) {
+      p.set(s+"_hp_pct", Math.max(1, Math.min(100, parseInt(document.getElementById(s+"-hp-pct").value, 10) || 100)));
+      p.set(s+"_intimidated", document.getElementById(s+"-intimidated").checked ? "1" : "0");
+    });
+    Object.keys(hitsSel).forEach(function(k) {
+      var m = /^(atk|def)(\d+)$/.exec(k);
+      if (m && hitsSel[k]) p.set(m[1]+"_hits"+m[2], hitsSel[k]);
     });
     // Pre-mega: send base-form name for stat lookup when toggled
     var atkName = document.getElementById("atk-name").value.trim();
@@ -860,7 +1005,7 @@
     return "";
   }
 
-  function renderMoveRow(r, usagePct) {
+  function renderMoveRow(r, usagePct, side, idx) {
     if (!r) return "";
     var typeColor = TYPE_COLOR[r.type] || "#888";
     var typeBadge = r.type
@@ -888,9 +1033,25 @@
            + '</div>';
     }
     var ko = r.ko_label
-      ? '<span class="badge '+KO_BADGE(r.ko_n)+' ms-1">'+r.ko_label+'</span>'
+      ? '<div class="mb-1"><span class="badge '+KO_BADGE(r.ko_n)+'" style="white-space:normal;text-align:left">'+r.ko_label+'</span></div>'
       : "";
     var stab = r.stab ? '<span class="badge bg-success ms-1" style="font-size:.65rem">STAB</span>' : "";
+    var critBadge = r.crit ? '<span class="badge bg-danger ms-1" style="font-size:.65rem" title="Always a critical hit">Crit</span>' : "";
+    var hitsUi = "";
+    if (r.multihit && r.multihit.max > 1) {
+      var mh = r.multihit;
+      if (mh.min !== mh.max) {
+        var opts = "";
+        for (var h = mh.min; h <= mh.max; h++) opts += '<option value="'+h+'"'+(h === r.hits ? " selected" : "")+'>'+h+'</option>';
+        hitsUi = ' <select class="form-select form-select-sm d-inline-block w-auto py-0 hits-sel" style="font-size:.72rem" '
+               + 'data-side="'+side+'" data-idx="'+idx+'" title="Number of hits">'+opts+'</select><span class="small text-muted"> hits</span>';
+      } else {
+        hitsUi = ' <span class="small text-muted">('+r.hits+' hits)</span>';
+      }
+    }
+    var perHit = (r.hit_dmg && r.hit_dmg.length > 1)
+      ? ' <span title="Damage per hit">('+r.hit_dmg.map(function(h){ return h[0]+'–'+h[1]; }).join(' + ')+')</span>'
+      : "";
     var barMin = Math.min(Math.round(r.pct_min), 100);
     var barMax = Math.min(Math.round(r.pct_max), 100);
     var barOver = barMax - barMin;
@@ -905,10 +1066,11 @@
               + r.label + '</span>',
             usageBadge,
             stab,
+            critBadge,
+            hitsUi,
           '</div>',
           '<div class="d-flex align-items-center gap-1">',
             effLabel(r.type_eff),
-            ko,
             '<span class="fw-bold ms-1">',
               r.pct_min+'–'+r.pct_max+'%',
             '</span>',
@@ -918,19 +1080,29 @@
           '<div class="progress-bar '+barClass+'" style="width:'+barMin+'%;opacity:.45"></div>',
           '<div class="progress-bar '+barClass+'" style="width:'+barOver+'%"></div>',
         '</div>',
-        '<div class="small text-muted">'+r.dmg_min+'–'+r.dmg_max+' / '+r.hp+' HP</div>',
+        ko,
+        '<div class="small text-muted">'+r.dmg_min+'–'+r.dmg_max+' / '+r.hp+' HP'
+          + (r.cur_hp && r.cur_hp < r.hp ? ' (currently '+r.cur_hp+')' : '') + perHit + '</div>',
       '</div>'
     ].join("");
   }
 
-  function renderResults(containerEl, titleEl, pokeName, moves, usageMap) {
+  function renderResults(containerEl, titleEl, pokeName, moves, usageMap, side) {
     if (pokeName) titleEl.textContent = pokeName.replace(/-/g," ").replace(/\b\w/g,function(c){return c.toUpperCase();});
-    var rows = (moves || []).map(function(r) {
+    var rows = (moves || []).map(function(r, i) {
       var pct = (usageMap && r && r.name) ? usageMap[r.name] : undefined;
-      return renderMoveRow(r, pct);
+      return renderMoveRow(r, pct, side, i + 1);
     }).join("");
     containerEl.innerHTML = rows || '<p class="text-muted small mb-0">No damaging moves.</p>';
   }
+
+  // Hit-count selector of multi-hit moves (delegated: the rows are re-rendered on each calc)
+  document.addEventListener("change", function(ev) {
+    var sel = ev.target;
+    if (!sel.classList || !sel.classList.contains("hits-sel")) return;
+    hitsSel[sel.dataset.side + sel.dataset.idx] = parseInt(sel.value, 10);
+    recalc();
+  });
 
   var lastCalcData = null;
 
@@ -946,15 +1118,23 @@
       document.getElementById("atk-results"),
       document.getElementById("atk-res-title"),
       data.atk && data.atk.name,
-      data.atk_moves
+      data.atk_moves,
+      null,
+      "atk"
     );
     renderResults(
       document.getElementById("def-results"),
       document.getElementById("def-res-title"),
       data.def && data.def.name,
       data.def_moves,
-      _defMoveUsage
+      _defMoveUsage,
+      "def"
     );
+    // Moves are now known: refresh the automatic Intimidate tick (physical vs special-only sets)
+    var before = [document.getElementById("atk-intimidated").checked, document.getElementById("def-intimidated").checked];
+    syncIntimidate();
+    if (before[0] !== document.getElementById("atk-intimidated").checked
+        || before[1] !== document.getElementById("def-intimidated").checked) recalc();
     var saveBtn = document.getElementById("save-calc-btn");
     if (saveBtn) saveBtn.disabled = !(data.atk && data.def);
   }
@@ -965,8 +1145,18 @@
     "atk-nature","def-nature",
     "spread","crit","burn-atk","burn-def","atk-premega","def-premega"
   ];
-  ["tailwind","helping-hand","reflect","light-screen","aurora-veil","friend-guard"].forEach(function(k){
-    watched.push("atk-"+k, "def-"+k);
+  COND_KEYS.forEach(function(k){
+    var dash = k.replace(/_/g, "-");
+    watched.push("atk-"+dash, "def-"+dash);
+  });
+  ["sword","beads","tablets","vessel"].forEach(function(k){ watched.push("ruin-"+k); });
+  watched.push("atk-hp-pct", "def-hp-pct", "atk-intimidated", "def-intimidated");
+  // Manual Intimidate tick wins; a new opposing ability/Pokémon re-enables the automatic tick.
+  [["atk","def"],["def","atk"]].forEach(function(pair) {
+    document.getElementById(pair[0]+"-intimidated").addEventListener("change", function() { intimManual[pair[0]] = true; });
+    ["ability","name"].forEach(function(f) {
+      document.getElementById(pair[1]+"-"+f).addEventListener("change", function() { intimManual[pair[0]] = false; });
+    });
   });
   STAT_KEYS.forEach(function(k){
     watched.push("atk-pe-"+k, "def-pe-"+k, "atk-stage-"+k, "def-stage-"+k);

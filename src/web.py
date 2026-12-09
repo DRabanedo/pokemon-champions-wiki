@@ -2082,16 +2082,86 @@ def _item_fits_species(item, name):
     return spec is None or (name or "").startswith(spec[0])
 
 
+# Abilidades que impiden la bajada de Ataque de Intimidación / que la invierten
+# (mecánica, igual que `checkIntimidate` de @smogon/calc).
+_INTIMIDATE_BLOCKERS = frozenset({
+    "clear-body", "white-smoke", "hyper-cutter", "full-metal-body",
+    "inner-focus", "own-tempo", "oblivious", "scrappy",
+})
+_INTIMIDATE_RAISERS = frozenset({"contrary", "defiant", "guard-dog"})
+
+# Movimientos cuya potencia sube con cada golpe (base × nº de golpe). Es una
+# regla de mecánica de Showdown (basePowerCallback), no un dato de la tabla.
+_ESCALATING_MULTIHIT = frozenset({"triple-axel", "triple-kick"})
+
+
+def intimidate_stages(stages, ability="", item=""):
+    """Etapas tras recibir Intimidación (-1 Atq), respetando lo que la bloquea
+    (Clear Amulet y las habilidades de `_INTIMIDATE_BLOCKERS`), lo que la
+    invierte (Contrary/Defiant/Guard Dog: +1), Simple (-2) y Competitive
+    (+2 At. Esp.). Devuelve un dict nuevo."""
+    st = dict(stages)
+    if ability in _INTIMIDATE_BLOCKERS or item == "clear-amulet":
+        return st
+    if ability in _INTIMIDATE_RAISERS:
+        st["atk"] = min(6, st["atk"] + 1)
+    elif ability == "simple":
+        st["atk"] = max(-6, st["atk"] - 2)
+    else:
+        st["atk"] = max(-6, st["atk"] - 1)
+    if ability == "competitive":
+        st["spa"] = min(6, st["spa"] + 2)
+    return st
+
+
+def _move_col(move, key):
+    try:
+        return move[key]
+    except (IndexError, KeyError):
+        return None
+
+
+def _multihit_info(move):
+    """`moves.multihit` (JSON de Showdown) -> {"min","max","acc"} o None."""
+    raw = _move_col(move, "multihit")
+    if not raw:
+        return None
+    try:
+        info = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    return info if isinstance(info, dict) and info.get("max", 1) > 1 else None
+
+
+def _resolve_hits(mh, requested, ability):
+    """Nº de golpes: el pedido (acotado al rango del movimiento) o el de por
+    defecto de @smogon/calc (fijos: ese número; 2-5: 3, o 5 con Skill Link;
+    los que tiran precisión por golpe, como Triple Axel: el máximo)."""
+    if not mh:
+        return 1
+    lo, hi = mh["min"], mh["max"]
+    if requested:
+        return max(lo, min(hi, requested))
+    if mh.get("acc") or lo == hi:
+        return hi
+    return hi if ability == "skill-link" else lo + 1
+
+
 def _calc_move_damage(conn, move, atk, dfn, field):
     """Pipeline de daño único (orden Gen 9 de Pokémon Showdown) usado por
     `_run_damage_calc` y por `/calculadora/calc`.
 
     `atk`/`dfn`: dict con name, types, stats (hp/atk/def/spa/spd/spe finales),
-    stages, level, ability, item (+ burned en el atacante). `field`: weather,
-    terrain, spread, crit, helping_hand, reflect, light_screen, aurora_veil,
-    friend_guard (los de pantallas/friend guard son del lado defensor).
-    Devuelve dict con move_type/type_eff/immune y, si no es inmune, rolls,
-    power, attack, defense y stab.
+    stages, level, ability, item (+ burned e intimidated en el atacante,
+    cur_hp en el defensor: sin él se asume vida llena). `field`: weather,
+    terrain, spread, crit, hits (nº de golpes pedido), helping_hand, reflect,
+    light_screen, aurora_veil, friend_guard (pantallas/friend guard son del
+    lado defensor), battery, power_spot, steely_spirit, flower_gift_atk,
+    flower_gift_def, ruin_sword/beads/tablets/vessel (Ruin de un tercero).
+    Devuelve dict con move_type/type_eff/immune y, si no es inmune: rolls
+    (suma de los golpes), hit_rolls (por golpe, primer uso), later_hit_rolls
+    (por golpe, usos siguientes: sin Multiscale), hits, multihit, power,
+    attack, defense y stab.
     """
     type_row = conn.execute("SELECT name FROM types WHERE id=?", (move["type_id"],)).fetchone()
     move_type = type_row["name"] if type_row else None
@@ -2101,9 +2171,10 @@ def _calc_move_damage(conn, move, atk, dfn, field):
     power = int(_calc_power(move))
     weather = field.get("weather", "")
     terrain = field.get("terrain", "")
-    crit = bool(field.get("crit"))
+    crit = bool(field.get("crit")) or bool(_move_col(move, "will_crit"))
     a_ab, d_ab = atk.get("ability", ""), dfn.get("ability", "")
     a_it, d_it = atk.get("item", ""), dfn.get("item", "")
+    sun = weather == "sun"
 
     # ── Weather Ball: type and power depend on weather ──
     weather_ball = slug == "weather-ball"
@@ -2135,48 +2206,67 @@ def _calc_move_damage(conn, move, atk, dfn, field):
     if type_eff == 0.0:
         return {"immune": True, "move_type": move_type, "type_eff": 0.0}
 
+    # ── Hits / Intimidate / current HP ──
+    mh = _multihit_info(move)
+    n_hits = _resolve_hits(mh, field.get("hits"), a_ab)
+    a_stages = atk["stages"]
+    if atk.get("intimidated"):
+        a_stages = intimidate_stages(a_stages, a_ab, a_it)
+    max_hp = dfn["stats"]["hp"]
+    cur_hp = dfn.get("cur_hp")
+    full_hp = cur_hp is None or cur_hp >= max_hp
+
     # ── Base power modifiers (chained, base 4096) ──
     a_grounded = damage_calc.is_grounded(atk["types"], a_ab, a_it)
     d_grounded = damage_calc.is_grounded(dfn["types"], d_ab, d_it)
-    bp_mods = []
-    if slug == "facade" and atk.get("burned"):
-        bp_mods.append(8192)
-    if slug in ("solar-beam", "solar-blade") and weather and weather != "sun":
-        bp_mods.append(2048)
-    if field.get("helping_hand"):
-        bp_mods.append(6144)
-    if a_grounded and (terrain, move_type) in (("electric", "electric"), ("grassy", "grass"), ("psychic", "psychic")):
-        bp_mods.append(5325)
-    if d_grounded and ((terrain == "misty" and move_type == "dragon")
-                       or (terrain == "grassy" and slug in ("earthquake", "bulldoze", "magnitude"))):
-        bp_mods.append(2048)
-    if ((a_ab == "technician" and power <= 60)
-            or (a_ab == "mega-launcher" and "pulse" in flags)
-            or (a_ab == "strong-jaw" and "bite" in flags)
-            or (a_ab == "sharpness" and "slicing" in flags)
-            or (a_ab == "steely-spirit" and move_type == "steel")):
-        bp_mods.append(6144)
-    if (a_ab == "tough-claws" and "contact" in flags) \
-            or (a_ab == "sheer-force" and _has_secondary(move)) \
-            or (a_ab == "punk-rock" and "sound" in flags):
-        bp_mods.append(5325)
-    if has_ate:
-        bp_mods.append(4915)
-    if a_ab == "iron-fist" and "punch" in flags:
-        bp_mods.append(4915)
-    if d_ab == "dry-skin" and move_type == "fire":
-        bp_mods.append(5120)
-    if _ITEM_TYPE_BOOST.get(a_it) == move_type:
-        bp_mods.append(4915)
-    elif (a_it == "muscle-band" and is_phys) or (a_it == "wise-glasses" and not is_phys):
-        bp_mods.append(4505)
+
+    def bp_mods_for(bp):
+        mods = []
+        if slug == "facade" and atk.get("burned"):
+            mods.append(8192)
+        if slug in ("solar-beam", "solar-blade") and weather and weather != "sun":
+            mods.append(2048)
+        if field.get("helping_hand"):
+            mods.append(6144)
+        if a_grounded and (terrain, move_type) in (("electric", "electric"), ("grassy", "grass"), ("psychic", "psychic")):
+            mods.append(5325)
+        if d_grounded and ((terrain == "misty" and move_type == "dragon")
+                           or (terrain == "grassy" and slug in ("earthquake", "bulldoze", "magnitude"))):
+            mods.append(2048)
+        if ((a_ab == "technician" and bp <= 60)
+                or (a_ab == "mega-launcher" and "pulse" in flags)
+                or (a_ab == "strong-jaw" and "bite" in flags)
+                or (a_ab == "sharpness" and "slicing" in flags)
+                or (a_ab == "steely-spirit" and move_type == "steel")):
+            mods.append(6144)
+        if (a_ab == "tough-claws" and "contact" in flags) \
+                or (a_ab == "sheer-force" and _has_secondary(move)) \
+                or (a_ab == "punk-rock" and "sound" in flags):
+            mods.append(5325)
+        if field.get("battery") and not is_phys:       # Ally Battery
+            mods.append(5325)
+        if field.get("power_spot"):                    # Ally Power Spot
+            mods.append(5325)
+        if has_ate:
+            mods.append(4915)
+        if a_ab == "iron-fist" and "punch" in flags:
+            mods.append(4915)
+        if d_ab == "dry-skin" and move_type == "fire":
+            mods.append(5120)
+        if _ITEM_TYPE_BOOST.get(a_it) == move_type:
+            mods.append(4915)
+        elif (a_it == "muscle-band" and is_phys) or (a_it == "wise-glasses" and not is_phys):
+            mods.append(4505)
+        return mods
 
     # ── Attack ──
     a_key = "atk" if is_phys else "spa"
     attack = damage_calc.apply_stage(
-        atk["stats"][a_key], damage_calc.stage_for(atk["stages"][a_key], crit, True))
+        atk["stats"][a_key], damage_calc.stage_for(a_stages[a_key], crit, True))
     at_mods = []
-    if a_ab == "gorilla-tactics" and is_phys:
+    if a_ab == "flower-gift" and (atk.get("name") or "").startswith("cherrim") and sun and is_phys:
+        at_mods.append(6144)
+    elif a_ab == "gorilla-tactics" and is_phys:
         at_mods.append(6144)
     elif a_ab == "guts" and atk.get("burned") and is_phys:
         at_mods.append(6144)
@@ -2187,9 +2277,18 @@ def _calc_move_damage(conn, move, atk, dfn, field):
     elif (a_ab in ("huge-power", "pure-power") and is_phys) \
             or (a_ab == "water-bubble" and move_type == "water"):
         at_mods.append(8192)
+    if field.get("flower_gift_atk") and a_ab != "flower-gift" and sun and is_phys:
+        at_mods.append(6144)                           # ally Flower Gift
+    if field.get("steely_spirit") and move_type == "steel":
+        at_mods.append(6144)                           # ally Steely Spirit
     if ((d_ab in ("thick-fat",) and move_type in ("fire", "ice"))
             or (d_ab in ("water-bubble", "heatproof") and move_type == "fire")):
         at_mods.append(2048)
+    # Ruin del defensor (o de un tercero) debilitan el Ataque/At. Esp. rival.
+    if is_phys and a_ab != "tablets-of-ruin" and (d_ab == "tablets-of-ruin" or field.get("ruin_tablets")):
+        at_mods.append(3072)
+    if not is_phys and a_ab != "vessel-of-ruin" and (d_ab == "vessel-of-ruin" or field.get("ruin_vessel")):
+        at_mods.append(3072)
     if _item_fits_species(a_it, atk.get("name")) and a_it in _SPECIES_ITEMS:
         if a_key in _SPECIES_ITEMS[a_it][1]:
             at_mods.append(8192)
@@ -2203,6 +2302,15 @@ def _calc_move_damage(conn, move, atk, dfn, field):
     if damage_calc.weather_defense_boost(dfn["types"], weather, move["damage_class"]) != 1.0:
         defense = damage_calc.poke_round(defense, 6144)
     df_mods = []
+    if d_ab == "flower-gift" and (dfn.get("name") or "").startswith("cherrim") and sun and not is_phys:
+        df_mods.append(6144)
+    elif field.get("flower_gift_def") and sun and not is_phys:
+        df_mods.append(6144)                           # ally Flower Gift
+    # Ruin del atacante (o de un tercero) debilitan la Defensa/Def. Esp.
+    if is_phys and d_ab != "sword-of-ruin" and (a_ab == "sword-of-ruin" or field.get("ruin_sword")):
+        df_mods.append(3072)
+    if not is_phys and d_ab != "beads-of-ruin" and (a_ab == "beads-of-ruin" or field.get("ruin_beads")):
+        df_mods.append(3072)
     if (d_it == "eviolite" and _is_nfe(conn, dfn.get("name"))) \
             or (d_it == "assault-vest" and not is_phys):
         df_mods.append(6144)
@@ -2217,54 +2325,130 @@ def _calc_move_damage(conn, move, atk, dfn, field):
         stab_mod = 4096
 
     # ── Final modifiers (screens, abilities, items) ──
-    final_mods = []
-    if not crit:
-        if field.get("aurora_veil") or (field.get("reflect") and is_phys) \
-                or (field.get("light_screen") and not is_phys):
-            final_mods.append(2732)  # doubles (VGC); 2048 would be singles
-    if a_ab == "neuroforce" and type_eff > 1:
-        final_mods.append(5120)
-    elif a_ab == "tinted-lens" and type_eff < 1:
-        final_mods.append(8192)
-    # La calculadora no pide la vida actual: como Showdown, asume vida llena.
-    if d_ab in ("multiscale", "shadow-shield"):
-        final_mods.append(2048)
-    if (d_ab == "fluffy" and "contact" in flags) or (d_ab == "punk-rock" and "sound" in flags):
-        final_mods.append(2048)
-    if d_ab in ("filter", "solid-rock", "prism-armor") and type_eff > 1:
-        final_mods.append(3072)
-    if field.get("friend_guard"):
-        final_mods.append(3072)
-    if d_ab == "fluffy" and move_type == "fire":
-        final_mods.append(8192)
-    if a_it == "expert-belt" and type_eff > 1:
-        final_mods.append(4915)
-    elif a_it == "life-orb":
-        final_mods.append(5324)
+    def final_mods_for(multiscale):
+        mods = []
+        if not crit:
+            if field.get("aurora_veil") or (field.get("reflect") and is_phys) \
+                    or (field.get("light_screen") and not is_phys):
+                mods.append(2732)  # doubles (VGC); 2048 would be singles
+        if a_ab == "neuroforce" and type_eff > 1:
+            mods.append(5120)
+        elif a_ab == "tinted-lens" and type_eff < 1:
+            mods.append(8192)
+        # Multiscale/Shadow Shield: solo con vida llena y en el primer golpe.
+        if multiscale:
+            mods.append(2048)
+        if (d_ab == "fluffy" and "contact" in flags) or (d_ab == "punk-rock" and "sound" in flags):
+            mods.append(2048)
+        if d_ab in ("filter", "solid-rock", "prism-armor") and type_eff > 1:
+            mods.append(3072)
+        if field.get("friend_guard"):
+            mods.append(3072)
+        if d_ab == "fluffy" and move_type == "fire":
+            mods.append(8192)
+        if a_it == "expert-belt" and type_eff > 1:
+            mods.append(4915)
+        elif a_it == "life-orb":
+            mods.append(5324)
+        return mods
 
     burn = bool(atk.get("burned")) and is_phys and a_ab != "guts" and slug != "facade"
     spread = bool(field.get("spread")) and _is_spread_move(move)
+    weather_mod = damage_calc.weather_damage_mod(move_type, weather)
 
-    def _rolls(parental_child=False):
+    def hit_rolls(bp, multiscale=False, child=False):
         return damage_calc.damage_rolls(
-            atk["level"], power, bp_mods, attack, at_mods, defense, df_mods,
-            spread=spread,
-            weather_mod=damage_calc.weather_damage_mod(move_type, weather),
+            atk["level"], bp, bp_mods_for(bp), attack, at_mods, defense, df_mods,
+            spread=spread, weather_mod=weather_mod,
             crit=crit, stab_mod=stab_mod, type_eff=type_eff, burn=burn,
-            final_mods=final_mods, parental_child=parental_child,
+            final_mods=final_mods_for(multiscale), parental_child=child,
         )
 
-    rolls, bp, att, dfv = _rolls()
+    multiscale_on = d_ab in ("multiscale", "shadow-shield") and full_hp
+    escalating = slug in _ESCALATING_MULTIHIT
+    turn1, later = [], []
+    first_bp = att = dfv = None
+    for k in range(1, n_hits + 1):
+        hit_power = power * k if escalating else power
+        ms = multiscale_on and k == 1
+        r1, bp, a_val, d_val = hit_rolls(hit_power, ms)
+        turn1.append(r1)
+        later.append(hit_rolls(hit_power, False)[0] if ms else r1)
+        if k == 1:
+            first_bp, att, dfv = bp, a_val, d_val
     # Parental Bond: un segundo golpe a 1/4 del daño base (no en movimientos
-    # que golpean a varios objetivos). Como Showdown, se suma roll a roll.
-    if a_ab == "parental-bond" and not spread:
-        second = _rolls(parental_child=True)[0]
-        rolls = [a + b for a, b in zip(rolls, second)]
+    # que golpean a varios objetivos ni de golpes múltiples). Como Showdown,
+    # es un golpe más con su propia tirada.
+    if a_ab == "parental-bond" and not spread and n_hits == 1:
+        child = hit_rolls(power, False, child=True)[0]
+        turn1.append(child)
+        later.append(child)
     return {
         "immune": False, "move_type": move_type, "type_eff": type_eff,
-        "rolls": rolls, "power": bp, "attack": att, "defense": dfv,
+        "rolls": damage_calc.sum_hit_rolls(turn1),
+        "hit_rolls": turn1, "later_hit_rolls": later,
+        "hits": n_hits, "multihit": mh, "will_crit": bool(_move_col(move, "will_crit")),
+        "power": first_bp, "attack": att, "defense": dfv,
         "stab": stab_mod > 4096, "stab_mod": stab_mod,
     }
+
+
+def _ko_info(calc, dfn, terrain):
+    """Texto/probabilidad de KO al estilo Showdown para un resultado de
+    `_calc_move_damage` no inmune. Tiene en cuenta la Baya Zidra del defensor
+    y su recuperación de fin de turno (Restos, Campo de Hierba, Black Sludge)."""
+    max_hp = dfn["stats"]["hp"]
+    cur_hp = dfn.get("cur_hp") or max_hp
+    d_ab, d_it = dfn.get("ability", ""), dfn.get("item", "")
+    recovery, texts = 0, []
+    if terrain == "grassy" and damage_calc.is_grounded(dfn["types"], d_ab, d_it):
+        recovery += max_hp // 16
+        texts.append("Grassy Terrain recovery")
+    if d_it == "leftovers":
+        recovery += max_hp // 16
+        texts.append("Leftovers recovery")
+    elif d_it == "black-sludge" and "poison" in dfn["types"]:
+        recovery += max_hp // 16
+        texts.append("Black Sludge recovery")
+    return damage_calc.ko_summary(
+        calc["hit_rolls"], calc["later_hit_rolls"], cur_hp, max_hp,
+        sitrus=(d_it == "sitrus-berry"), recovery=recovery,
+        recovery_texts=texts, multihit=len(calc["hit_rolls"]) > 1)
+
+
+
+@app.template_global("calc_url")
+def calc_url(set_dict, side="atk"):
+    """URL de /calculadora con un set cargado en un lado del cálculo.
+
+    calc_url(set_dict, side="atk") -> "/calculadora?atk=...&atk_item=..."
+
+    `set_dict`: dict con `pokemon` (o `name`; slug de pokemon), y opcionalmente
+    `item`, `ability`, `nature`, `moves` (hasta 4), `pe` (puntos de estadística
+    0-32 por hp/atk/def/spa/spd/spe; si solo hay `evs`, se convierten) y
+    `level`. Sin `pokemon` devuelve la calculadora vacía. `side`: "atk"
+    (atacante) o "def" (defensor). Es global de Jinja: {{ calc_url(set, 'def') }}.
+    """
+    side = "def" if side == "def" else "atk"
+    name = set_dict.get("pokemon") or set_dict.get("name") or ""
+    if not name:
+        return url_for("calculadora")
+    params = {side: name}
+    for key in ("item", "ability", "nature"):
+        if set_dict.get(key):
+            params[f"{side}_{key}"] = set_dict[key]
+    pe = set_dict.get("pe")
+    if pe is None and set_dict.get("evs"):
+        pe = _to_pe(set_dict["evs"])
+    for stat, value in (pe or {}).items():
+        if value:
+            params[f"{side}_pe_{stat}"] = value
+    for i, move in enumerate((set_dict.get("moves") or [])[:4], 1):
+        if move:
+            params[f"{side}_move{i}"] = move
+    if set_dict.get("level"):
+        params[f"{side}_level"] = set_dict["level"]
+    return url_for("calculadora", **params)
 
 
 def _run_damage_calc(conn, args):
@@ -3364,25 +3548,36 @@ def calculadora_calc():
     def_ability      = _normalize_ability(args.get("def_ability", ""))
     atk_item         = _normalize_item(args.get("atk_item", ""))
     def_item         = _normalize_item(args.get("def_item", ""))
+    # Ayudas de aliados por lado, Intimidación recibida y vida actual (%)
+    ally = {k: {s: args.get(f"{s}_{k}") == "1" for s in ("atk", "def")}
+            for k in ("battery", "power_spot", "steely_spirit", "flower_gift", "intimidated")}
+    ruins = {f"ruin_{k}": args.get(f"ruin_{k}") == "1" for k in ("sword", "beads", "tablets", "vessel")}
+    atk_hp_pct = _int_arg(args, "atk_hp_pct", 100, 1, 100)
+    def_hp_pct = _int_arg(args, "def_hp_pct", 100, 1, 100)
 
     atk_info = poke_info(resolve_poke(args.get("atk", "")), atk_evs, atk_nature, atk_level, weather, atk_tailwind, atk_item)
     def_info = poke_info(resolve_poke(args.get("def", "")), def_evs, def_nature, def_level, weather, def_tailwind, def_item)
 
-    def move_result(move_name, a_info, a_level, a_stages, a_burn, d_info, d_stages, a_ability, d_ability, conds, a_item="", d_item=""):
+    def move_result(move_name, a_info, a_level, a_stages, a_burn, d_info, d_stages, a_ability, d_ability, conds, a_item="", d_item="",
+                    hits=None, a_intimidated=False, d_hp_pct=100):
         move = resolve_move(move_name)
         if move is None:
             return None
         if move["damage_class"] == "status" or not _calc_power(move):
             return {"name": move["name"], "skip": True}
         is_phys = move["damage_class"] == "physical"
+        d_max_hp = d_info["stats"]["hp"]
+        d_cur_hp = max(1, min(d_max_hp, round(d_max_hp * d_hp_pct / 100)))
+        dfn = {"name": d_info["name"], "types": d_info["types"], "stats": d_info["stats"],
+               "stages": d_stages, "ability": d_ability, "item": d_item, "cur_hp": d_cur_hp}
         calc = _calc_move_damage(
             conn, move,
             {"name": a_info["name"], "types": a_info["types"], "stats": a_info["stats"],
              "stages": a_stages, "level": a_level, "ability": a_ability, "item": a_item,
-             "burned": a_burn},
-            {"name": d_info["name"], "types": d_info["types"], "stats": d_info["stats"],
-             "stages": d_stages, "ability": d_ability, "item": d_item},
-            {"weather": weather, "terrain": terrain, "spread": spread, "crit": crit, **conds},
+             "burned": a_burn, "intimidated": a_intimidated},
+            dfn,
+            {"weather": weather, "terrain": terrain, "spread": spread, "crit": crit,
+             "hits": hits, **ruins, **conds},
         )
         move_type = calc["move_type"]
         type_eff = calc["type_eff"]
@@ -3401,13 +3596,16 @@ def calculadora_calc():
         hp        = d_info["stats"]["hp"]
         pct_min   = round(dmg_min / hp * 100, 1) if hp else 0
         pct_max   = round(dmg_max / hp * 100, 1) if hp else 0
-        ko_n, ko_pct = damage_calc.nhko_prob(rolls, hp)
-        if ko_n is None:
-            ko_label = None
-        else:
-            suffix = "OHKO" if ko_n == 1 else f"{ko_n}HKO"
-            ko_label = suffix if ko_pct >= 100.0 else f"{ko_pct}% {suffix}"
+        ko = _ko_info(calc, dfn, terrain)
+        ko_n, ko_label = ko["n"], ko["text"] or None
+        mh = calc["multihit"]
         return {
+            "hits": calc["hits"],
+            "multihit": mh,
+            "hit_dmg": [[min(r), max(r)] for r in calc["hit_rolls"]] if len(calc["hit_rolls"]) > 1 else None,
+            "ko_chance": ko["chance"],
+            "cur_hp": d_cur_hp,
+            "crit": bool(calc["will_crit"]),
             "name": move["name"],
             "label": move["name"].replace("-", " ").title(),
             "type": move_type,
@@ -3428,31 +3626,68 @@ def calculadora_calc():
     def side_moves(prefix, a_info, a_level, a_stages, a_burn, d_info, d_stages, a_ab, d_ab, conds, a_it, d_it, max_moves=4):
         if a_info is None or d_info is None:
             return [None] * max_moves
+        d_hp_pct = def_hp_pct if prefix == "atk" else atk_hp_pct
         results = []
         for i in range(1, max_moves + 1):
             mv = args.get(f"{prefix}_move{i}", "").strip()
             if not mv and i > 4:
                 break  # skip trailing empty slots beyond the base 4
             results.append(
-                move_result(mv, a_info, a_level, a_stages, a_burn, d_info, d_stages, a_ab, d_ab, conds, a_it, d_it)
+                move_result(mv, a_info, a_level, a_stages, a_burn, d_info, d_stages, a_ab, d_ab, conds, a_it, d_it,
+                            hits=_int_arg(args, f"{prefix}_hits{i}", 0, 0, 10),
+                            a_intimidated=ally["intimidated"][prefix], d_hp_pct=d_hp_pct)
             )
         return results
 
     # Conditions per direction:
-    # atk→def: attacker has helping hand; defender has screens/friend guard
+    # atk→def: attacker has helping hand / allies; defender has screens/friend guard
     atk_conds = dict(helping_hand=atk_helping_hand, reflect=def_reflect,
                      light_screen=def_light_screen, aurora_veil=def_aurora_veil,
-                     friend_guard=def_friend_guard)
-    # def→atk: defender has helping hand; attacker has screens/friend guard
+                     friend_guard=def_friend_guard,
+                     battery=ally["battery"]["atk"], power_spot=ally["power_spot"]["atk"],
+                     steely_spirit=ally["steely_spirit"]["atk"],
+                     flower_gift_atk=ally["flower_gift"]["atk"], flower_gift_def=ally["flower_gift"]["def"])
+    # def→atk: defender has helping hand / allies; attacker has screens/friend guard
     def_conds = dict(helping_hand=def_helping_hand, reflect=atk_reflect,
                      light_screen=atk_light_screen, aurora_veil=atk_aurora_veil,
-                     friend_guard=atk_friend_guard)
+                     friend_guard=atk_friend_guard,
+                     battery=ally["battery"]["def"], power_spot=ally["power_spot"]["def"],
+                     steely_spirit=ally["steely_spirit"]["def"],
+                     flower_gift_atk=ally["flower_gift"]["def"], flower_gift_def=ally["flower_gift"]["atk"])
 
     return jsonify({
         "atk":       atk_info,
         "def":       def_info,
         "atk_moves": side_moves("atk", atk_info, atk_level, atk_stages, burn_atk, def_info, def_stages, atk_ability, def_ability, atk_conds, atk_item, def_item, max_moves=4),
         "def_moves": side_moves("def", def_info, def_level, def_stages, burn_def, atk_info, atk_stages, def_ability, atk_ability, def_conds, def_item, atk_item, max_moves=10),
+    })
+
+
+@app.route("/calculadora/parse_paste")
+def calculadora_parse_paste():
+    """Interpreta un paste de Showdown (`?text=`, el primer Pokémon) para
+    rellenar un panel de la calculadora. Es GET (no modifica nada) para que
+    funcione sin iniciar sesión: los POST exigen login. Los EVs (>32 en algún
+    valor) se convierten a puntos de estadística; si todo es <= 32 se toman
+    ya como puntos."""
+    conn = get_db()
+    text = request.args.get("text", "")[:4000]
+    members = _parse_pokepaste(text) if text.strip() else []
+    if not members:
+        return jsonify({"ok": False, "error": "No Pokémon found in the pasted text."}), 400
+    m = members[0]
+    row = _find_pokemon_for_paste(conn, m["name"])
+    if row is None:
+        return jsonify({"ok": False, "error": f"Pokémon «{m['name']}» not found."}), 404
+    return jsonify({
+        "ok": True,
+        "pokemon": row["name"],
+        "item": m["item"],
+        "ability": m["ability"],
+        "nature": m["nature"] if m["nature"] in damage_calc.NATURES else "hardy",
+        "level": m["level"],
+        "pe": _to_pe(m["evs"]),
+        "moves": m["moves"],
     })
 
 

@@ -162,6 +162,18 @@ def compute_changes(move):
     return out
 
 
+def _multihit_json(move):
+    """`moves.multihit`: JSON {"min", "max", "acc"} o None si el movimiento
+    golpea una sola vez. `acc` = cada golpe tira precisión (Triple Axel,
+    Population Bomb): pueden ser de 1 a `max` golpes."""
+    mh = move.get("multihit")
+    if not mh:
+        return None
+    lo, hi = (mh, mh) if isinstance(mh, int) else (mh[0], mh[1])
+    acc = bool(move.get("multiaccuracy"))
+    return json.dumps({"min": 1 if acc else lo, "max": hi, "acc": acc})
+
+
 def populate_showdown(conn):
     data = run_exporter()
     sd_moves = {m["id"]: m for m in data["moves"]}
@@ -204,13 +216,15 @@ def populate_showdown(conn):
 
         conn.execute(
             """UPDATE moves SET power=?, accuracy=?, pp=?, priority=?, type_id=COALESCE(?, type_id),
-                      damage_class=?, target=?, effect=?, short_effect=?, flags=?, secondaries=?
+                      damage_class=?, target=?, effect=?, short_effect=?, flags=?, secondaries=?,
+                      multihit=?, will_crit=?
                WHERE id=?""",
             (
                 power, m["accuracy"], m["pp"], m["priority"],
                 type_ids.get(m["type"].lower()), category, target,
                 effect, short_effect, json.dumps(m["flags"]),
-                json.dumps(sec) if sec else None, row["id"],
+                json.dumps(sec) if sec else None,
+                _multihit_json(m), int(bool(m.get("willCrit"))), row["id"],
             ),
         )
         overlaid += 1
