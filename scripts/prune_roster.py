@@ -57,22 +57,36 @@ def main():
         }
     except sqlite3.OperationalError:
         with_usage = set()
-    all_pokemon = conn.execute("SELECT id, name FROM pokemon").fetchall()
+    all_pokemon = conn.execute(
+        "SELECT p.id, p.name, p.is_default, s.name AS species FROM pokemon p "
+        "LEFT JOIN pokemon_species s ON s.id = p.species_id").fetchall()
     # Especies legales en Champions según Showdown (populate_showdown).
     try:
         legal = {r["id"] for r in conn.execute("SELECT id FROM champions_pokemon")}
     except sqlite3.OperationalError:
         legal = set()
+
+    def _legal_ids(row):
+        """Ids de Showdown con los que casa un pokémon: el suyo y, si es la
+        forma por defecto de su especie, el de la especie (Showdown llama
+        'lycanroc' a lo que PokeAPI llama 'lycanroc-midday')."""
+        ids = {_species_id(row["name"])}
+        if row["is_default"] and row["species"]:
+            ids.add(row["species"].replace("-", ""))
+        return ids
+
     if not legal:
         print("AVISO: `champions_pokemon` vacía (¿falló populate_showdown?): solo se usan datos + lista de referencia.")
     else:
-        missing = sorted(legal - {_species_id(row["name"]) for row in all_pokemon})
+        matched = set().union(*(_legal_ids(row) for row in all_pokemon))
+        missing = sorted(legal - matched)
         if missing:
-            print(f"Legales en Champions (Showdown) que PokeAPI no tiene ({len(missing)}): {', '.join(missing)}")
+            print(f"Legales en Champions (Showdown) sin forma en PokeAPI ({len(missing)}; formas "
+                  f"cosméticas o de combate, normal): {', '.join(missing)}")
 
     def _keep(row):
         return (row["id"] in with_sets or row["id"] in with_usage
-                or _species_id(row["name"]) in legal
+                or bool(_legal_ids(row) & legal)
                 or row["name"] in SEED_ROSTER or row["name"] in KEEP_EXCEPTIONS)
 
     to_delete = [row["id"] for row in all_pokemon if not _keep(row)]

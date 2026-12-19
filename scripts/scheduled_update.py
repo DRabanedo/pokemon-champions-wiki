@@ -65,6 +65,7 @@ STATUS_FILE = INSTANCE / "update_status.json"
 FINGERPRINT_FILE = INSTANCE / "deployed_fingerprint.txt"
 DEPLOY_STATE = ROOT / ".deploy_last_commit"   # lo escribe scripts/deploy.py
 SHOWDOWN_CHECK_DAYS = 7
+SHOWDOWN_REPO = "https://github.com/smogon/pokemon-showdown.git"
 SHOWDOWN_LATEST_URL = "https://api.github.com/repos/smogon/pokemon-showdown/commits/master"
 SITE_TITLE_MARK = "Pokémon Champions"
 # La tarea programada usa pythonw.exe (sin ventana): que los subprocesos
@@ -145,6 +146,17 @@ def describe_changes(before, after):
 
 
 def latest_showdown_sha(log):
+    """Último commit de master. Primero `git ls-remote` (protocolo git, sin el
+    límite de 60 peticiones/hora de la API anónima de GitHub, que devuelve 429
+    con IPs compartidas); la API solo como respaldo."""
+    try:
+        out = subprocess.run(["git", "ls-remote", SHOWDOWN_REPO, "refs/heads/master"],
+                             capture_output=True, text=True, timeout=60, **NO_WINDOW).stdout
+        sha = (out.split() or [""])[0].lower()
+        if re.fullmatch(r"[0-9a-f]{40}", sha):
+            return sha
+    except (OSError, subprocess.SubprocessError):
+        pass
     try:
         r = requests.get(SHOWDOWN_LATEST_URL, headers={"Accept": "application/vnd.github.sha"}, timeout=20)
         r.raise_for_status()
