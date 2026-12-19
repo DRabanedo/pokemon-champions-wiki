@@ -19,7 +19,7 @@ datos SQLite local (`pokedex.db`), con una pequeña interfaz de consola para exp
     ├── api_client.py       # cliente HTTP con caché en disco (toggleable por llamada)
     ├── db.py                 # esquema y conexión SQLite
     ├── roster.py             # reglas compartidas: roster de referencia + resolver nombre→id
-    ├── champions_roster_seed.json  # lista a mano de pokémon confirmados legales en Champions
+    ├── champions_roster_seed.json  # complemento a mano (la legalidad sale de Showdown: champions_pokemon)
     ├── populate.py           # ETL: PokeAPI → tipos, habilidades, movimientos, especies, pokémon
     ├── populate_items.py     # ETL: PokeAPI → objetos
     ├── populate_vgc.py       # ETL: pkmn/smogon → estadísticas de uso "championsvgc2026"
@@ -108,13 +108,12 @@ existe en Pokémon Champions — no hay ninguna API fiable que diga "esto es
 Champions-legal" (se probó con pokebase.app y con el catálogo de
 metavgc.com; ambos acabaron bloqueados o sin paginación accesible). Por eso:
 
-- `scripts/prune_roster.py` conserva un pokémon si tiene algún set/equipo
-  real guardado (de cualquier fuente) **o** está en
-  `src/champions_roster_seed.json` — una lista a mano de pokémon confirmados
-  legales aunque todavía no hayan aparecido en ningún set. **Si una
-  regulación nueva añade especies, añádelas a ese JSON** (si ya tienen algún
-  set real tras el refresco no hace falta tocar nada, el script las detecta
-  solo).
+- `scripts/prune_roster.py` conserva un pokémon si es **legal en Champions
+  según Pokémon Showdown** (tabla `champions_pokemon`, que rellena
+  `populate_showdown.py` con el mod de la regulación vigente: cuando una
+  regulación nueva añade especies, aparecen solas), si tiene algún set/equipo
+  real guardado o uso en Smogon, o si está en `src/champions_roster_seed.json`
+  (complemento a mano, solo para algo legal que Showdown no marcara).
 - `scripts/prune_items.py` sigue el mismo principio pero sin lista a mano:
   conserva un objeto si aparece en algún set real o si su categoría de
   PokeAPI es relevante en combate (`BATTLE_CATEGORIES` en ese script).
@@ -318,19 +317,38 @@ regenerando: significa que la calculadora se ha desviado de Showdown.
 
 ## Actualización automática
 
-`scripts/scheduled_update.py` hace el refresco semanal sin supervisión:
-`update_all.py --skip-full-pokemon` (o completo con `--full`) → aborta si
-el código de salida no es 0 o falta "Todo OK" → `pytest -q` → aborta si
-falla → `deploy.py`. Todo queda en `logs/update-AAAAmmdd-HHMM.log` (se
-guardan los 20 últimos). Si algo falla **no se despliega** y el script
-termina con código distinto de 0. `--no-deploy` solo actualiza y prueba.
+Todo el refresco es automático: la tarea de Windows `PokemonChampionsWikiUpdate`
+lanza **cada día a las 07:00** (o en cuanto se encienda el PC) `scripts/scheduled_update.py`, que:
 
-Para programarlo en Windows (lunes 07:00, solo con la sesión iniciada):
+1. Copia `pokedex.db` (si algo falla, la restaura: nunca queda a medias).
+2. Una vez por semana prueba el **último Pokémon Showdown** (master de GitHub);
+   si con él todo pasa, queda fijado en `instance/showdown_sha.txt`. Si no, lo
+   descarta, repite con el anterior y lo avisa.
+3. `update_all.py` completo → exige "Todo OK" → `pytest`.
+4. Despliega **solo lo que cambió**: la BD si cambió su contenido (huella sin la
+   fecha de `meta`), el código si hay commits nuevos. Sin cambios, no toca nada.
+5. Comprueba que la web publicada responde (detecta también la caducidad del plan gratuito).
+6. Guarda el estado en `instance/update_status.json` y lo sube: quien inicia sesión
+   ve un aviso arriba si algo falló o si lleva más de 3 días sin una actualización
+   buena, y el detalle (cambios, Showdown, log) en `/database`.
+
+Las fuentes se descubren solas (meses de Smogon, colecciones de metavgc, páginas de
+réplicas de Victory Road, regulación vigente de Showdown, especies y objetos legales),
+así que una regulación nueva no requiere tocar código. Logs en
+`logs/update-AAAAmmdd-HHMM.log` (los 30 últimos). Opciones: `--no-deploy`,
+`--quick` (`--skip-full-pokemon`), `--no-showdown-check`.
+
+Instalar / quitar la tarea (solo con la sesión de Windows iniciada; necesita Node y `.pa_api_token`):
 
 ```
 powershell -ExecutionPolicy Bypass -File scripts\install_scheduled_task.ps1
+powershell -ExecutionPolicy Bypass -File scripts\install_scheduled_task.ps1 -At 06:30 -RunNow
 powershell -ExecutionPolicy Bypass -File scripts\install_scheduled_task.ps1 -Uninstall
 ```
+
+Lo único que no se puede automatizar: el **plan gratuito de PythonAnywhere** desactiva
+la web si no se pulsa *Run until 3 months from today* (pestaña *Web*) cada 3 meses, y
+su API no ofrece forma de renovarla. Si se cae, el paso 5 lo detecta y salta el aviso.
 
 `deploy.py` sube el último commit de código y `pokedex.db`; cambios de
 código sin commitear no se despliegan.

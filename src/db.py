@@ -56,6 +56,14 @@ CREATE TABLE IF NOT EXISTS moves (
     will_crit INTEGER
 );
 
+-- Especies legales en Pokémon Champions según Showdown (id de Showdown, p.ej.
+-- "charizardmegax"). prune_roster.py conserva cualquier pokémon que esté aquí,
+-- así el roster sigue solo a las regulaciones nuevas sin tocar listas a mano.
+CREATE TABLE IF NOT EXISTS champions_pokemon (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL
+);
+
 -- Objetos legales en Pokémon Champions según Showdown (id de Showdown, sin
 -- guiones). prune_items.py conserva cualquier objeto que esté aquí.
 CREATE TABLE IF NOT EXISTS champions_items (
@@ -258,6 +266,27 @@ def get_connection(path: Path = DB_PATH) -> sqlite3.Connection:
 def set_meta(conn: sqlite3.Connection, key: str, value: str) -> None:
     conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, value))
     conn.commit()
+
+
+def data_fingerprint(path) -> str:
+    """Huella (sha256) del CONTENIDO de una pokedex.db, sin la tabla `meta`
+    (fecha de la última actualización): dos ejecuciones del pipeline con los
+    mismos datos de origen dan la misma huella aunque el archivo cambie.
+    scheduled_update.py la usa para no volver a subir la BD si nada cambió."""
+    import hashlib
+    h = hashlib.sha256()
+    conn = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
+    try:
+        tables = [r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' "
+            "AND name NOT IN ('meta', 'sqlite_sequence') ORDER BY name")]
+        for table in tables:
+            h.update(f"|table:{table}|".encode())
+            for row in sorted(repr(r) for r in conn.execute(f'SELECT * FROM "{table}"')):
+                h.update(row.encode("utf-8", "replace"))
+    finally:
+        conn.close()
+    return h.hexdigest()
 
 
 def get_meta(conn: sqlite3.Connection, key: str, default=None):

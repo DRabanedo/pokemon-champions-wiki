@@ -4,6 +4,44 @@
 {% block content %}
 <h1 class="h3 mb-4">{{ _("Database") }}</h1>
 
+<!-- Automatic updates (scripts/scheduled_update.py) -->
+<div class="card mb-4" id="update-status">
+  <div class="card-header fw-semibold">{{ _("Automatic updates") }}</div>
+  <div class="card-body small">
+    {% set st = update_status %}
+    {% if not st %}
+      <p class="mb-0 text-muted">{{ _("No automatic update has run yet. They run daily from the scheduled task on the update PC (scripts/install_scheduled_task.ps1).") }}</p>
+    {% else %}
+      {% set stage_labels = {"update": _("data update / tests"), "deploy": _("upload to PythonAnywhere"), "site": _("published site check")} %}
+      <p class="mb-2">
+        <b>{{ _("Last run") }}:</b> {{ st.time|replace('T', ' ') }} —
+        {% if st.ok %}<span class="badge bg-success">{{ _("OK") }}</span>
+        {% else %}<span class="badge bg-danger">{{ _("Failed") }}</span> {{ _("at") }} {{ stage_labels.get(st.stage, st.stage) }}{% endif %}
+      </p>
+      {% if st.detail %}<p class="mb-2">{{ st.detail }}</p>{% endif %}
+      <p class="mb-2"><b>{{ _("Last successful update") }}:</b>
+        {{ st.last_ok|replace('T', ' ') if st.last_ok else '—' }}
+        {% if st.stale %}<span class="badge bg-warning text-dark">{{ _("stale") }}</span>{% endif %}</p>
+      <p class="mb-2"><b>{{ _("Published") }}:</b>
+        {{ {"data": _("data and code"), "code": _("code only"), "none": _("nothing (no changes)")}.get(st.deployed, st.deployed) }}</p>
+      {% if st.changes %}
+      <p class="mb-1"><b>{{ _("Changes") }}:</b></p>
+      <ul class="mb-2">
+        {% for key, pair in st.changes.items() %}<li><code>{{ key }}</code>: {{ pair[0] }} → {{ pair[1] }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+      {% set sd = st.showdown or {} %}
+      <p class="mb-2"><b>Pokémon Showdown:</b> <code>{{ (sd.sha or '')[:10] }}</code>
+        {% if sd.candidate %}
+          — {{ _("tried") }} <code>{{ sd.candidate[:10] }}</code>:
+          {% if sd.candidate_ok %}<span class="badge bg-success">{{ _("adopted") }}</span>
+          {% else %}<span class="badge bg-warning text-dark">{{ _("rejected (checks or tests failed; kept the previous one)") }}</span>{% endif %}
+        {% endif %}</p>
+      <p class="mb-0 text-muted">{{ _("Log on the update PC") }}: <code>logs/{{ st.log }}</code></p>
+    {% endif %}
+  </div>
+</div>
+
 <!-- Search -->
 <div class="card mb-4">
   <div class="card-body">

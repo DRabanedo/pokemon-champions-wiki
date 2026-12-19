@@ -17,7 +17,11 @@ from .roster import resolve_pokemon_id
 
 FORMAT = "replica"
 BASE_URL = "https://victoryroad.pro"
+# Páginas conocidas; además se siguen los enlaces a otras páginas de réplicas
+# que aparezcan en ellas (cuando Victory Road abre la de una regulación nueva o
+# archiva la actual en otra dirección, se recoge sola: ver discover_pages).
 PAGES = ["/champions-replica/", "/champions-replica-m-a/", "/champions-replica-m-b/"]
+REPLICA_LINK_RE = re.compile(r'href="(?:https?://victoryroad\.pro)?(/champions-replica[a-z0-9-]*/)"')
 
 ROW_RE = re.compile(r"<tr>(.*?)</tr>", re.S)
 CELL_RE = re.compile(r"<td[^>]*>(.*?)</td>", re.S)
@@ -92,6 +96,11 @@ def _parse_page(html_text, regulation):
     return teams
 
 
+def discover_pages(html_text):
+    """Rutas de páginas de réplicas enlazadas desde una página de Victory Road."""
+    return list(dict.fromkeys(REPLICA_LINK_RE.findall(html_text)))
+
+
 def populate_replica_teams(conn):
     conn.execute("DELETE FROM competitive_sets WHERE format = ?", (FORMAT,))
     conn.execute("DELETE FROM teams WHERE format = ?", (FORMAT,))
@@ -102,11 +111,29 @@ def populate_replica_teams(conn):
     unresolved_pokemon = set()
     seen_codes = set()
 
-    for path in PAGES:
+    queue = list(PAGES)
+    visited = set()
+    while queue:
+        path = queue.pop(0)
+        if path in visited:
+            continue
+        visited.add(path)
         url = f"{BASE_URL}{path}"
         print(f"Descargando {url}...")
         # Sin caché: estas páginas acumulan equipos nuevos con el tiempo.
-        html_text = get_text(url, use_cache=False)
+        try:
+            html_text = get_text(url, use_cache=False)
+        except RuntimeError as exc:
+            if path == PAGES[0]:
+                raise  # sin la página principal no hay nada que hacer
+            # Una página archivada que cambió de dirección: su enlace nuevo
+            # se descubre desde la principal.
+            print(f"  AVISO: no se pudo descargar {url} ({exc}); se continúa.")
+            continue
+        new_pages = [p for p in discover_pages(html_text) if p not in visited and p not in queue]
+        if new_pages:
+            print(f"  Páginas de réplicas nuevas enlazadas: {', '.join(new_pages)}")
+            queue.extend(new_pages)
         reg_m = REGULATION_RE.search(html_text)
         regulation = reg_m.group(1) if reg_m else "?"
         parsed = _parse_page(html_text, regulation)

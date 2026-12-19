@@ -33,6 +33,37 @@ def _field(row, key):
         return None
 
 
+# Estado de la última actualización automática (lo escribe y sube
+# scripts/scheduled_update.py). Solo se muestra a quien ha iniciado sesión.
+UPDATE_STATUS_FILE = db.DB_PATH.parent / "instance" / "update_status.json"
+UPDATE_STALE_DAYS = 3   # la tarea es diaria: 3 días sin éxito = algo pasa
+
+
+def update_status():
+    """dict del último estado + `stale` (días sin una actualización buena por
+    encima de UPDATE_STALE_DAYS) y `warn` (hay que avisar); None si no hay."""
+    from datetime import datetime
+    try:
+        data = json.loads(UPDATE_STATUS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    try:
+        last_ok = datetime.fromisoformat(data["last_ok"]) if data.get("last_ok") else None
+    except ValueError:
+        last_ok = None
+    data["days_since_ok"] = (datetime.now() - last_ok).days if last_ok else None
+    data["stale"] = last_ok is None or data["days_since_ok"] > UPDATE_STALE_DAYS
+    sd = data.get("showdown") or {}
+    data["showdown_rejected"] = bool(sd.get("candidate")) and sd.get("candidate_ok") is False
+    data["warn"] = (not data.get("ok")) or data["stale"] or data["showdown_rejected"]
+    return data
+
+
+@app.context_processor
+def _update_status_ctx():
+    return {"update_status": update_status() if auth.is_logged_in() else None}
+
+
 _MONTHS = (N_("January"), N_("February"), N_("March"), N_("April"), N_("May"), N_("June"),
            N_("July"), N_("August"), N_("September"), N_("October"), N_("November"), N_("December"))
 

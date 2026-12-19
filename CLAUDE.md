@@ -22,7 +22,23 @@ no está en git a propósito (~13 MB generados). El token de la API va en
 
 **Antes de desplegar, correr `pytest`.** Si cambias a propósito la calculadora,
 refresca las expectativas con `python tests/oracle/regen_expected.py` (ver
-README § Tests); `scripts/scheduled_update.py` es la actualización semanal.
+README § Tests).
+
+## Actualización automática (decisión del usuario: TODO automático)
+
+La tarea de Windows `PokemonChampionsWikiUpdate` (`scripts/install_scheduled_task.ps1`)
+lanza **a diario** `scripts/scheduled_update.py`: copia `pokedex.db` → `update_all.py`
+completo → "Todo OK" → `pytest` → despliega **solo si cambió** (datos: huella
+`db.data_fingerprint`; código: commits nuevos) → comprueba la web publicada →
+escribe y sube `instance/update_status.json` (aviso arriba para quien inicia sesión
+y tarjeta en `/database`). Si algo falla, restaura la copia y no publica nada.
+Al añadir una fuente o un paso nuevo, **no debe requerir intervención manual**:
+nada de listas a mano que haya que ampliar, descubrir páginas/meses/regulaciones
+desde la propia fuente, y si cambia de estructura que la comprobación de salud
+lo detecte (para que el aviso salte). Única excepción conocida: el plan gratuito
+de PythonAnywhere caduca a los 3 meses y su API no permite renovarlo (botón
+"Run until 3 months from today" en la pestaña Web); la comprobación de la web
+publicada avisa si se cae.
 
 ## Cómo actualizar los datos
 
@@ -45,7 +61,9 @@ regla — anotadas aquí para no repetir el error:
   relevante en Champions justo después. Si falta un pokémon/objeto que
   debería existir, **no lo insertes a mano** — o bien ya tiene datos reales y
   basta con re-correr el pipeline completo, o bien es legal pero sin uso
-  todavía y hay que añadirlo a `src/champions_roster_seed.json`. Para
+  todavía: `prune_roster.py` conserva sola las especies legales según
+  Showdown (`champions_pokemon`, mod vigente); `src/champions_roster_seed.json`
+  queda solo como complemento si Showdown no la marcara. Para
   objetos, `prune_items.py` conserva los legales en Champions según
   Showdown (`champions_items`), los que tienen uso real y los de categorías
   de combate de PokeAPI (`BATTLE_CATEGORIES`). Ojo: Showdown marca como no
@@ -68,10 +86,13 @@ regla — anotadas aquí para no repetir el error:
   PokeAPI deja sin ninguna (Megas nuevas de Champions). Nombres de Pokémon
   que no casan con el id de Showdown → `SPECIES_ID_REMAPS` en
   `populate_showdown.py`.
-- **Showdown viene de GitHub, no de npm.** `SHOWDOWN_SHA` en `populate_showdown.py`
-  fija el commit; se descarga/compila solo en `%LOCALAPPDATA%/pokemon-champions-wiki/showdown/<sha>`
+- **Showdown viene de GitHub, no de npm.** El commit sale de env `SHOWDOWN_SHA` >
+  `instance/showdown_sha.txt` > `DEFAULT_SHOWDOWN_SHA` (`populate_showdown.current_sha`);
+  se descarga/compila solo en `%LOCALAPPDATA%/pokemon-champions-wiki/showdown/<sha>`
   (fuera de OneDrive a propósito: OneDrive bloquea `node_modules` y npm falla con EPERM).
-  Para subir de versión: cambiar el SHA y re-correr el pipeline. El mod vigente
+  **Se actualiza solo:** `scheduled_update.py` prueba el master más reciente una vez
+  por semana y lo fija en `instance/showdown_sha.txt` solo si pasan la comprobación
+  de salud y los tests (si no, vuelve al anterior y lo avisa). El mod vigente
   sale del formato `[Gen 9 Champions] VGC 2026 Reg M-?` más alto de
   `formats.ts` (hoy M-D = `champions`; M-B = `championsregmb`). Las diferencias
   entre regulaciones van a `regulation_changes` (se muestra en `/history`).

@@ -5,6 +5,9 @@
 disponibles en Champions (el juego solo usa formas plenamente evolucionadas
 y un subconjunto de legendarios/especies concretas). Este script borra
 cualquier pokémon que:
+  - no sea legal en Champions según Showdown (`champions_pokemon`, la
+    rellena populate_showdown con el mod vigente: así el roster sigue solo a
+    cada regulación nueva), y
   - no esté en SEED_ROSTER (la lista de referencia mantenida a mano en
     src/champions_roster_seed.json de pokémon confirmados como legales), y
   - no tenga ningún set competitivo (de ninguna fuente: champions,
@@ -29,6 +32,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
+from src.populate_showdown import _species_id  # noqa: E402
 from src.roster import KEEP_EXCEPTIONS, SEED_ROSTER  # noqa: E402
 
 DB_PATH = Path(__file__).parent.parent / "pokedex.db"
@@ -54,9 +58,21 @@ def main():
     except sqlite3.OperationalError:
         with_usage = set()
     all_pokemon = conn.execute("SELECT id, name FROM pokemon").fetchall()
+    # Especies legales en Champions según Showdown (populate_showdown).
+    try:
+        legal = {r["id"] for r in conn.execute("SELECT id FROM champions_pokemon")}
+    except sqlite3.OperationalError:
+        legal = set()
+    if not legal:
+        print("AVISO: `champions_pokemon` vacía (¿falló populate_showdown?): solo se usan datos + lista de referencia.")
+    else:
+        missing = sorted(legal - {_species_id(row["name"]) for row in all_pokemon})
+        if missing:
+            print(f"Legales en Champions (Showdown) que PokeAPI no tiene ({len(missing)}): {', '.join(missing)}")
 
     def _keep(row):
         return (row["id"] in with_sets or row["id"] in with_usage
+                or _species_id(row["name"]) in legal
                 or row["name"] in SEED_ROSTER or row["name"] in KEEP_EXCEPTIONS)
 
     to_delete = [row["id"] for row in all_pokemon if not _keep(row)]

@@ -31,10 +31,32 @@ TOOL_DIR = Path(__file__).resolve().parent.parent / "tools" / "showdown"
 
 # Pokémon Showdown se usa desde su repo (no desde npm: el paquete npm va por
 # detrás de las regulaciones de Champions) fijado a un commit concreto para que
-# los datos sean reproducibles. PARA ACTUALIZAR: poner aquí el SHA de un commit
-# reciente de smogon/pokemon-showdown (master) y volver a correr el pipeline;
-# se descarga y compila solo, una carpeta por SHA (ver _vendor_dir).
-SHOWDOWN_SHA = "59d1ddf8aa3d01bb54ad3a5a0721b8543f5ceeb4"  # master, 2026-12-08
+# los datos sean reproducibles; se descarga y compila solo, una carpeta por SHA
+# (ver _vendor_dir). Qué commit se usa, por orden:
+#   1. env SHOWDOWN_SHA (scripts/scheduled_update.py prueba así el master nuevo),
+#   2. instance/showdown_sha.txt: el último commit con el que una actualización
+#      automática pasó la comprobación de salud y los tests (lo escribe
+#      scheduled_update; así Showdown se actualiza solo, sin tocar código),
+#   3. DEFAULT_SHOWDOWN_SHA (respaldo, p. ej. en un clon nuevo del repo).
+DEFAULT_SHOWDOWN_SHA = "59d1ddf8aa3d01bb54ad3a5a0721b8543f5ceeb4"  # master, 2026-12-08
+PIN_FILE = Path(__file__).resolve().parent.parent / "instance" / "showdown_sha.txt"
+_SHA_RE = re.compile(r"[0-9a-f]{40}")
+
+
+def current_sha():
+    """Commit de Showdown a usar (ver arriba). Solo acepta SHA completos."""
+    import os
+    env = os.environ.get("SHOWDOWN_SHA", "").strip().lower()
+    if _SHA_RE.fullmatch(env):
+        return env
+    try:
+        pinned = PIN_FILE.read_text(encoding="utf-8").strip().lower()
+    except OSError:
+        pinned = ""
+    return pinned if _SHA_RE.fullmatch(pinned) else DEFAULT_SHOWDOWN_SHA
+
+
+SHOWDOWN_SHA = current_sha()
 
 
 def _vendor_dir():
@@ -248,8 +270,24 @@ def populate_showdown(conn):
     _overlay_species(conn, data.get("species") or [])
     _overlay_ability_texts(conn, data.get("abilities") or [])
     _store_champions_items(conn, data.get("items") or [])
+    _store_champions_pokemon(conn, data.get("species") or [])
     _store_regulation_changes(conn, data)
     return overlaid
+
+
+def _store_champions_pokemon(conn, species):
+    """Especies legales en Champions (la usa prune_roster.py, que corre al
+    final, para conservar las legales sin uso todavía: el roster sigue solo
+    a cada regulación nueva). Si Showdown no marca ninguna, se conserva la
+    lista anterior."""
+    legal = [(s["id"], s["name"]) for s in species if s.get("legal")]
+    if not legal:
+        print("  AVISO: Showdown no marcó especies legales; se conserva la lista anterior.")
+        return
+    conn.execute("DELETE FROM champions_pokemon")
+    conn.executemany("INSERT OR IGNORE INTO champions_pokemon (id, name) VALUES (?, ?)", legal)
+    conn.commit()
+    print(f"  Especies legales en Champions según Showdown: {len(legal)}")
 
 
 def _store_champions_items(conn, items):

@@ -101,6 +101,9 @@ for (const s of champ.species.all()) {
   if (!(s.num > 0)) continue;
   species.push({
     id: s.id, name: s.name, nfe: !!s.nfe, abilities: s.abilities,
+    // Legal en Champions (sin isNonstandard: ni "Past" ni "Future"...).
+    // prune_roster.py conserva estas especies aunque nadie las use todavía.
+    legal: !s.isNonstandard,
     // Movimientos usables en Champions (incluye los heredados de la forma
     // base/preevolución). Champions no tiene niveles: todo es "9M".
     learnset: [...champ.species.getMovePool(s.id)].sort(),

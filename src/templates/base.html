@@ -117,6 +117,16 @@
     </div>
   </nav>
   <div class="container pb-5">
+    {% if update_status and update_status.warn and request.endpoint != 'database' %}
+    <div class="alert alert-warning py-2 small d-flex flex-wrap gap-2 align-items-center">
+      <span>⚠️
+      {% if not update_status.ok %}{{ _("The last automatic update failed (%(when)s).", when=update_status.time|replace('T', ' ')) }}
+      {% elif update_status.stale %}{{ _("No successful automatic update in %(n)s days.", n=update_status.days_since_ok) }}
+      {% else %}{{ _("Automatic update OK, but the new Pokémon Showdown version was rejected.") }}{% endif %}
+      </span>
+      <a href="{{ url_for('database') }}#update-status" class="alert-link">{{ _("Details") }}</a>
+    </div>
+    {% endif %}
     {% block content %}{% endblock %}
   </div>
   <footer class="border-top py-3 mt-4 small text-muted">

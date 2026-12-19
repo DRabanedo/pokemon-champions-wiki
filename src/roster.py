@@ -10,6 +10,11 @@ UNA vez aquí y las tres fuentes lo heredan automáticamente.
 import json
 from pathlib import Path
 
+# Complemento (ya no la fuente principal): desde diciembre de 2026 la
+# legalidad sale sola de Showdown (`champions_pokemon`, mod Champions vigente),
+# y prune_roster.py la usa primero. Esta lista solo hace falta para algo legal
+# que Showdown todavía no marque.
+#
 # Lista de referencia de pokémon confirmados como legales en Pokémon
 # Champions, independientemente de si tienen algún set/equipo guardado ahora
 # mismo (hay pokémon legales que sencillamente nadie ha usado en los torneos,
