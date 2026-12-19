@@ -49,7 +49,8 @@ def main():
         value = json.loads(row["item"])
         for opt in (value if isinstance(value, list) else [value]):
             if opt:
-                used_names.add(opt.lower().replace(" ", "-").replace("'", ""))
+                # "King's Rock" y "King’s Rock" (apóstrofo tipográfico) -> kings-rock
+                used_names.add(opt.lower().replace(" ", "-").replace("'", "").replace("’", ""))
 
     # Objetos legales en Champions según Showdown (los guarda populate_showdown
     # en `champions_items`, con id de Showdown = nombre sin guiones).

@@ -76,6 +76,11 @@ def get_text(url: str, use_cache: bool = True, retries: int = 2) -> str:
         try:
             response = _session.get(url, timeout=15)
             response.raise_for_status()
+            # Sin charset en Content-Type, requests asume ISO-8859-1 y estropea
+            # lo que no es ASCII (pokepast.es: "King’s Rock" -> "Kingâ\x80\x99s
+            # Rock"). Todas las fuentes sirven UTF-8.
+            if "charset" not in response.headers.get("Content-Type", "").lower():
+                response.encoding = "utf-8"
             text = response.text
             cache_file.parent.mkdir(parents=True, exist_ok=True)
             # newline="" evita la traducción de saltos de línea de Windows:
