@@ -140,6 +140,11 @@ regla — anotadas aquí para no repetir el error:
   las demás sesiones. El límite de intentos usa `auth.client_ip()` (X-Real-IP
   solo si el peer es privado/loopback); no uses `request.remote_addr` directo.
 
+- **El español está APAGADO en la web (decisión del usuario, dic. 2026)** —
+  solo se quitó el botón: `i18n.ENABLED` = `("en",)` salvo env
+  `APP_LANGUAGES=en,es` (con 2+ idiomas vuelve el selector). La traducción
+  se sigue manteniendo igual (regla de abajo) para poder reactivarla; los
+  tests la prueban con el español activado (`tests/conftest.py`).
 - **Idiomas (en/es): todo texto nuevo de la interfaz pasa por `_("English")`
   y se añade a `src/translations/es.json`** (plantillas, flash/errores/etiquetas
   en `.py`; constantes de módulo con `N_()` y se traducen al mostrarlas).

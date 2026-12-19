@@ -103,12 +103,14 @@
         {{ _("Login") }}
       </a>
       {% endif %}
+      {% if languages|length > 1 %}
       <div class="btn-group btn-group-sm" role="group" aria-label="{{ _('Language') }}">
         {% for code in languages %}
         <a href="{{ url_for('set_language', code=code, next=request.full_path.rstrip('?')) }}" hreflang="{{ code }}"
            class="btn rounded-pill px-2 {{ 'btn-light text-danger fw-semibold' if lang == code else 'btn-outline-light' }}">{{ code|upper }}</a>
         {% endfor %}
       </div>
+      {% endif %}
       <button id="theme-toggle" type="button" class="btn btn-sm btn-outline-light rounded-pill px-3">{{ _("🌙 Dark") }}</button>
       </div>
       </div>

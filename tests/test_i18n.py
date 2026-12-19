@@ -132,3 +132,17 @@ def test_translation_checker_reports_no_missing():
     # los marcadores %(x)s de cada traducción deben coincidir con los de su original
     for key, value in es.items():
         assert sorted(re.findall(r"%\((\w+)\)s", key)) == sorted(re.findall(r"%\((\w+)\)s", value)), key
+
+
+def test_spanish_off_in_production_hides_toggle_and_ignores_cookie(monkeypatch):
+    """Con solo inglés activo (lo que hay publicado): sin botón EN/ES y ni la
+    cookie ni el navegador en español cambian el idioma."""
+    from src import i18n
+    from src.web import app
+    monkeypatch.setattr(i18n, "ENABLED", ("en",))
+    fresh = app.test_client()
+    fresh.set_cookie("lang", "es")
+    html = fresh.get("/", headers={"Accept-Language": "es-ES,es"}).get_data(as_text=True)
+    assert _html_lang(html) == "en"
+    assert "/lang/es" not in html and "/lang/en" not in html
+    assert fresh.get("/lang/es?next=/").headers["Set-Cookie"].startswith("lang=en")

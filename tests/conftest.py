@@ -22,6 +22,14 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip)
 
 
+@pytest.fixture(autouse=True)
+def _spanish_enabled(monkeypatch):
+    """El español está apagado en la web (i18n.ENABLED) pero la traducción se
+    mantiene: los tests la siguen probando con los dos idiomas activos."""
+    from src import i18n
+    monkeypatch.setattr(i18n, "ENABLED", i18n.SUPPORTED)
+
+
 @pytest.fixture(scope="session")
 def client():
     from src.web import app

@@ -13,12 +13,20 @@
 """
 
 import json
+import os
 from pathlib import Path
 
 from flask import g, has_request_context, redirect, request
 
+# Idiomas con traducción mantenida (es.json + `_()` en todo el código).
 SUPPORTED = ("en", "es")
 DEFAULT = "en"
+# Idiomas ACTIVOS en la web. El español está apagado (diciembre 2026): sin
+# botón y sin cookie/Accept-Language que lo activen, pero la traducción se
+# sigue manteniendo. Para reactivarlo: variable de entorno APP_LANGUAGES=en,es
+# (el selector aparece solo con 2+ idiomas activos).
+ENABLED = tuple(c.strip() for c in os.environ.get("APP_LANGUAGES", DEFAULT).split(",")
+                if c.strip() in SUPPORTED) or (DEFAULT,)
 COOKIE = "lang"
 COOKIE_MAX_AGE = 365 * 24 * 3600
 TRANSLATIONS_DIR = Path(__file__).resolve().parent / "translations"
@@ -63,14 +71,14 @@ def parse_accept_language(header: str | None) -> str | None:
             ranked.append((-q, i, code))
     for _q, _i, code in sorted(ranked):
         base = code.split("-")[0]
-        if base in SUPPORTED:
+        if base in ENABLED:
             return base
     return None
 
 
 def detect_language() -> str:
     cookie = request.cookies.get(COOKIE)
-    if cookie in SUPPORTED:
+    if cookie in ENABLED:
         return cookie
     return parse_accept_language(request.headers.get("Accept-Language")) or DEFAULT
 
@@ -116,7 +124,7 @@ def init_app(app, safe_next) -> None:
 
     @app.context_processor
     def _lang_ctx():
-        return {"lang": current_lang(), "languages": SUPPORTED}
+        return {"lang": current_lang(), "languages": ENABLED}
 
     @app.after_request
     def _vary(resp):
@@ -127,7 +135,7 @@ def init_app(app, safe_next) -> None:
     @app.route("/lang/<code>")
     def set_language(code):
         # GET a propósito: solo cambia una cookie (nada que proteger con CSRF).
-        if code not in SUPPORTED:
+        if code not in ENABLED:
             code = DEFAULT
         resp = redirect(safe_next(request.args.get("next")))
         resp.set_cookie(COOKIE, code, max_age=COOKIE_MAX_AGE, samesite="Lax", path="/")

@@ -274,8 +274,11 @@ local (con backup previo). Ruta alternativa: variable `USER_DB_PATH`.
 
 ## Idiomas
 
-La interfaz está en inglés y español (selector **EN | ES** en la barra; ruta `GET /lang/<en|es>?next=...`).
-Idioma: cookie `lang` (1 año) > cabecera `Accept-Language` > inglés. El inglés es el idioma fuente:
+La interfaz está traducida a inglés y español, pero **el español está desactivado** en la web publicada:
+solo está activo el inglés y no se muestra el selector. Para reactivarlo, variable de entorno
+`APP_LANGUAGES=en,es` (en PythonAnywhere: pestaña *Web* → *Environment variables*, o en el WSGI) y
+recargar; con 2+ idiomas activos vuelve el selector **EN | ES** (ruta `GET /lang/<en|es>?next=...`).
+Idioma (entre los activos): cookie `lang` (1 año) > cabecera `Accept-Language` > inglés. El inglés es el idioma fuente:
 todo texto visible va en `_("English text")` (plantillas y `.py`) y su traducción en
 `src/translations/es.json` (clave = texto inglés; marcadores `%(nombre)s`). Plurales con `ngettext`.
 `python scripts/check_translations.py` lista claves que faltan / sobran (debe dar 0 FALTAN).
