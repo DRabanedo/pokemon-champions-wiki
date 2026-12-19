@@ -378,7 +378,8 @@ SPECIES_ID_REMAPS = {
     "basculegion-female": "basculegionf",
     "indeedee-female": "indeedeef",
     "indeedee-male": "indeedee",
-    "meowstic-male-mega": "meowsticmega",
+    "meowstic-female": "meowsticf",
+    "meowstic-male-mega": "meowsticmmega",   # Showdown: meowsticmmega / meowsticfmega
     "tauros-paldea-aqua-breed": "taurospaldeaaqua",
     "tauros-paldea-blaze-breed": "taurospaldeablaze",
     "tauros-paldea-combat-breed": "taurospaldeacombat",
