@@ -276,13 +276,29 @@ def data_fingerprint(path) -> str:
     import hashlib
     h = hashlib.sha256()
     conn = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
     try:
         tables = [r[0] for r in conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' "
             "AND name NOT IN ('meta', 'sqlite_sequence') ORDER BY name")]
+        # `teams.id` y `competitive_sets.id` son autonuméricos: cambian en cada
+        # reconstrucción con los mismos datos. Se ignoran, y `team_id` se
+        # sustituye por el contenido del equipo al que apunta. (El resto de
+        # ids enteros son los de PokeAPI, estables.)
+        team_key = {}
+        if "teams" in tables:
+            for r in conn.execute("SELECT * FROM teams"):
+                team_key[r["id"]] = repr(tuple(r[k] for k in r.keys() if k != "id"))
         for table in tables:
             h.update(f"|table:{table}|".encode())
-            for row in sorted(repr(r) for r in conn.execute(f'SELECT * FROM "{table}"')):
+            rows = []
+            for r in conn.execute(f'SELECT * FROM "{table}"'):
+                if table in ("teams", "competitive_sets"):
+                    rows.append(repr(tuple(team_key.get(r[k]) if k == "team_id" else r[k]
+                                           for k in r.keys() if k != "id")))
+                else:
+                    rows.append(repr(tuple(r)))
+            for row in sorted(rows):
                 h.update(row.encode("utf-8", "replace"))
     finally:
         conn.close()

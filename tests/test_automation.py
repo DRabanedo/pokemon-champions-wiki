@@ -110,3 +110,23 @@ def test_update_status_banner_and_card_for_admin(status_file, monkeypatch, tmp_p
     assert "The last automatic update failed" in c.get("/").get_data(as_text=True)
     card = c.get("/database").get_data(as_text=True)
     assert 'id="update-status"' in card and "boom" in card and "teams:champions" in card
+
+
+def test_data_fingerprint_ignores_renumbered_team_ids(tmp_path):
+    """El pipeline reconstruye `teams`/`competitive_sets` en cada ejecución y
+    sus ids autonuméricos cambian: eso no es un cambio de datos (si no, se
+    re-desplegaría a diario sin motivo). Cambiar a qué equipo apunta un set, sí."""
+    def build(path, team_ids, set_team):
+        conn = sqlite3.connect(path)
+        conn.execute("CREATE TABLE teams (id INTEGER PRIMARY KEY, title TEXT)")
+        conn.execute("CREATE TABLE competitive_sets (id INTEGER PRIMARY KEY, pokemon_id INT, team_id INT)")
+        conn.executemany("INSERT INTO teams VALUES (?, ?)", [(team_ids[0], "A"), (team_ids[1], "B")])
+        conn.execute("INSERT INTO competitive_sets VALUES (?, 445, ?)", (team_ids[0] * 10, set_team))
+        conn.commit()
+        conn.close()
+    a, b, c = tmp_path / "a.db", tmp_path / "b.db", tmp_path / "c.db"
+    build(a, (1, 2), 1)          # set de Garchomp en el equipo "A"
+    build(b, (901, 902), 901)    # mismo contenido, ids renumerados
+    build(c, (1, 2), 2)          # el set pasa al equipo "B": cambio real
+    assert db.data_fingerprint(a) == db.data_fingerprint(b)
+    assert db.data_fingerprint(a) != db.data_fingerprint(c)
